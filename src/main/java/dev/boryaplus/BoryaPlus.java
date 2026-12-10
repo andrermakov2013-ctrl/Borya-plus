@@ -6,9 +6,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Main entry point for the standalone Borya Plus addon.
+ * Main entry point for the standalone Borya Plus mod.
  *
- * Original McFriend code and assets are intentionally not bundled here.
+ * The original McFriend mod is not a separate runtime dependency.
  */
 @Mod(BoryaPlus.MOD_ID)
 public final class BoryaPlus {
