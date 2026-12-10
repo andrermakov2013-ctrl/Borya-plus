@@ -1,26 +1,41 @@
 package dev.boryaplus.compat;
 
+import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
- * Records which optional integrations have appeared in this world.
- * No companion-mod classes are referenced here, so missing mods are safe.
+ * Public server-side API for optional integration discovery and progress.
+ *
+ * Call recordUse only after Borya has successfully interacted with the
+ * corresponding integration. Merely having a companion mod installed does
+ * not grant skill levels or mark the integration as used.
  */
 public final class IntegrationManager {
+    public static final String CREATE = "create";
+    public static final String AERONAUTICS = "aeronautics";
+    public static final String BACKPACKS = "backpacks";
+    public static final String STEAM_N_RAILS = "steam_n_rails";
+
     private static final List<IntegrationDefinition> DEFINITIONS = List.of(
-            new IntegrationDefinition("create", "Create", ModCompat.CREATE),
-            new IntegrationDefinition("aeronautics", "Create: Aeronautics", ModCompat.CREATE_AERONAUTICS),
-            new IntegrationDefinition("backpacks", "Sophisticated Backpacks", ModCompat.SOPHISTICATED_BACKPACKS),
-            new IntegrationDefinition("steam_n_rails", "Create: Steam 'n' Rails", ModCompat.STEAM_N_RAILS)
+            new IntegrationDefinition(CREATE, "Create", ModCompat.CREATE),
+            new IntegrationDefinition(AERONAUTICS, "Create: Aeronautics", ModCompat.CREATE_AERONAUTICS),
+            new IntegrationDefinition(BACKPACKS, "Sophisticated Backpacks", ModCompat.SOPHISTICATED_BACKPACKS),
+            new IntegrationDefinition(STEAM_N_RAILS, "Create: Steam 'n' Rails", ModCompat.STEAM_N_RAILS)
     );
 
     private IntegrationManager() {
     }
 
+    /**
+     * First world start with a companion mod records that Borya has seen it.
+     * This is intentionally separate from actual use and skill progression.
+     */
     public static void onServerStarted(ServerStartedEvent event) {
-        IntegrationSaveData data = IntegrationSaveData.get(event.getServer());
+        MinecraftServer server = event.getServer();
+        IntegrationSaveData data = IntegrationSaveData.get(server);
         for (IntegrationDefinition definition : DEFINITIONS) {
             if (ModCompat.isLoaded(definition.modId())) {
                 data.markSeen(definition.id());
@@ -30,6 +45,75 @@ public final class IntegrationManager {
 
     public static List<IntegrationDefinition> definitions() {
         return DEFINITIONS;
+    }
+
+    public static Optional<IntegrationDefinition> find(String integrationId) {
+        return DEFINITIONS.stream()
+                .filter(definition -> definition.id().equals(integrationId))
+                .findFirst();
+    }
+
+    /** Returns true only for a known integration whose mod is currently loaded. */
+    public static boolean isInstalled(String integrationId) {
+        return find(integrationId)
+                .map(definition -> ModCompat.isLoaded(definition.modId()))
+                .orElse(false);
+    }
+
+    /** A branch is visible after the integration has been encountered in this world. */
+    public static boolean isBranchVisible(MinecraftServer server, String integrationId) {
+        return isKnown(integrationId)
+                && IntegrationSaveData.get(server).hasBeenSeen(integrationId);
+    }
+
+    /** A previously discovered branch is active only while its mod is installed. */
+    public static boolean isBranchActive(MinecraftServer server, String integrationId) {
+        return isBranchVisible(server, integrationId) && isInstalled(integrationId);
+    }
+
+    /**
+     * Records successful use. Adapters should call this after the actual
+     * interaction succeeds, never merely when a screen or block is opened.
+     */
+    public static void recordUse(MinecraftServer server, String integrationId) {
+        if (isInstalled(integrationId)) {
+            IntegrationSaveData.get(server).markUsed(integrationId);
+        }
+    }
+
+    public static IntegrationSaveData.IntegrationProgress getProgress(
+            MinecraftServer server,
+            String integrationId
+    ) {
+        if (!isKnown(integrationId)) {
+            return new IntegrationSaveData.IntegrationProgress(false, false, 0, 0L, java.util.Set.of());
+        }
+        return IntegrationSaveData.get(server).getProgress(integrationId);
+    }
+
+    public static void setSkillProgress(
+            MinecraftServer server,
+            String integrationId,
+            int level,
+            long experience
+    ) {
+        if (isKnown(integrationId)) {
+            IntegrationSaveData data = IntegrationSaveData.get(server);
+            data.markSeen(integrationId);
+            data.setSkillProgress(integrationId, level, experience);
+        }
+    }
+
+    public static void unlockSkill(MinecraftServer server, String integrationId, String skillId) {
+        if (isKnown(integrationId)) {
+            IntegrationSaveData data = IntegrationSaveData.get(server);
+            data.markSeen(integrationId);
+            data.unlockSkill(integrationId, skillId);
+        }
+    }
+
+    private static boolean isKnown(String integrationId) {
+        return find(integrationId).isPresent();
     }
 
     public record IntegrationDefinition(String id, String displayName, String modId) {
