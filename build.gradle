@@ -86,8 +86,8 @@ tasks.register('prepareUpstreamMcFriend') {
 
         copy {
             from archive
-            include '**/common/src/main/java/**/*.java'
-            include '**/loaders/neoforge-1.21.1/src/main/java/**/*.java'
+            include '*/common/src/main/java/**/*.java'
+            include '*/loaders/neoforge-1.21.1/src/main/java/**/*.java'
             into upstreamJavaDir
             eachFile { details ->
                 def markers = ['/common/src/main/java/', '/loaders/neoforge-1.21.1/src/main/java/']
@@ -101,7 +101,7 @@ tasks.register('prepareUpstreamMcFriend') {
 
         copy {
             from archive
-            include '**/common/src/main/resources/**'
+            include '*/common/src/main/resources/**'
             into upstreamResourcesDir
             eachFile { details ->
                 def marker = '/common/src/main/resources/'
@@ -115,7 +115,7 @@ tasks.register('prepareUpstreamMcFriend') {
 
         copy {
             from archive
-            include '**/loaders/neoforge-1.21.1/src/main/resources/**'
+            include '*/loaders/neoforge-1.21.1/src/main/resources/**'
             exclude '**/META-INF/neoforge.mods.toml'
             into upstreamResourcesDir
             eachFile { details ->
