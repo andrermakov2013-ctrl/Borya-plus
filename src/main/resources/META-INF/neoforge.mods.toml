@@ -1,6 +1,7 @@
 modLoader="javafml"
 loaderVersion="[4,)"
 license="All Rights Reserved"
+issueTrackerURL="https://github.com/andrermakov2013-ctrl/Borya-plus/issues"
 
 [[mods]]
 modId="boryaplus"
@@ -8,8 +9,8 @@ version="0.1.0"
 displayName="Borya Plus"
 authors="DoNila, Borya Plus contributors"
 description='''
-A standalone Borya mod for Minecraft 1.21.1 NeoForge.
-Optional integrations unlock additional systems without making the companion mods mandatory.
+Оригинальный Боря внутри самостоятельного мода Borya Plus.
+Отдельная установка McFriend не требуется. Дополнительные интеграции остаются необязательными.
 '''
 
 [[dependencies.boryaplus]]
@@ -26,7 +27,6 @@ versionRange="[1.21.1,1.22)"
 ordering="NONE"
 side="BOTH"
 
-# Optional integrations. Borya Plus must continue to run when any of them is absent.
 [[dependencies.boryaplus]]
 modId="create"
 type="optional"
@@ -68,3 +68,11 @@ type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
+
+# The original Borya client and common mixins are required for its model,
+# rendering, screens and behavior.
+[[mixins]]
+config="mcfriend.mixins.json"
+
+[[mixins]]
+config="mcfriend.client.mixins.json"
