@@ -97,17 +97,17 @@ public final class IntegrationManager {
             int level,
             long experience
     ) {
-        if (isKnown(integrationId)) {
+        if (isInstalled(integrationId)) {
             IntegrationSaveData data = IntegrationSaveData.get(server);
-            data.markSeen(integrationId);
+            data.markUsed(integrationId);
             data.setSkillProgress(integrationId, level, experience);
         }
     }
 
     public static void unlockSkill(MinecraftServer server, String integrationId, String skillId) {
-        if (isKnown(integrationId)) {
+        if (isInstalled(integrationId)) {
             IntegrationSaveData data = IntegrationSaveData.get(server);
-            data.markSeen(integrationId);
+            data.markUsed(integrationId);
             data.unlockSkill(integrationId, skillId);
         }
     }
