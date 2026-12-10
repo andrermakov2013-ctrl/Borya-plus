@@ -16,6 +16,7 @@ public final class ModCompat {
     public static final String SABLE = "sable";
     public static final String SOPHISTICATED_BACKPACKS = "sophisticatedbackpacks";
     public static final String SOPHISTICATED_CORE = "sophisticatedcore";
+    public static final String STEAM_N_RAILS = "railways";
 
     private ModCompat() {
     }
@@ -30,6 +31,7 @@ public final class ModCompat {
         log(logger, "Sable", SABLE);
         log(logger, "Sophisticated Backpacks", SOPHISTICATED_BACKPACKS);
         log(logger, "Sophisticated Core", SOPHISTICATED_CORE);
+        log(logger, "Create: Steam 'n' Rails", STEAM_N_RAILS);
     }
 
     private static void log(Logger logger, String displayName, String modId) {
