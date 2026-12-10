@@ -1,5 +1,6 @@
 package dev.boryaplus;
 
+import dev.boryaplus.compat.ModCompat;
 import net.neoforged.fml.common.Mod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,5 +17,6 @@ public final class BoryaPlus {
 
     public BoryaPlus() {
         LOGGER.info("Borya Plus {} initialized.", "0.1.0");
+        ModCompat.logDetectedMods(LOGGER);
     }
 }
