@@ -4,8 +4,11 @@ import net.neoforged.fml.ModList;
 import org.slf4j.Logger;
 
 /**
- * Reports the required companion mods for the standalone Borya Plus setup.
- * Runtime requirements are declared in neoforge.mods.toml.
+ * Detects optional companion mods.
+ *
+ * Presence checks are deliberately non-fatal: Borya Plus remains playable
+ * when an integration is not installed. Persistent integration history and
+ * skill progress will be stored by Borya Plus itself, not by companion mods.
  */
 public final class ModCompat {
     public static final String CREATE = "create";
@@ -31,9 +34,9 @@ public final class ModCompat {
 
     private static void log(Logger logger, String displayName, String modId) {
         if (isLoaded(modId)) {
-            logger.info("{} detected.", displayName);
+            logger.info("Optional integration available: {}.", displayName);
         } else {
-            logger.error("{} is missing. It is a required dependency of Borya Plus.", displayName);
+            logger.info("Optional integration unavailable: {}. Borya Plus will continue without it.", displayName);
         }
     }
 }
