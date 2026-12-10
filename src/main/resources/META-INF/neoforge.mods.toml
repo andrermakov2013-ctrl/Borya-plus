@@ -61,3 +61,10 @@ type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="railways"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
