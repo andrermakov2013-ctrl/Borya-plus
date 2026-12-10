@@ -6,10 +6,10 @@ license="All Rights Reserved"
 modId="boryaplus"
 version="0.1.0"
 displayName="Borya Plus"
-authors="Borya Plus contributors"
+authors="DoNila, Borya Plus contributors"
 description='''
-A standalone expansion project for Minecraft 1.21.1 NeoForge.
-This project does not bundle original McFriend code or assets.
+A standalone Borya mod for Minecraft 1.21.1 NeoForge.
+The original McFriend mod is not required separately.
 '''
 
 [[dependencies.boryaplus]]
@@ -27,8 +27,36 @@ ordering="NONE"
 side="BOTH"
 
 [[dependencies.boryaplus]]
-modId="mcfriend"
-type="optional"
-versionRange="[1.0.0,)"
+modId="create"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="create_aeronautics"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="sable"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="sophisticatedbackpacks"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="sophisticatedcore"
+type="required"
+versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
