@@ -30,3 +30,11 @@ jobs:
 
       - name: Build mod
         run: gradle build
+
+      - name: Upload mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: borya-plus-0.1.0
+          path: build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
