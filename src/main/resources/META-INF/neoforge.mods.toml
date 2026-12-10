@@ -1,0 +1,34 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="boryaplus"
+version="0.1.0"
+displayName="Borya Plus"
+authors="Borya Plus contributors"
+description='''
+A standalone expansion project for Minecraft 1.21.1 NeoForge.
+This project does not bundle original McFriend code or assets.
+'''
+
+[[dependencies.boryaplus]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="mcfriend"
+type="optional"
+versionRange="[1.0.0,)"
+ordering="AFTER"
+side="BOTH"
