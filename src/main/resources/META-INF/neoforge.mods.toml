@@ -9,7 +9,7 @@ displayName="Borya Plus"
 authors="DoNila, Borya Plus contributors"
 description='''
 A standalone Borya mod for Minecraft 1.21.1 NeoForge.
-The original McFriend mod is not required separately.
+Optional integrations unlock additional systems without making the companion mods mandatory.
 '''
 
 [[dependencies.boryaplus]]
@@ -26,37 +26,38 @@ versionRange="[1.21.1,1.22)"
 ordering="NONE"
 side="BOTH"
 
+# Optional integrations. Borya Plus must continue to run when any of them is absent.
 [[dependencies.boryaplus]]
 modId="create"
-type="required"
+type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.boryaplus]]
 modId="create_aeronautics"
-type="required"
+type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.boryaplus]]
 modId="sable"
-type="required"
+type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.boryaplus]]
 modId="sophisticatedbackpacks"
-type="required"
+type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.boryaplus]]
 modId="sophisticatedcore"
-type="required"
+type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
