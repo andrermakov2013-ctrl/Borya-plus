@@ -1,12 +1,15 @@
 package dev.boryaplus;
 
+import dev.boryaplus.client.BoryaClient;
 import dev.boryaplus.command.BoryaCommands;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.compat.ModCompat;
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.network.BoryaNetwork;
 import net.donila.friend.neoforge.McFriendNeoForge;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +26,13 @@ public final class BoryaPlus {
     public BoryaPlus(IEventBus modBus) {
         LOGGER.info("Borya Plus {} initializing.", "0.1.0");
         ModCompat.logDetectedMods(LOGGER);
+
+        // These NeoForge payload handlers are independent of the original
+        // McFriend channel, which is intentionally closed by its entry point.
+        modBus.addListener(BoryaNetwork::register);
+        if (FMLEnvironment.dist.isClient()) {
+            BoryaClient.register(modBus);
+        }
 
         // The original McFriend entry point is deliberately not annotated with
         // @Mod in the generated source. It initializes the original entity,

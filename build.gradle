@@ -130,8 +130,8 @@ tasks.register('prepareUpstreamMcFriend') {
                 def source = file.getText('UTF-8').replace('mcfriend', 'boryaplus')
                 if (file.name == 'McFriendNeoForge.java') {
                     source = source
-                        .replace('import net.neoforged.fml.common.Mod;\n', '')
-                        .replace('@Mod(McFriendNeoForge.MOD_ID)\n', '')
+                        .replace('import net.neoforged.fml.common.Mod;\\n', '')
+                        .replace('@Mod(McFriendNeoForge.MOD_ID)\\n', '')
                 }
                 file.setText(source, 'UTF-8')
             }
@@ -145,6 +145,30 @@ tasks.register('prepareUpstreamMcFriend') {
                 name.endsWith('.md') || name.endsWith('.toml') ||
                 name.endsWith('.cfg')) {
                 file.setText(file.getText('UTF-8').replace('mcfriend', 'boryaplus'), 'UTF-8')
+            }
+        }
+
+        // Add Borya Plus key-binding labels to the original localized files,
+        // preserving all upstream translations and the original UI language.
+        def localeAdditions = [
+            'ru_ru.json': [
+                'key.boryaplus.settings': 'Настройки общения с Борей',
+                'category.boryaplus': 'Боря'
+            ],
+            'en_us.json': [
+                'key.boryaplus.settings': 'Borya communication settings',
+                'category.boryaplus': 'Borya'
+            ]
+        ]
+        localeAdditions.each { locale, additions ->
+            def localeFile = new File(upstreamResourcesDir.get().asFile, "assets/boryaplus/lang/${locale}")
+            if (localeFile.isFile()) {
+                def translations = new groovy.json.JsonSlurper().parse(localeFile)
+                translations.putAll(additions)
+                localeFile.setText(
+                    groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(translations)),
+                    'UTF-8'
+                )
             }
         }
 
