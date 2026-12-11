@@ -116,7 +116,7 @@ public final class ResourceMonitor {
         if (end != null) vanillaLevels.add(end);
 
         for (ServerLevel level : vanillaLevels) {
-            List<BoryaEntity> entities = level.getEntities(ModEntities.BORYA, BoryaEntity::isAlive);
+            var entities = level.getEntities(ModEntities.BORYA, BoryaEntity::isAlive);
             if (!entities.isEmpty()) {
                 return entities.getFirst();
             }
