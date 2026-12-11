@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -119,6 +120,9 @@ public final class BoryaCommands {
                                                         EntityArgument.getPlayer(context, "player"),
                                                         BoolArgumentType.getBool(context, "allowed")
                                                 ))))))
+                .then(Commands.literal("integrations")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showIntegrations(context.getSource())))
                 .then(Commands.literal("settings")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showSettings(context.getSource())))
@@ -216,6 +220,38 @@ public final class BoryaCommands {
                 "Теперь ты главный игрок Бори. Твои права и настройки сохранены в этом мире."
         ));
         return 1;
+    }
+
+    private static int showIntegrations(CommandSourceStack source) {
+        MinecraftServer server = source.getServer();
+        var definitions = IntegrationManager.definitions();
+        source.sendSuccess(() -> Component.literal("Дополнительные системы Бори:"), false);
+
+        for (IntegrationManager.IntegrationDefinition definition : definitions) {
+            boolean installed = IntegrationManager.isInstalled(definition.id());
+            boolean seen = IntegrationManager.isBranchVisible(server, definition.id());
+            var progress = IntegrationManager.getProgress(server, definition.id());
+
+            String state;
+            if (installed && seen) {
+                state = "активна";
+            } else if (installed) {
+                state = "обнаружена, будет добавлена после обновления состояния мира";
+            } else if (seen) {
+                state = "мод не установлен, сохранённый прогресс оставлен";
+            } else {
+                state = "не обнаружена";
+            }
+
+            String line = definition.displayName() + ": " + state
+                    + "; уровень навыка — " + progress.level()
+                    + "; опыт — " + progress.experience();
+            source.sendSuccess(() -> Component.literal(line), false);
+        }
+        source.sendSuccess(() -> Component.literal(
+                "Установка или удаление дополнительного мода не удаляет сохранённый прогресс."
+        ), false);
+        return definitions.size();
     }
 
     private static int showSettings(CommandSourceStack source) {
