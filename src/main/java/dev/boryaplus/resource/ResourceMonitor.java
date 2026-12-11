@@ -8,7 +8,6 @@ import net.donila.friend.entity.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -76,8 +75,6 @@ public final class ResourceMonitor {
 
         BoryaWorldData data = BoryaWorldData.get(server);
         Map<String, Integer> counts = countAvailableResources(borya);
-        var ownerId = data.getOwnerId();
-        ServerPlayer owner = ownerId == null ? null : server.getPlayerList().getPlayer(ownerId);
 
         StringBuilder alerts = new StringBuilder();
         for (Category category : CATEGORIES) {
@@ -86,28 +83,26 @@ public final class ResourceMonitor {
             int threshold = data.getResourceThreshold(id);
 
             if (amount >= threshold) {
-                // A declined category becomes eligible again only after its
-                // stock recovers to the configured normal level.
                 data.setLowResourceAlert(id, false);
                 data.setRestockDeclined(id, false);
                 continue;
             }
 
-            if (owner == null || data.hasLowResourceAlert(id) || data.hasDeclinedRestock(id)) {
+            if (data.hasLowResourceAlert(id) || data.hasDeclinedRestock(id)) {
                 continue;
             }
 
-            if (alerts.length() > 0) alerts.append("; ");
-            alerts.append(category.label()).append(": ").append(amount).append("/").append(threshold);
+            if (alerts.length() > 0) alerts.append(", ");
+            alerts.append(category.label()).append(": ").append(amount)
+                    .append(" из ").append(threshold);
             data.setLowResourceAlert(id, true);
         }
 
-        if (owner != null && alerts.length() > 0) {
-            owner.sendSystemMessage(Component.literal(
-                    "Боря: в доступных запасах мало ресурсов (" + alerts
-                            + "). Я пока ничего не собираю автоматически. Чтобы отключить напоминание по категории, "
-                            + "используй /borya restock decline <категория>."
-            ));
+        // Shortages are spoken by Borya through his original speech bubble.
+        // They are never sent as system/chat messages.
+        if (alerts.length() > 0 && !borya.isSleeping() && !borya.вОбмороке()) {
+            borya.bubble().сказать("У меня заканчиваются запасы: " + alerts
+                    + ". Нужно пополнить их.");
         }
     }
 

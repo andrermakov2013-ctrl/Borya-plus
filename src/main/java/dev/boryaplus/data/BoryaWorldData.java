@@ -99,6 +99,16 @@ public final class BoryaWorldData extends SavedData {
         CompoundTag thresholdTag = tag.getCompound("ResourceThresholds");
         defaultResourceThresholds().forEach((id, fallback) -> {
             int value = thresholdTag.contains(id, Tag.TAG_INT) ? thresholdTag.getInt(id) : fallback;
+            // Migrate the former built-in defaults (64/128/256) to the new
+            // uniform 15-item alert threshold, while preserving explicit custom values.
+            int legacyDefault = switch (id) {
+                case "food", "metals", "fuel", "plants" -> 64;
+                case "wood" -> 128;
+                case "stone" -> 256;
+                case "rare" -> 16;
+                default -> fallback;
+            };
+            if (value == legacyDefault) value = fallback;
             data.resourceThresholds.put(id, Math.max(0, Math.min(100000, value)));
         });
         data.nextOrderId = Math.max(1L, tag.getLong("NextOrderId"));
@@ -257,13 +267,13 @@ public final class BoryaWorldData extends SavedData {
 
     public static Map<String, Integer> defaultResourceThresholds() {
         return Map.of(
-                "food", 64,
-                "wood", 128,
-                "stone", 256,
-                "metals", 64,
-                "rare", 16,
-                "plants", 64,
-                "fuel", 64
+                "food", 15,
+                "wood", 15,
+                "stone", 15,
+                "metals", 15,
+                "rare", 15,
+                "plants", 15,
+                "fuel", 15
         );
     }
 
