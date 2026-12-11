@@ -15,3 +15,8 @@ Important limitation: this is the persistent request ledger, not the production 
 New requests are honestly marked as waiting. No completion percentage or success is fabricated.
 A later task-execution adapter must claim a request, inspect real recipes and resources, and
 advance it only when the corresponding in-world work actually happens.
+
+Helper permissions:
+- `/borya helper <player> orders true|false` — only the current world owner can grant or revoke a helper's ability to add requests.
+- Helpers cannot cancel other players' orders; they may cancel only their own. The owner can cancel any open order.
+- Permission is stored by player UUID and persists across relogs. When ownership is transferred, the former owner keeps permission to create requests; the new owner receives full owner rights.

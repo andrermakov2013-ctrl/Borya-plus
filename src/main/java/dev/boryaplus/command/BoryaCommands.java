@@ -55,6 +55,16 @@ public final class BoryaCommands {
                                                 context.getSource(),
                                                 LongArgumentType.getLong(context, "id")
                                         )))))
+                .then(Commands.literal("helper")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .then(Commands.literal("orders")
+                                        .then(Commands.argument("allowed", BoolArgumentType.bool())
+                                                .executes(context -> setHelperOrdersPermission(
+                                                        context.getSource(),
+                                                        EntityArgument.getPlayer(context, "player"),
+                                                        BoolArgumentType.getBool(context, "allowed")
+                                                ))))))
                 .then(Commands.literal("settings")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showSettings(context.getSource())))
@@ -227,12 +237,43 @@ public final class BoryaCommands {
         return 1;
     }
 
+    private static int setHelperOrdersPermission(
+            CommandSourceStack source, ServerPlayer target, boolean allowed) {
+        ServerPlayer owner = source.getPlayer();
+        if (owner == null || !BoryaWorldData.get(source.getServer()).isOwner(owner.getUUID())) {
+            source.sendFailure(Component.literal("Только главный игрок может менять права помощников."));
+            return 0;
+        }
+        if (owner.getUUID().equals(target.getUUID())) {
+            source.sendFailure(Component.literal("У главного игрока уже есть все права."));
+            return 0;
+        }
+
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        data.registerPlayer(target.getUUID(), target.getGameProfile().getName());
+        data.setHelperOrderPermission(target.getUUID(), allowed);
+        String targetName = target.getGameProfile().getName();
+        source.sendSuccess(() -> Component.literal(
+                "Помощник " + targetName + ": создание поручений " + (allowed ? "разрешено" : "запрещено") + "."
+        ), false);
+        target.sendSystemMessage(Component.literal(
+                "Главный игрок " + (allowed ? "разрешил" : "запретил") + " тебе создавать поручения Боре."
+        ));
+        return 1;
+    }
+
     private static int addOrder(CommandSourceStack source, String description) {
         ServerPlayer player = source.getPlayer();
         if (player == null) {
             return 0;
         }
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.canSubmitOrders(player.getUUID())) {
+            source.sendFailure(Component.literal(
+                    "Главный игрок ещё не разрешил тебе создавать поручения. Попроси его включить /borya helper <игрок> orders true."
+            ));
+            return 0;
+        }
         data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
         BoryaWorldData.OrderRecord order = data.addOrder(
                 player.getUUID(),

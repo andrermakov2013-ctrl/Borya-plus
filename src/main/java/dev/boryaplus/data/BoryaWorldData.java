@@ -45,6 +45,7 @@ public final class BoryaWorldData extends SavedData {
     private final Set<String> completedWorldEvents = new LinkedHashSet<>();
     private final Set<String> declinedRestockCategories = new LinkedHashSet<>();
     private final List<OrderRecord> orders = new ArrayList<>();
+    private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
     private long nextOrderId = 1L;
 
     public static BoryaWorldData get(MinecraftServer server) {
@@ -93,6 +94,18 @@ public final class BoryaWorldData extends SavedData {
         readStringSet(tag.getList("CompletedWorldEvents", Tag.TAG_STRING), data.completedWorldEvents);
         readStringSet(tag.getList("DeclinedRestockCategories", Tag.TAG_STRING), data.declinedRestockCategories);
         data.nextOrderId = Math.max(1L, tag.getLong("NextOrderId"));
+        ListTag helperList = tag.getList("HelperPermissions", Tag.TAG_COMPOUND);
+        for (int i = 0; i < helperList.size(); i++) {
+            CompoundTag entry = helperList.getCompound(i);
+            try {
+                UUID helperId = UUID.fromString(entry.getString("Uuid"));
+                if (entry.getBoolean("CanCreateOrders")) {
+                    data.helperOrderPermissions.put(helperId, true);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed helper permission entries.
+            }
+        }
         ListTag orderList = tag.getList("Orders", Tag.TAG_COMPOUND);
         for (int i = 0; i < orderList.size() && data.orders.size() < MAX_STORED_ORDERS; i++) {
             try {
@@ -126,6 +139,16 @@ public final class BoryaWorldData extends SavedData {
         ListTag orderList = new ListTag();
         orders.forEach(order -> orderList.add(order.save()));
         tag.put("Orders", orderList);
+        ListTag helperList = new ListTag();
+        helperOrderPermissions.forEach((id, canCreate) -> {
+            if (canCreate) {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Uuid", id.toString());
+                entry.putBoolean("CanCreateOrders", true);
+                helperList.add(entry);
+            }
+        });
+        tag.put("HelperPermissions", helperList);
         return tag;
     }
 
@@ -155,10 +178,32 @@ public final class BoryaWorldData extends SavedData {
             return false;
         }
         if (!newOwnerId.equals(ownerId)) {
+            if (ownerId != null) {
+                helperOrderPermissions.put(ownerId, true);
+            }
+            helperOrderPermissions.remove(newOwnerId);
             ownerId = newOwnerId;
             setDirty();
         }
         return true;
+    }
+
+    /** Helpers receive no order permission unless the world owner grants it. */
+    public boolean canSubmitOrders(UUID playerId) {
+        return isOwner(playerId) || helperOrderPermissions.getOrDefault(playerId, false);
+    }
+
+    /** Permission changes are persisted with the world and keyed by player UUID. */
+    public void setHelperOrderPermission(UUID helperId, boolean allowed) {
+        if (helperId == null || helperId.equals(ownerId)) {
+            return;
+        }
+        boolean changed = allowed
+                ? !Boolean.TRUE.equals(helperOrderPermissions.put(helperId, true))
+                : helperOrderPermissions.remove(helperId) != null;
+        if (changed) {
+            setDirty();
+        }
     }
 
     public PlayerMemory getPlayerMemory(UUID playerId) {
