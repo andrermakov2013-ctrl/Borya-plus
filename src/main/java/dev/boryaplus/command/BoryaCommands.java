@@ -245,7 +245,12 @@ public final class BoryaCommands {
         ServerPlayer player = source.getPlayer();
         if (player == null) return 0;
 
-        CreateRecipeCatalog.Snapshot snapshot = CreateRecipeCatalog.inspect(player.serverLevel(), 8);
+        BoryaEntity borya = ResourceMonitor.findBorya(source.getServer());
+        net.minecraft.server.level.ServerLevel level =
+                borya == null ? player.serverLevel() : (net.minecraft.server.level.ServerLevel) borya.level();
+        net.minecraft.core.BlockPos center =
+                borya == null ? player.blockPosition() : borya.blockPosition();
+        CreateRecipeCatalog.Snapshot snapshot = CreateRecipeCatalog.inspect(level, center, 8);
         if (!snapshot.installed()) {
             source.sendFailure(Component.literal("Create не установлен. Остальные функции Borya Plus продолжают работать."));
             return 0;
@@ -256,8 +261,9 @@ public final class BoryaCommands {
         }
 
         source.sendSuccess(() -> Component.literal(
-                "Create: найдено производственных рецептов — " + snapshot.totalRecipes()
-                        + "; типов обработки — " + snapshot.activeTypes() + "."
+                "Create: производственных рецептов — " + snapshot.totalRecipes()
+                        + "; типов обработки — " + snapshot.activeTypes()
+                        + "; станций рядом — " + snapshot.stationCount() + "."
         ), false);
 
         for (CreateRecipeCatalog.RecipeView recipe : snapshot.recipes()) {
@@ -267,11 +273,17 @@ public final class BoryaCommands {
                     + " | " + recipe.details();
             source.sendSuccess(() -> Component.literal(line), false);
         }
+        for (CreateRecipeCatalog.StationView station : snapshot.stations()) {
+            source.sendSuccess(() -> Component.literal(
+                    station.name() + " [" + station.role() + "] • " + station.coordinates()
+            ), false);
+        }
         source.sendSuccess(() -> Component.literal(
-                "Это каталог реальных рецептов. Автоматический запуск Create-механизмов будет отдельным этапом."
+                "Каталог читает реальные рецепты и станции рядом с Борей. Автоматический запуск Create-механизмов будет отдельным этапом."
         ), false);
-        return snapshot.totalRecipes();
+        return snapshot.totalRecipes() + snapshot.stationCount();
     }
+
 
     private static int showIntegrations(CommandSourceStack source) {
         MinecraftServer server = source.getServer();

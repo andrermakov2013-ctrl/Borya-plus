@@ -34,7 +34,9 @@ public record BoryaTabletStatePayload(
         boolean createAvailable,
         int createRecipeCount,
         String createMessage,
-        List<CreateRecipeView> createRecipes
+        List<CreateRecipeView> createRecipes,
+        int createStationCount,
+        List<CreateStationView> createStations
 ) implements CustomPacketPayload {
     public static final Type<BoryaTabletStatePayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath("boryaplus", "tablet_state")
@@ -53,18 +55,22 @@ public record BoryaTabletStatePayload(
         createRecipeCount = Math.max(0, createRecipeCount);
         createMessage = createMessage == null ? "" : createMessage;
         createRecipes = createRecipes == null ? List.of() : List.copyOf(createRecipes);
+        createStationCount = Math.max(0, createStationCount);
+        createStations = createStations == null ? List.of() : List.copyOf(createStations);
         openOrderCount = Math.max(0, openOrderCount);
     }
 
     public static BoryaTabletStatePayload missing(
             boolean viewerIsOwner, int openOrderCount, List<OrderView> orders, List<SupplyView> supplies,
             List<IntegrationView> integrations, boolean createInstalled, boolean createAvailable,
-            int createRecipeCount, String createMessage, List<CreateRecipeView> createRecipes) {
+            int createRecipeCount, String createMessage, List<CreateRecipeView> createRecipes,
+            int createStationCount, List<CreateStationView> createStations) {
         return new BoryaTabletStatePayload(
                 false, viewerIsOwner, false, "", "", "", 0, 0, 0,
                 0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(),
                 openOrderCount, orders, supplies, integrations,
-                createInstalled, createAvailable, createRecipeCount, createMessage, createRecipes
+                createInstalled, createAvailable, createRecipeCount, createMessage, createRecipes,
+                createStationCount, createStations
         );
     }
 
@@ -140,6 +146,17 @@ public record BoryaTabletStatePayload(
             buffer.writeUtf(recipe.outputs(), 100);
             buffer.writeUtf(recipe.details(), 96);
         }
+        buffer.writeVarInt(this.createStationCount);
+        int stationSize = Math.min(this.createStations.size(), 6);
+        buffer.writeVarInt(stationSize);
+        for (int i = 0; i < stationSize; i++) {
+            CreateStationView station = this.createStations.get(i);
+            buffer.writeUtf(station.name(), 48);
+            buffer.writeUtf(station.role(), 32);
+            buffer.writeVarInt(station.x());
+            buffer.writeVarInt(station.y());
+            buffer.writeVarInt(station.z());
+        }
     }
 
     private static BoryaTabletStatePayload read(RegistryFriendlyByteBuf buffer) {
@@ -210,11 +227,24 @@ public record BoryaTabletStatePayload(
                     buffer.readUtf(96)
             ));
         }
+        int createStationCount = Math.max(0, buffer.readVarInt());
+        int stationSize = Math.max(0, Math.min(6, buffer.readVarInt()));
+        List<CreateStationView> createStations = new ArrayList<>(stationSize);
+        for (int i = 0; i < stationSize; i++) {
+            createStations.add(new CreateStationView(
+                    buffer.readUtf(48),
+                    buffer.readUtf(32),
+                    buffer.readVarInt(),
+                    buffer.readVarInt(),
+                    buffer.readVarInt()
+            ));
+        }
         return new BoryaTabletStatePayload(
                 present, owner, order, activity, currentCraftItem, dimension, x, y, z,
                 health, maxHealth, satiety, energy, occupied, total,
                 materials, openOrderCount, orders, supplies, integrations,
-                createInstalled, createAvailable, createRecipeCount, createMessage, createRecipes
+                createInstalled, createAvailable, createRecipeCount, createMessage, createRecipes,
+                createStationCount, createStations
         );
     }
 
@@ -266,6 +296,17 @@ public record BoryaTabletStatePayload(
             inputs = inputs == null ? "" : inputs;
             outputs = outputs == null ? "" : outputs;
             details = details == null ? "" : details;
+        }
+    }
+
+    public record CreateStationView(String name, String role, int x, int y, int z) {
+        public CreateStationView {
+            name = name == null ? "" : name;
+            role = role == null ? "" : role;
+        }
+
+        public String coordinates() {
+            return x + " " + y + " " + z;
         }
     }
 }

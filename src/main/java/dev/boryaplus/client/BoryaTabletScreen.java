@@ -342,7 +342,8 @@ public final class BoryaTabletScreen extends Screen {
 
         graphics.drawString(
                 this.font,
-                "Найдено рецептов: " + this.state.createRecipeCount(),
+                "Рецептов: " + this.state.createRecipeCount()
+                        + "  •  Станций рядом: " + this.state.createStationCount(),
                 left + 25,
                 top + 55,
                 0xFFB7B0A3,
@@ -351,31 +352,40 @@ public final class BoryaTabletScreen extends Screen {
 
         List<BoryaTabletStatePayload.CreateRecipeView> recipes = this.state.createRecipes();
         if (recipes.isEmpty()) {
-            graphics.drawCenteredString(
-                    this.font,
-                    this.state.createMessage().isBlank() ? "Производственные рецепты не найдены." : this.state.createMessage(),
-                    this.width / 2,
-                    top + 112,
-                    0xFFE2D8C8
-            );
-            return;
+            graphics.drawString(this.font, "Производственные рецепты не найдены.", left + 25, top + 76, 0xFFE2D8C8, false);
+        } else {
+            int y = top + 73;
+            for (int i = 0; i < Math.min(3, recipes.size()); i++) {
+                BoryaTabletStatePayload.CreateRecipeView recipe = recipes.get(i);
+                graphics.drawString(this.font, recipe.category() + " • " + recipe.recipeId(),
+                        left + 25, y, 0xFFE7C36E, false);
+                graphics.drawString(this.font, "Вход: " + recipe.inputs(),
+                        left + 25, y + 10, 0xFFE2D8C8, false);
+                graphics.drawString(this.font, "Выход: " + recipe.outputs(),
+                        left + 25, y + 20, 0xFF9BCC91, false);
+                graphics.drawString(this.font, recipe.details(),
+                        left + 25, y + 30, 0xFFB7B0A3, false);
+                y += 33;
+            }
         }
 
-        int y = top + 75;
-        for (int i = 0; i < Math.min(4, recipes.size()); i++) {
-            BoryaTabletStatePayload.CreateRecipeView recipe = recipes.get(i);
-            graphics.drawString(this.font, recipe.category() + " • " + recipe.recipeId(),
-                    left + 25, y, 0xFFE7C36E, false);
-            graphics.drawString(this.font, "Вход: " + recipe.inputs(),
-                    left + 25, y + 11, 0xFFE2D8C8, false);
-            graphics.drawString(this.font, "Выход: " + recipe.outputs(),
-                    left + 25, y + 22, 0xFF9BCC91, false);
-            graphics.drawString(this.font, recipe.details(),
-                    left + 25, y + 33, 0xFFB7B0A3, false);
-            y += 34;
+        List<BoryaTabletStatePayload.CreateStationView> stations = this.state.createStations();
+        int stationY = top + 176;
+        graphics.drawString(this.font, "НАЙДЕННЫЕ СТАНЦИИ", left + 25, stationY, 0xFFFFFF, false);
+        if (stations.isEmpty()) {
+            graphics.drawString(this.font, "В радиусе 12 блоков станции не найдены.",
+                    left + 25, stationY + 12, 0xFFB7B0A3, false);
+        } else {
+            int shown = Math.min(2, stations.size());
+            for (int i = 0; i < shown; i++) {
+                BoryaTabletStatePayload.CreateStationView station = stations.get(i);
+                graphics.drawString(this.font,
+                        station.name() + " • " + station.coordinates(),
+                        left + 25, stationY + 12 + i * 11, 0xFFE2D8C8, false);
+            }
         }
-        graphics.drawString(this.font, "Каталог читает реальные рецепты; производство ещё не запускает.",
-                left + 25, top + 215, 0xFFB7B0A3, false);
+        graphics.drawString(this.font, "Только загруженные позиции; механизмы пока не запускаются.",
+                left + 25, top + 211, 0xFFB7B0A3, false);
     }
 
     private void drawActivity(GuiGraphics graphics, int left, int top) {

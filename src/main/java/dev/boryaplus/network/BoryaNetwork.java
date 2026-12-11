@@ -163,8 +163,11 @@ public final class BoryaNetwork {
                 })
                 .toList();
 
+        BoryaEntity borya = findBorya(player);
+        ServerLevel createLevel = borya == null ? player.serverLevel() : (ServerLevel) borya.level();
+        net.minecraft.core.BlockPos createCenter = borya == null ? player.blockPosition() : borya.blockPosition();
         CreateRecipeCatalog.Snapshot createSnapshot =
-                CreateRecipeCatalog.inspect(player.serverLevel(), 4);
+                CreateRecipeCatalog.inspect(createLevel, createCenter, 4);
         List<BoryaTabletStatePayload.CreateRecipeView> createRows = createSnapshot.recipes().stream()
                 .map(recipe -> new BoryaTabletStatePayload.CreateRecipeView(
                         recipe.category(),
@@ -174,15 +177,23 @@ public final class BoryaNetwork {
                         recipe.details()
                 ))
                 .toList();
+        List<BoryaTabletStatePayload.CreateStationView> createStationRows = createSnapshot.stations().stream()
+                .map(station -> new BoryaTabletStatePayload.CreateStationView(
+                        station.name(),
+                        station.role(),
+                        station.x(),
+                        station.y(),
+                        station.z()
+                ))
+                .toList();
 
-        BoryaEntity borya = findBorya(player);
         if (borya == null) {
             PacketDistributor.sendToPlayer(
                     player,
                     BoryaTabletStatePayload.missing(
                             viewerIsOwner, openOrderCount, orderRows, List.of(), integrationRows,
                             createSnapshot.installed(), createSnapshot.available(), createSnapshot.totalRecipes(),
-                            createSnapshot.message(), createRows
+                            createSnapshot.message(), createRows, createSnapshot.stationCount(), createStationRows
                     )
             );
             return;
@@ -250,7 +261,9 @@ public final class BoryaNetwork {
                 createSnapshot.available(),
                 createSnapshot.totalRecipes(),
                 createSnapshot.message(),
-                createRows
+                createRows,
+                createSnapshot.stationCount(),
+                createStationRows
         );
         PacketDistributor.sendToPlayer(player, snapshot);
     }
