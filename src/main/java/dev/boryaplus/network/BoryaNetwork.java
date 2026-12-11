@@ -1,6 +1,7 @@
 package dev.boryaplus.network;
 
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.entity.ModEntities;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -137,7 +138,7 @@ public final class BoryaNetwork {
         if (borya == null) {
             PacketDistributor.sendToPlayer(
                     player,
-                    BoryaTabletStatePayload.missing(viewerIsOwner, openOrderCount, orderRows)
+                    BoryaTabletStatePayload.missing(viewerIsOwner, openOrderCount, orderRows, List.of())
             );
             return;
         }
@@ -160,6 +161,16 @@ public final class BoryaNetwork {
                 .map(entry -> entry.getKey() + " ×" + entry.getValue())
                 .toList();
 
+        Map<String, Integer> supplyCounts = ResourceMonitor.countBag(bag);
+        List<BoryaTabletStatePayload.SupplyView> supplyRows = ResourceMonitor.CATEGORIES.stream()
+                .map(category -> new BoryaTabletStatePayload.SupplyView(
+                        category.id(),
+                        category.label(),
+                        supplyCounts.getOrDefault(category.id(), 0),
+                        worldData.getResourceThreshold(category.id())
+                ))
+                .toList();
+
         BoryaTabletStatePayload snapshot = new BoryaTabletStatePayload(
                 true,
                 viewerIsOwner,
@@ -177,7 +188,8 @@ public final class BoryaNetwork {
                 bag.getContainerSize(),
                 materialRows,
                 openOrderCount,
-                orderRows
+                orderRows,
+                supplyRows
         );
         PacketDistributor.sendToPlayer(player, snapshot);
     }

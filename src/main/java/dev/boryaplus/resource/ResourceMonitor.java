@@ -124,7 +124,7 @@ public final class ResourceMonitor {
         return null;
     }
 
-    private static Map<String, Integer> countBag(Container bag) {
+    public static Map<String, Integer> countBag(Container bag) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (Category category : CATEGORIES) counts.put(category.id(), 0);
 

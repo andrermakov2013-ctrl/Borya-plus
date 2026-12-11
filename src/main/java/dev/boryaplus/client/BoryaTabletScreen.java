@@ -31,7 +31,7 @@ public final class BoryaTabletScreen extends Screen {
 
     private BoryaTabletStatePayload state;
     private boolean received;
-    private boolean ordersPage;
+    private int page = 2;
     private int refreshTicks;
 
     public BoryaTabletScreen() {
@@ -52,8 +52,16 @@ public final class BoryaTabletScreen extends Screen {
         ).bounds(left + 18, top + 218, 82, 20).build());
 
         this.addRenderableWidget(Button.builder(
-                Component.literal(this.ordersPage ? "Обзор" : "Очередь"),
-                button -> this.ordersPage = !this.ordersPage
+                Component.literal("Очередь"),
+                button -> {
+                    this.page = (this.page + 1) % 3;
+                    String nextPage = switch (this.page) {
+                        case 0 -> "Очередь";
+                        case 1 -> "Запасы";
+                        default -> "Обзор";
+                    };
+                    button.setMessage(Component.literal(nextPage));
+                }
         ).bounds(left + 104, top + 218, 78, 20).build());
 
         this.addRenderableWidget(Button.builder(
@@ -113,8 +121,10 @@ public final class BoryaTabletScreen extends Screen {
                     top + 124,
                     0xE2D8C8
             );
-        } else if (this.ordersPage) {
+        } else if (this.page == 0) {
             drawOrders(graphics, left, top);
+        } else if (this.page == 1) {
+            drawSupplies(graphics, left, top);
         } else if (!this.state.present()) {
             graphics.drawCenteredString(
                     this.font,
@@ -197,6 +207,60 @@ public final class BoryaTabletScreen extends Screen {
         graphics.drawString(
                 this.font,
                 "Команды: /borya order start, pause, progress, complete",
+                left + 25,
+                top + 205,
+                0xFFB7B0A3,
+                false
+        );
+    }
+
+    private void drawSupplies(GuiGraphics graphics, int left, int top) {
+        graphics.drawString(this.font, "ЗАПАСЫ В СУМКЕ БОРИ", left + 25, top + 39, 0xFFFFFF, false);
+        graphics.drawString(this.font, "Остаток / нормальный запас", left + 25, top + 55, 0xFFB7B0A3, false);
+
+        List<BoryaTabletStatePayload.SupplyView> supplies = this.state.supplies();
+        if (supplies.isEmpty()) {
+            graphics.drawCenteredString(
+                    this.font,
+                    "Данные о запасах пока не получены.",
+                    this.width / 2,
+                    top + 112,
+                    0xFFE2D8C8
+            );
+            return;
+        }
+
+        int y = top + 72;
+        int barX = left + 25;
+        int barWidth = PANEL_WIDTH - 52;
+        for (int i = 0; i < Math.min(7, supplies.size()); i++) {
+            BoryaTabletStatePayload.SupplyView supply = supplies.get(i);
+            boolean low = supply.amount() < supply.threshold();
+            int color = low ? 0xFFE7C36E : 0xFF9BCC91;
+            graphics.drawString(
+                    this.font,
+                    supply.label() + ": " + supply.amount() + " / " + supply.threshold(),
+                    barX,
+                    y,
+                    color,
+                    false
+            );
+
+            float fraction = supply.threshold() <= 0
+                    ? 1.0F
+                    : Mth.clamp(supply.amount() / (float) supply.threshold(), 0.0F, 1.0F);
+            int barY = y + 10;
+            graphics.fill(barX, barY, barX + barWidth, barY + 3, 0xFF282720);
+            int filled = Math.round(barWidth * fraction);
+            if (filled > 0) {
+                graphics.fill(barX, barY, barX + filled, barY + 3, color);
+            }
+            y += 18;
+        }
+
+        graphics.drawString(
+                this.font,
+                "Учитывается только сумка Бори, без сундуков и рюкзаков.",
                 left + 25,
                 top + 205,
                 0xFFB7B0A3,

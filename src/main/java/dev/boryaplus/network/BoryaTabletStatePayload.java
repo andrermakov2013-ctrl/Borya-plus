@@ -26,7 +26,8 @@ public record BoryaTabletStatePayload(
         int totalSlots,
         List<String> materials,
         int openOrderCount,
-        List<OrderView> orders
+        List<OrderView> orders,
+        List<SupplyView> supplies
 ) implements CustomPacketPayload {
     public static final Type<BoryaTabletStatePayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath("boryaplus", "tablet_state")
@@ -39,15 +40,16 @@ public record BoryaTabletStatePayload(
         dimension = dimension == null ? "" : dimension;
         materials = materials == null ? List.of() : List.copyOf(materials);
         orders = orders == null ? List.of() : List.copyOf(orders);
+        supplies = supplies == null ? List.of() : List.copyOf(supplies);
         openOrderCount = Math.max(0, openOrderCount);
     }
 
     public static BoryaTabletStatePayload missing(
-            boolean viewerIsOwner, int openOrderCount, List<OrderView> orders) {
+            boolean viewerIsOwner, int openOrderCount, List<OrderView> orders, List<SupplyView> supplies) {
         return new BoryaTabletStatePayload(
                 false, viewerIsOwner, false, "", "", 0, 0, 0,
                 0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(),
-                openOrderCount, orders
+                openOrderCount, orders, supplies
         );
     }
 
@@ -87,6 +89,15 @@ public record BoryaTabletStatePayload(
             buffer.writeUtf(order.description(), 120);
             buffer.writeUtf(order.requesterName(), 32);
         }
+        int supplySize = Math.min(this.supplies.size(), 7);
+        buffer.writeVarInt(supplySize);
+        for (int i = 0; i < supplySize; i++) {
+            SupplyView supply = this.supplies.get(i);
+            buffer.writeUtf(supply.id(), 32);
+            buffer.writeUtf(supply.label(), 32);
+            buffer.writeVarInt(supply.amount());
+            buffer.writeVarInt(supply.threshold());
+        }
     }
 
     private static BoryaTabletStatePayload read(RegistryFriendlyByteBuf buffer) {
@@ -120,10 +131,19 @@ public record BoryaTabletStatePayload(
             String requesterName = buffer.readUtf(32);
             orders.add(new OrderView(id, status, progress, description, requesterName));
         }
+        int supplySize = Math.max(0, Math.min(7, buffer.readVarInt()));
+        List<SupplyView> supplies = new ArrayList<>(supplySize);
+        for (int i = 0; i < supplySize; i++) {
+            String id = buffer.readUtf(32);
+            String label = buffer.readUtf(32);
+            int amount = Math.max(0, buffer.readVarInt());
+            int threshold = Math.max(0, buffer.readVarInt());
+            supplies.add(new SupplyView(id, label, amount, threshold));
+        }
         return new BoryaTabletStatePayload(
                 present, owner, order, activity, dimension, x, y, z,
                 health, maxHealth, satiety, energy, occupied, total,
-                materials, openOrderCount, orders
+                materials, openOrderCount, orders, supplies
         );
     }
 
@@ -133,6 +153,15 @@ public record BoryaTabletStatePayload(
             progress = Math.max(0, Math.min(100, progress));
             description = description == null ? "" : description;
             requesterName = requesterName == null ? "" : requesterName;
+        }
+    }
+
+    public record SupplyView(String id, String label, int amount, int threshold) {
+        public SupplyView {
+            id = id == null ? "" : id;
+            label = label == null ? "" : label;
+            amount = Math.max(0, amount);
+            threshold = Math.max(0, threshold);
         }
     }
 }
