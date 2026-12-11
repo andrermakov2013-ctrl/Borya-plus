@@ -107,7 +107,7 @@ public final class ResourceMonitor {
         return borya == null ? null : countBag(borya.bag());
     }
 
-    private static BoryaEntity findBorya(MinecraftServer server) {
+    public static BoryaEntity findBorya(MinecraftServer server) {
         List<ServerLevel> vanillaLevels = new ArrayList<>();
         vanillaLevels.add(server.overworld());
         ServerLevel nether = server.getLevel(Level.NETHER);

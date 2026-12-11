@@ -7,6 +7,7 @@ import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.compat.ModCompat;
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.network.BoryaNetwork;
+import dev.boryaplus.order.OrderExecutionMonitor;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.neoforge.McFriendNeoForge;
 import net.neoforged.bus.api.IEventBus;
@@ -46,6 +47,7 @@ public final class BoryaPlus {
         NeoForge.EVENT_BUS.addListener(BoryaCommands::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(BoryaChatManager::onServerChat);
         NeoForge.EVENT_BUS.addListener(ResourceMonitor::onServerTick);
+        NeoForge.EVENT_BUS.addListener(OrderExecutionMonitor::onServerTick);
         LOGGER.info("Borya Plus original Borya core and integrations initialized.");
     }
 }

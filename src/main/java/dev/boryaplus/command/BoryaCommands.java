@@ -8,6 +8,8 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
+import net.donila.friend.wheel.Wheel;
+import net.donila.friend.wheel.WheelPick;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -72,12 +74,19 @@ public final class BoryaCommands {
                                                 context.getSource(), LongArgumentType.getLong(context, "id"), "COMPLETED", 100))))
                         .then(Commands.literal("progress")
                                 .then(Commands.argument("id", LongArgumentType.longArg(1L))
-                                        .then(Commands.argument("percent", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
+                                        .then(Commands.argument("percent", IntegerArgumentType.integer(0, 100))
                                                 .executes(context -> updateOrder(
                                                         context.getSource(),
                                                         LongArgumentType.getLong(context, "id"),
                                                         "IN_PROGRESS",
-                                                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "percent")
+                                                        IntegerArgumentType.getInteger(context, "percent")
+                                                )))))
+                        .then(Commands.literal("dispatch")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1L))
+                                        .then(Commands.literal("wood")
+                                                .executes(context -> dispatchWoodOrder(
+                                                        context.getSource(),
+                                                        LongArgumentType.getLong(context, "id")
                                                 ))))))
                 .then(Commands.literal("supplies")
                         .requires(BoryaCommands::isPlayer)
@@ -383,6 +392,94 @@ public final class BoryaCommands {
         return 1;
     }
 
+    private static int dispatchWoodOrder(CommandSourceStack source, long orderId) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        BoryaWorldData.OrderRecord order = data.findOrder(orderId);
+        if (order == null || !data.canManageOrder(orderId, player.getUUID())) {
+            source.sendFailure(Component.literal("Поручение не найдено или у тебя нет прав на его передачу Боре."));
+            return 0;
+        }
+        if (data.hasActiveWoodExecution()) {
+            source.sendFailure(Component.literal("Боря уже выполняет другое поручение по добыче дерева. Сначала заверши или останови его."));
+            return 0;
+        }
+
+        var borya = Wheel.ближний(player);
+        if (borya == null) {
+            source.sendFailure(Component.literal("Боря должен быть в том же измерении и не дальше 128 блоков."));
+            return 0;
+        }
+        if (borya.дрова() != null || borya.ordered() || !borya.tasks().безДела()) {
+            source.sendFailure(Component.literal("Боря сейчас занят. Я не буду прерывать его текущую работу ради нового поручения."));
+            return 0;
+        }
+
+        var choice = Wheel.ответы(player, borya, null).stream()
+                .filter(answer -> answer.можно())
+                .filter(answer -> answer.id().equals("дерево") || answer.id().startsWith("дерево:"))
+                .min(java.util.Comparator.comparingInt(answer -> {
+                    if (answer.id().equals("дерево")) return Integer.MAX_VALUE;
+                    try {
+                        return Integer.parseInt(answer.id().substring("дерево:".length()));
+                    } catch (NumberFormatException ignored) {
+                        return Integer.MAX_VALUE - 1;
+                    }
+                }))
+                .orElse(null);
+        if (choice == null) {
+            source.sendFailure(Component.literal("Оригинальная система Бори сейчас не разрешает добычу дерева. Проверь погоду, состояние Бори и доступные навыки."));
+            return 0;
+        }
+
+        boolean accepted = Wheel.выбрал(player, new WheelPick(choice.id(), Long.MIN_VALUE));
+        if (!accepted || borya.дрова() == null || !player.getUUID().equals(borya.дрова().чей)) {
+            source.sendFailure(Component.literal("Боря не принял задание. Поручение осталось в очереди."));
+            return 0;
+        }
+
+        boolean recorded = data.startWoodExecution(
+                orderId,
+                player.getUUID(),
+                player.getUUID(),
+                source.getServer().overworld().getGameTime()
+        );
+        if (!recorded) {
+            // The original request was accepted in the same server tick. The queue
+            // should not normally fail now, but do not claim that it was recorded.
+            borya.дрова().бросил = "хватит";
+            source.sendFailure(Component.literal("Боря начал останавливаться, но очередь не смогла закрепить поручение. Проверь состояние задания."));
+            return 0;
+        }
+
+        source.sendSuccess(() -> Component.literal(
+                "Поручение #" + orderId + " передано Боре: добыть дерево. Прогресс будет считаться по реально срубленным брёвнам."
+        ), false);
+        return 1;
+    }
+
+    private static boolean stopWoodExecution(ServerPlayer player, BoryaWorldData.OrderRecord order) {
+        if (order == null || !"WOOD".equals(order.executionAction())
+                || !"IN_PROGRESS".equals(order.status())) {
+            return true;
+        }
+
+        var borya = Wheel.ближний(player);
+        if (borya == null || borya.дрова() == null
+                || order.assigneeId() == null
+                || !order.assigneeId().equals(borya.дрова().чей)) {
+            return true;
+        }
+
+        var stop = Wheel.ответы(player, borya, null).stream()
+                .filter(answer -> answer.id().equals("дрова_хватит") && answer.можно())
+                .findFirst()
+                .orElse(null);
+        return stop != null && Wheel.выбрал(player, new WheelPick(stop.id(), Long.MIN_VALUE));
+    }
+
     private static int listOrders(CommandSourceStack source) {
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
         var orders = data.getOrders().stream()
@@ -398,8 +495,9 @@ public final class BoryaCommands {
                 "Поручения: активных — " + activeCount + "; последние записи — " + orders.size() + "."
         ), false);
         for (BoryaWorldData.OrderRecord order : orders) {
+            String execution = "WOOD".equals(order.executionAction()) ? " • добыча дерева" : "";
             String line = "#" + order.id() + " • " + order.statusLabel()
-                    + " • " + order.progress() + "% • " + order.description()
+                    + " • " + order.progress() + "%" + execution + " • " + order.description()
                     + " — " + order.requesterName();
             source.sendSuccess(() -> Component.literal(line), false);
         }
@@ -412,6 +510,11 @@ public final class BoryaCommands {
             return 0;
         }
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        BoryaWorldData.OrderRecord order = data.findOrder(orderId);
+        if (order != null && !stopWoodExecution(player, order)) {
+            source.sendFailure(Component.literal("Не получилось остановить добычу дерева через оригинальное меню Бори. Поручение не отменено."));
+            return 0;
+        }
         if (!data.cancelOrder(orderId, player.getUUID())) {
             source.sendFailure(Component.literal(
                     "Поручение не найдено, уже закрыто или у тебя нет прав его отменить. Главный игрок может отменять любые поручения."
@@ -426,6 +529,11 @@ public final class BoryaCommands {
         ServerPlayer player = source.getPlayer();
         if (player == null) return 0;
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        BoryaWorldData.OrderRecord order = data.findOrder(orderId);
+        if (status.equals("PAUSED") && order != null && !stopWoodExecution(player, order)) {
+            source.sendFailure(Component.literal("Не получилось остановить добычу дерева через оригинальное меню Бори. Поручение не приостановлено."));
+            return 0;
+        }
         boolean updated = data.updateOrder(orderId, player.getUUID(), status, progress);
         if (!updated) {
             source.sendFailure(Component.literal(
@@ -437,6 +545,7 @@ public final class BoryaCommands {
             case "IN_PROGRESS" -> "в работе";
             case "PAUSED" -> "приостановлено";
             case "COMPLETED" -> "выполнено";
+            case "NEEDS_ATTENTION" -> "требует внимания";
             default -> "обновлено";
         };
         source.sendSuccess(() -> Component.literal(

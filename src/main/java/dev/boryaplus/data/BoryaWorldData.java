@@ -28,7 +28,7 @@ import java.util.UUID;
  */
 public final class BoryaWorldData extends SavedData {
     private static final String DATA_NAME = "boryaplus_world";
-    private static final int DATA_VERSION = 3;
+    private static final int DATA_VERSION = 4;
     private static final int MAX_STORED_ORDERS = 64;
     private static final int MAX_OPEN_ORDERS = 32;
     private static final int MAX_ORDER_LENGTH = 120;
@@ -333,7 +333,11 @@ public final class BoryaWorldData extends SavedData {
                 Math.max(0L, createdAt),
                 "PENDING",
                 null,
-                0
+                0,
+                "",
+                0,
+                0,
+                0L
         );
         orders.add(order);
         setDirty();
@@ -343,6 +347,81 @@ public final class BoryaWorldData extends SavedData {
     /** Returns an immutable snapshot of all stored orders, including cancelled history. */
     public List<OrderRecord> getOrders() {
         return List.copyOf(orders);
+    }
+
+    public OrderRecord findOrder(long orderId) {
+        return orders.stream().filter(order -> order.id() == orderId).findFirst().orElse(null);
+    }
+
+    public boolean canManageOrder(long orderId, UUID actorId) {
+        if (actorId == null) return false;
+        OrderRecord order = findOrder(orderId);
+        return order != null && order.isOpen()
+                && (isOwner(actorId) || actorId.equals(order.requesterId()));
+    }
+
+    public boolean hasActiveWoodExecution() {
+        return orders.stream().anyMatch(order -> order.isOpen()
+                && "IN_PROGRESS".equals(order.status)
+                && "WOOD".equals(order.executionAction));
+    }
+
+    /** Persistently assigns a real original-McFriend wood request to Borya. */
+    public boolean startWoodExecution(long orderId, UUID actorId, UUID executorId, long gameTime) {
+        if (actorId == null || executorId == null || !canManageOrder(orderId, actorId)) {
+            return false;
+        }
+        OrderRecord order = findOrder(orderId);
+        if (order == null || order.status.equals("IN_PROGRESS")
+                || (!order.status.equals("PENDING") && !order.status.equals("PAUSED")
+                && !order.status.equals("NEEDS_ATTENTION"))) {
+            return false;
+        }
+        order.status = "IN_PROGRESS";
+        order.assigneeId = executorId;
+        order.executionAction = "WOOD";
+        order.targetCount = 0;
+        order.observedAmount = 0;
+        order.dispatchedAt = Math.max(0L, gameTime);
+        order.progress = 0;
+        setDirty();
+        return true;
+    }
+
+    /** Records real logs harvested by the original Wood task. Progress never reaches 100 before delivery. */
+    public void observeWoodExecution(long orderId, UUID executorId, int targetCount, int harvested) {
+        OrderRecord order = findOrder(orderId);
+        if (order == null || !order.isOpen() || !"IN_PROGRESS".equals(order.status)
+                || !"WOOD".equals(order.executionAction) || executorId == null
+                || !executorId.equals(order.assigneeId)) {
+            return;
+        }
+        int safeTarget = Math.max(0, targetCount);
+        int safeHarvested = Math.max(0, harvested);
+        int safeProgress = safeTarget <= 0 ? 0
+                : Math.min(95, (int) Math.floor(safeHarvested * 95.0 / safeTarget));
+        if (order.targetCount != safeTarget || order.observedAmount != safeHarvested
+                || order.progress != safeProgress) {
+            order.targetCount = safeTarget;
+            order.observedAmount = safeHarvested;
+            order.progress = safeProgress;
+            setDirty();
+        }
+    }
+
+    /** Finishes only after the actual Borya request disappears; incomplete jobs need attention. */
+    public boolean finishWoodExecution(long orderId, UUID executorId) {
+        OrderRecord order = findOrder(orderId);
+        if (order == null || !order.isOpen() || !"IN_PROGRESS".equals(order.status)
+                || !"WOOD".equals(order.executionAction) || executorId == null
+                || !executorId.equals(order.assigneeId)) {
+            return false;
+        }
+        boolean completed = order.targetCount > 0 && order.observedAmount >= order.targetCount;
+        order.status = completed ? "COMPLETED" : "NEEDS_ATTENTION";
+        if (completed) order.progress = 100;
+        setDirty();
+        return completed;
     }
 
     /** Returns only orders that have not been cancelled or completed. */
@@ -383,7 +462,7 @@ public final class BoryaWorldData extends SavedData {
                 continue;
             }
             if (!newStatus.equals("IN_PROGRESS") && !newStatus.equals("PAUSED")
-                    && !newStatus.equals("COMPLETED")) {
+                    && !newStatus.equals("COMPLETED") && !newStatus.equals("NEEDS_ATTENTION")) {
                 return false;
             }
             order.status = newStatus;
@@ -411,10 +490,15 @@ public final class BoryaWorldData extends SavedData {
         private String status;
         private UUID assigneeId;
         private int progress;
+        private String executionAction;
+        private int targetCount;
+        private int observedAmount;
+        private long dispatchedAt;
 
         private OrderRecord(long id, UUID requesterId, String requesterName,
                             String description, long createdAt, String status,
-                            UUID assigneeId, int progress) {
+                            UUID assigneeId, int progress, String executionAction,
+                            int targetCount, int observedAmount, long dispatchedAt) {
             this.id = id;
             this.requesterId = requesterId;
             this.requesterName = requesterName;
@@ -423,6 +507,10 @@ public final class BoryaWorldData extends SavedData {
             this.status = status;
             this.assigneeId = assigneeId;
             this.progress = Math.max(0, Math.min(100, progress));
+            this.executionAction = executionAction == null ? "" : executionAction;
+            this.targetCount = Math.max(0, targetCount);
+            this.observedAmount = Math.max(0, observedAmount);
+            this.dispatchedAt = Math.max(0L, dispatchedAt);
         }
 
         private static OrderRecord load(CompoundTag tag) {
@@ -430,7 +518,7 @@ public final class BoryaWorldData extends SavedData {
             String status = tag.getString("Status");
             if (!status.equals("PENDING") && !status.equals("IN_PROGRESS")
                     && !status.equals("PAUSED") && !status.equals("COMPLETED")
-                    && !status.equals("CANCELLED")) {
+                    && !status.equals("CANCELLED") && !status.equals("NEEDS_ATTENTION")) {
                 status = "PENDING";
             }
             String description = tag.getString("Description");
@@ -445,7 +533,11 @@ public final class BoryaWorldData extends SavedData {
                     Math.max(0L, tag.getLong("CreatedAt")),
                     status,
                     tag.hasUUID("Assignee") ? tag.getUUID("Assignee") : null,
-                    Math.max(0, Math.min(100, tag.getInt("Progress")))
+                    Math.max(0, Math.min(100, tag.getInt("Progress"))),
+                    tag.getString("ExecutionAction"),
+                    Math.max(0, tag.getInt("TargetCount")),
+                    Math.max(0, tag.getInt("ObservedAmount")),
+                    Math.max(0L, tag.getLong("DispatchedAt"))
             );
         }
 
@@ -459,6 +551,10 @@ public final class BoryaWorldData extends SavedData {
             tag.putString("Status", status);
             if (assigneeId != null) tag.putUUID("Assignee", assigneeId);
             tag.putInt("Progress", progress);
+            tag.putString("ExecutionAction", executionAction);
+            tag.putInt("TargetCount", targetCount);
+            tag.putInt("ObservedAmount", observedAmount);
+            tag.putLong("DispatchedAt", dispatchedAt);
             return tag;
         }
 
@@ -470,6 +566,10 @@ public final class BoryaWorldData extends SavedData {
         public String status() { return status; }
         public UUID assigneeId() { return assigneeId; }
         public int progress() { return progress; }
+        public String executionAction() { return executionAction; }
+        public int targetCount() { return targetCount; }
+        public int observedAmount() { return observedAmount; }
+        public long dispatchedAt() { return dispatchedAt; }
         public boolean isOpen() { return !status.equals("CANCELLED") && !status.equals("COMPLETED"); }
         public String statusLabel() {
             return switch (status) {
@@ -477,6 +577,7 @@ public final class BoryaWorldData extends SavedData {
                 case "PAUSED" -> "Приостановлено";
                 case "COMPLETED" -> "Выполнено";
                 case "CANCELLED" -> "Отменено";
+                case "NEEDS_ATTENTION" -> "Требует внимания";
                 default -> "Ожидает";
             };
         }
