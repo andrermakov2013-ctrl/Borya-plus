@@ -1,0 +1,82 @@
+package dev.boryaplus.chat;
+
+import dev.boryaplus.data.BoryaWorldData;
+import net.donila.friend.entity.BoryaEntity;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.util.Comparator;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Low-frequency, server-authoritative ambient speech for nearby Borya entities.
+ * Each Borya has an independent cooldown, so multiplayer players do not cause
+ * duplicate lines or share a global speech timer.
+ */
+public final class BoryaAmbientTalk {
+    private static final int CHECK_EVERY_TICKS = 20;
+    private static final int MIN_INTERVAL_TICKS = 1_800;
+    private static final int MAX_INTERVAL_TICKS = 3_600;
+    private static final double HEARING_RANGE = 24.0;
+
+    private static final Map<UUID, Long> NEXT_SPEECH_TICK = new ConcurrentHashMap<>();
+
+    private BoryaAmbientTalk() {
+    }
+
+    public static void onServerTick(ServerTickEvent.Post event) {
+        MinecraftServer server = event.getServer();
+        long tick = server.getTickCount();
+        if (tick % CHECK_EVERY_TICKS != 0L) {
+            return;
+        }
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ServerLevel level = player.serverLevel();
+            var nearby = level.getEntitiesOfClass(
+                    BoryaEntity.class,
+                    player.getBoundingBox().inflate(HEARING_RANGE),
+                    borya -> borya.isAlive() && !borya.isRemoved()
+            );
+            BoryaEntity borya = nearby.stream()
+                    .min(Comparator.comparingDouble(player::distanceToSqr))
+                    .orElse(null);
+            if (borya == null || player.distanceToSqr(borya) > HEARING_RANGE * HEARING_RANGE) {
+                continue;
+            }
+
+            // Do not speak while asleep or unconscious.
+            if (borya.isSleeping() || borya.вОбмороке()) {
+                continue;
+            }
+
+            UUID boryaId = borya.getUUID();
+            long next = NEXT_SPEECH_TICK.getOrDefault(boryaId, tick);
+            if (tick < next) {
+                continue;
+            }
+
+            BoryaWorldData.PlayerMemory memory = BoryaWorldData.get(server)
+                    .getPlayerMemory(player.getUUID());
+            String line = BoryaPhraseBook.ambientLine(
+                    boryaId,
+                    tick,
+                    memory.areJokesEnabled(),
+                    level.isNight(),
+                    level.isRaining()
+            );
+            borya.bubble().сказать(line);
+
+            long delay = ThreadLocalRandom.current().nextLong(
+                    MIN_INTERVAL_TICKS,
+                    MAX_INTERVAL_TICKS + 1L
+            );
+            NEXT_SPEECH_TICK.put(boryaId, tick + delay);
+        }
+    }
+}

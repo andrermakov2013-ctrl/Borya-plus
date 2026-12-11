@@ -114,6 +114,31 @@ public final class BoryaPhraseBook {
         }
     }
 
+
+    /** Selects one short autonomous line from the current world context. */
+    public static String ambientLine(UUID boryaId, long gameTick, boolean jokesEnabled,
+                                     boolean night, boolean raining) {
+        long seed = boryaId == null ? 0L : boryaId.getMostSignificantBits() ^ boryaId.getLeastSignificantBits();
+        long bucket = Math.max(0L, gameTick / 1200L);
+        List<String> source;
+        if (night) {
+            source = WORLD;
+        } else if (raining) {
+            source = List.of(
+                    "Дождь пошёл. Хорошо, что мы не из сахара.",
+                    "Люблю слушать дождь, когда можно никуда не спешить.",
+                    "После дождя вокруг будет совсем свежо.",
+                    "Кажется, погода решила устроить нам паузу."
+            );
+        } else if (jokesEnabled && Math.floorMod(seed + bucket, 5L) == 0L) {
+            source = JOKES;
+        } else {
+            source = EVERYDAY;
+        }
+        int index = Math.floorMod(seed + bucket * 13L + gameTick / 20L, source.size());
+        return source.get(index);
+    }
+
     public static int phraseCount() {
         return EVERYDAY.size() + PLAYER.size() + WORLD.size() + WORK.size();
     }
