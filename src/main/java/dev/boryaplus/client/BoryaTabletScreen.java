@@ -31,6 +31,7 @@ public final class BoryaTabletScreen extends Screen {
 
     private BoryaTabletStatePayload state;
     private boolean received;
+    private boolean ordersPage;
     private int refreshTicks;
 
     public BoryaTabletScreen() {
@@ -48,7 +49,12 @@ public final class BoryaTabletScreen extends Screen {
                     this.onClose();
                     Platform.get().sendToServer(new WheelAsk(WheelAsk.НИКУДА));
                 }
-        ).bounds(left + 26, top + 218, 94, 20).build());
+        ).bounds(left + 18, top + 218, 82, 20).build());
+
+        this.addRenderableWidget(Button.builder(
+                Component.literal(this.ordersPage ? "Обзор" : "Очередь"),
+                button -> this.ordersPage = !this.ordersPage
+        ).bounds(left + 104, top + 218, 78, 20).build());
 
         this.addRenderableWidget(Button.builder(
                 Component.literal("Обновить"),
@@ -57,12 +63,12 @@ public final class BoryaTabletScreen extends Screen {
                     refreshTicks = 0;
                     BoryaNetwork.requestTabletSnapshot();
                 }
-        ).bounds(left + 140, top + 218, 94, 20).build());
+        ).bounds(left + 186, top + 218, 78, 20).build());
 
         this.addRenderableWidget(Button.builder(
                 Component.literal("Закрыть"),
                 button -> this.onClose()
-        ).bounds(left + 254, top + 218, 94, 20).build());
+        ).bounds(left + 268, top + 218, 82, 20).build());
     }
 
     public static void acceptState(BoryaTabletStatePayload payload) {
@@ -107,6 +113,8 @@ public final class BoryaTabletScreen extends Screen {
                     top + 124,
                     0xE2D8C8
             );
+        } else if (this.ordersPage) {
+            drawOrders(graphics, left, top);
         } else if (!this.state.present()) {
             graphics.drawCenteredString(
                     this.font,
@@ -130,6 +138,38 @@ public final class BoryaTabletScreen extends Screen {
         }
 
         super.render(graphics, mouseX, mouseY, delta);
+    }
+
+    private void drawOrders(GuiGraphics graphics, int left, int top) {
+        graphics.drawString(this.font, "ОБЩАЯ ОЧЕРЕДЬ ПОРУЧЕНИЙ", left + 25, top + 39, 0xFFFFFF, false);
+        graphics.drawString(
+                this.font,
+                "Активных записей: " + this.state.openOrderCount(),
+                left + 25,
+                top + 56,
+                0xB7B0A3,
+                false
+        );
+        List<String> orders = this.state.orders();
+        if (orders.isEmpty()) {
+            graphics.drawCenteredString(this.font, "Пока нет поручений.", this.width / 2, top + 112, 0xE2D8C8);
+        } else {
+            int y = top + 78;
+            for (int i = 0; i < Math.min(8, orders.size()); i++) {
+                String row = orders.get(i);
+                int maxWidth = PANEL_WIDTH - 52;
+                if (this.font.width(row) > maxWidth) {
+                    while (row.length() > 5 && this.font.width(row + "…") > maxWidth) {
+                        row = row.substring(0, row.length() - 1);
+                    }
+                    row += "…";
+                }
+                graphics.drawString(this.font, row, left + 25, y, 0xE2D8C8, false);
+                y += 14;
+            }
+        }
+        graphics.drawString(this.font, "/borya order add <текст>", left + 25, top + 188, 0xB7B0A3, false);
+        graphics.drawString(this.font, "/borya order cancel <номер>", left + 25, top + 201, 0xB7B0A3, false);
     }
 
     private void drawActivity(GuiGraphics graphics, int left, int top) {

@@ -28,7 +28,10 @@ import java.util.UUID;
  */
 public final class BoryaWorldData extends SavedData {
     private static final String DATA_NAME = "boryaplus_world";
-    private static final int DATA_VERSION = 1;
+    private static final int DATA_VERSION = 2;
+    private static final int MAX_STORED_ORDERS = 64;
+    private static final int MAX_OPEN_ORDERS = 32;
+    private static final int MAX_ORDER_LENGTH = 120;
     private static final int MAX_RECENT_CONVERSATIONS = 20;
 
     public static final Factory<BoryaWorldData> FACTORY = new Factory<>(
@@ -41,6 +44,8 @@ public final class BoryaWorldData extends SavedData {
     private final Map<UUID, PlayerMemory> players = new LinkedHashMap<>();
     private final Set<String> completedWorldEvents = new LinkedHashSet<>();
     private final Set<String> declinedRestockCategories = new LinkedHashSet<>();
+    private final List<OrderRecord> orders = new ArrayList<>();
+    private long nextOrderId = 1L;
 
     public static BoryaWorldData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
@@ -87,6 +92,17 @@ public final class BoryaWorldData extends SavedData {
 
         readStringSet(tag.getList("CompletedWorldEvents", Tag.TAG_STRING), data.completedWorldEvents);
         readStringSet(tag.getList("DeclinedRestockCategories", Tag.TAG_STRING), data.declinedRestockCategories);
+        data.nextOrderId = Math.max(1L, tag.getLong("NextOrderId"));
+        ListTag orderList = tag.getList("Orders", Tag.TAG_COMPOUND);
+        for (int i = 0; i < orderList.size() && data.orders.size() < MAX_STORED_ORDERS; i++) {
+            try {
+                OrderRecord order = OrderRecord.load(orderList.getCompound(i));
+                data.orders.add(order);
+                data.nextOrderId = Math.max(data.nextOrderId, order.id() + 1L);
+            } catch (IllegalArgumentException ignored) {
+                // A malformed order must not prevent the world from loading.
+            }
+        }
         return data;
     }
 
@@ -106,6 +122,10 @@ public final class BoryaWorldData extends SavedData {
         tag.put("Players", playerList);
         tag.put("CompletedWorldEvents", writeStringSet(completedWorldEvents));
         tag.put("DeclinedRestockCategories", writeStringSet(declinedRestockCategories));
+        tag.putLong("NextOrderId", nextOrderId);
+        ListTag orderList = new ListTag();
+        orders.forEach(order -> orderList.add(order.save()));
+        tag.put("Orders", orderList);
         return tag;
     }
 
@@ -176,6 +196,129 @@ public final class BoryaWorldData extends SavedData {
         if (changed) {
             setDirty();
         }
+    }
+
+    /**
+     * Adds a shared, persistent player order. This records the request only;
+     * execution is deliberately left to a real task adapter, never simulated.
+     */
+    public OrderRecord addOrder(UUID requesterId, String requesterName, String description, long createdAt) {
+        if (requesterId == null || description == null) {
+            return null;
+        }
+        String cleanDescription = description.strip();
+        if (cleanDescription.isBlank() || cleanDescription.length() > MAX_ORDER_LENGTH) {
+            return null;
+        }
+        long openCount = orders.stream().filter(OrderRecord::isOpen).count();
+        if (openCount >= MAX_OPEN_ORDERS) {
+            return null;
+        }
+        if (orders.size() >= MAX_STORED_ORDERS) {
+            orders.removeIf(order -> !order.isOpen());
+        }
+        if (orders.size() >= MAX_STORED_ORDERS) {
+            return null;
+        }
+        OrderRecord order = new OrderRecord(
+                nextOrderId++,
+                requesterId,
+                requesterName == null ? "" : requesterName,
+                cleanDescription,
+                Math.max(0L, createdAt),
+                "PENDING"
+        );
+        orders.add(order);
+        setDirty();
+        return order;
+    }
+
+    /** Returns an immutable snapshot of all stored orders, including cancelled history. */
+    public List<OrderRecord> getOrders() {
+        return List.copyOf(orders);
+    }
+
+    /** Returns only orders that have not been cancelled or completed. */
+    public List<OrderRecord> getOpenOrders() {
+        return orders.stream().filter(OrderRecord::isOpen).toList();
+    }
+
+    /**
+     * The owner may cancel any order. A helper may cancel only their own order,
+     * so they cannot erase another player's request.
+     */
+    public boolean cancelOrder(long orderId, UUID actorId) {
+        if (actorId == null) {
+            return false;
+        }
+        for (OrderRecord order : orders) {
+            if (order.id() == orderId && order.isOpen()
+                    && (isOwner(actorId) || actorId.equals(order.requesterId()))) {
+                order.status = "CANCELLED";
+                setDirty();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static final class OrderRecord {
+        private final long id;
+        private final UUID requesterId;
+        private final String requesterName;
+        private final String description;
+        private final long createdAt;
+        private String status;
+
+        private OrderRecord(long id, UUID requesterId, String requesterName,
+                            String description, long createdAt, String status) {
+            this.id = id;
+            this.requesterId = requesterId;
+            this.requesterName = requesterName;
+            this.description = description;
+            this.createdAt = createdAt;
+            this.status = status;
+        }
+
+        private static OrderRecord load(CompoundTag tag) {
+            UUID requester = UUID.fromString(tag.getString("Requester"));
+            String status = tag.getString("Status");
+            if (!status.equals("PENDING") && !status.equals("CANCELLED")) {
+                status = "PENDING";
+            }
+            String description = tag.getString("Description");
+            if (description.isBlank() || description.length() > MAX_ORDER_LENGTH) {
+                throw new IllegalArgumentException("Invalid order description");
+            }
+            return new OrderRecord(
+                    Math.max(1L, tag.getLong("Id")),
+                    requester,
+                    tag.getString("RequesterName"),
+                    description,
+                    Math.max(0L, tag.getLong("CreatedAt")),
+                    status
+            );
+        }
+
+        private CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Id", id);
+            tag.putString("Requester", requesterId.toString());
+            tag.putString("RequesterName", requesterName);
+            tag.putString("Description", description);
+            tag.putLong("CreatedAt", createdAt);
+            tag.putString("Status", status);
+            return tag;
+        }
+
+        public long id() { return id; }
+        public UUID requesterId() { return requesterId; }
+        public String requesterName() { return requesterName; }
+        public String description() { return description; }
+        public long createdAt() { return createdAt; }
+        public String status() { return status; }
+        public boolean isOpen() { return !status.equals("CANCELLED"); }
+        public String statusLabel() { return status.equals("CANCELLED") ? "Отменено" : "Ожидает"; }
     }
 
     private static void readStringSet(ListTag list, Set<String> target) {

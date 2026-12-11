@@ -2,6 +2,7 @@ package dev.boryaplus.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
 import net.minecraft.commands.CommandSourceStack;
@@ -38,6 +39,22 @@ public final class BoryaCommands {
                                         context.getSource(),
                                         EntityArgument.getPlayer(context, "player")
                                 ))))
+                .then(Commands.literal("order")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.literal("add")
+                                .then(Commands.argument("description", StringArgumentType.greedyString())
+                                        .executes(context -> addOrder(
+                                                context.getSource(),
+                                                StringArgumentType.getString(context, "description")
+                                        ))))
+                        .then(Commands.literal("list")
+                                .executes(context -> listOrders(context.getSource())))
+                        .then(Commands.literal("cancel")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1L))
+                                        .executes(context -> cancelOrder(
+                                                context.getSource(),
+                                                LongArgumentType.getLong(context, "id")
+                                        )))))
                 .then(Commands.literal("settings")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showSettings(context.getSource())))
@@ -207,6 +224,63 @@ public final class BoryaCommands {
         source.sendSuccess(() -> Component.literal(
                 "Самостоятельные предложения Бори: " + onOff(enabled) + "."
         ), false);
+        return 1;
+    }
+
+    private static int addOrder(CommandSourceStack source, String description) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            return 0;
+        }
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
+        BoryaWorldData.OrderRecord order = data.addOrder(
+                player.getUUID(),
+                player.getGameProfile().getName(),
+                description,
+                source.getLevel().getGameTime()
+        );
+        if (order == null) {
+            source.sendFailure(Component.literal(
+                    "Не удалось добавить поручение. Проверь длину текста (1–120 символов) и число активных поручений (максимум 32)."
+            ));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal(
+                "Поручение #" + order.id() + " добавлено в общую очередь. Пока оно записано и ожидает подключения исполнителя."
+        ), false);
+        return 1;
+    }
+
+    private static int listOrders(CommandSourceStack source) {
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        var orders = data.getOpenOrders();
+        if (orders.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("Очередь поручений пуста."), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Общие поручения (" + orders.size() + "):"), false);
+        for (BoryaWorldData.OrderRecord order : orders) {
+            source.sendSuccess(() -> Component.literal(
+                    "#" + order.id() + " • " + order.description() + " — " + order.requesterName()
+            ), false);
+        }
+        return orders.size();
+    }
+
+    private static int cancelOrder(CommandSourceStack source, long orderId) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            return 0;
+        }
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.cancelOrder(orderId, player.getUUID())) {
+            source.sendFailure(Component.literal(
+                    "Поручение не найдено, уже закрыто или у тебя нет прав его отменить. Главный игрок может отменять любые поручения."
+            ));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Поручение #" + orderId + " отменено."), false);
         return 1;
     }
 

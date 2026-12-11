@@ -143,6 +143,12 @@ public final class BoryaNetwork {
                 .map(entry -> entry.getKey() + " ×" + entry.getValue())
                 .toList();
 
+        List<BoryaWorldData.OrderRecord> orders = worldData.getOpenOrders();
+        List<String> orderRows = orders.stream()
+                .limit(8)
+                .map(order -> "#" + order.id() + " " + order.description())
+                .toList();
+
         BoryaTabletStatePayload snapshot = new BoryaTabletStatePayload(
                 true,
                 viewerIsOwner,
@@ -158,7 +164,9 @@ public final class BoryaNetwork {
                 (float) borya.meters().value("энергия"),
                 occupied,
                 bag.getContainerSize(),
-                materialRows
+                materialRows,
+                orders.size(),
+                orderRows
         );
         PacketDistributor.sendToPlayer(player, snapshot);
     }

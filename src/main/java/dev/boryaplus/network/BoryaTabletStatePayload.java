@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Compact, read-only snapshot of Borya's live world state for the tablet. */
+/** Server-authoritative tablet snapshot, including the shared persistent order queue. */
 public record BoryaTabletStatePayload(
         boolean present,
         boolean viewerIsOwner,
@@ -24,7 +24,9 @@ public record BoryaTabletStatePayload(
         float energy,
         int occupiedSlots,
         int totalSlots,
-        List<String> materials
+        List<String> materials,
+        int openOrderCount,
+        List<String> orders
 ) implements CustomPacketPayload {
     public static final Type<BoryaTabletStatePayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath("boryaplus", "tablet_state")
@@ -36,12 +38,14 @@ public record BoryaTabletStatePayload(
         currentActivity = currentActivity == null ? "" : currentActivity;
         dimension = dimension == null ? "" : dimension;
         materials = materials == null ? List.of() : List.copyOf(materials);
+        orders = orders == null ? List.of() : List.copyOf(orders);
+        openOrderCount = Math.max(0, openOrderCount);
     }
 
     public static BoryaTabletStatePayload missing(boolean viewerIsOwner) {
         return new BoryaTabletStatePayload(
                 false, viewerIsOwner, false, "", "", 0, 0, 0,
-                0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of()
+                0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(), 0, List.of()
         );
     }
 
@@ -65,10 +69,16 @@ public record BoryaTabletStatePayload(
         buffer.writeFloat(this.energy);
         buffer.writeVarInt(this.occupiedSlots);
         buffer.writeVarInt(this.totalSlots);
-        int size = Math.min(this.materials.size(), 8);
-        buffer.writeVarInt(size);
-        for (int i = 0; i < size; i++) {
+        int materialSize = Math.min(this.materials.size(), 8);
+        buffer.writeVarInt(materialSize);
+        for (int i = 0; i < materialSize; i++) {
             buffer.writeUtf(this.materials.get(i), 96);
+        }
+        buffer.writeVarInt(this.openOrderCount);
+        int orderSize = Math.min(this.orders.size(), 8);
+        buffer.writeVarInt(orderSize);
+        for (int i = 0; i < orderSize; i++) {
+            buffer.writeUtf(this.orders.get(i), 128);
         }
     }
 
@@ -87,14 +97,21 @@ public record BoryaTabletStatePayload(
         float energy = buffer.readFloat();
         int occupied = buffer.readVarInt();
         int total = buffer.readVarInt();
-        int size = Math.max(0, Math.min(8, buffer.readVarInt()));
-        List<String> materials = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) {
+        int materialSize = Math.max(0, Math.min(8, buffer.readVarInt()));
+        List<String> materials = new ArrayList<>(materialSize);
+        for (int i = 0; i < materialSize; i++) {
             materials.add(buffer.readUtf(96));
+        }
+        int openOrderCount = Math.max(0, buffer.readVarInt());
+        int orderSize = Math.max(0, Math.min(8, buffer.readVarInt()));
+        List<String> orders = new ArrayList<>(orderSize);
+        for (int i = 0; i < orderSize; i++) {
+            orders.add(buffer.readUtf(128));
         }
         return new BoryaTabletStatePayload(
                 present, owner, order, activity, dimension, x, y, z,
-                health, maxHealth, satiety, energy, occupied, total, materials
+                health, maxHealth, satiety, energy, occupied, total,
+                materials, openOrderCount, orders
         );
     }
 }
