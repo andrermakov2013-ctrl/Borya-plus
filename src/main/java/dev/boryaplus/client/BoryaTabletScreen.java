@@ -2,6 +2,8 @@ package dev.boryaplus.client;
 
 import dev.boryaplus.network.BoryaNetwork;
 import dev.boryaplus.network.BoryaTabletStatePayload;
+import net.donila.friend.platform.Platform;
+import net.donila.friend.wheel.WheelAsk;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -41,18 +43,26 @@ public final class BoryaTabletScreen extends Screen {
         int top = (this.height - PANEL_HEIGHT) / 2;
 
         this.addRenderableWidget(Button.builder(
+                Component.literal("Поручение"),
+                button -> {
+                    this.onClose();
+                    Platform.get().sendToServer(new WheelAsk(WheelAsk.НИКУДА));
+                }
+        ).bounds(left + 26, top + 218, 94, 20).build());
+
+        this.addRenderableWidget(Button.builder(
                 Component.literal("Обновить"),
                 button -> {
                     received = false;
                     refreshTicks = 0;
                     BoryaNetwork.requestTabletSnapshot();
                 }
-        ).bounds(left + 79, top + 218, 96, 20).build());
+        ).bounds(left + 140, top + 218, 94, 20).build());
 
         this.addRenderableWidget(Button.builder(
                 Component.literal("Закрыть"),
                 button -> this.onClose()
-        ).bounds(left + 199, top + 218, 96, 20).build());
+        ).bounds(left + 254, top + 218, 94, 20).build());
     }
 
     public static void acceptState(BoryaTabletStatePayload payload) {
