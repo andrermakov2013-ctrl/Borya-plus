@@ -2,6 +2,7 @@ package dev.boryaplus;
 
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.compat.ModCompat;
+import dev.boryaplus.data.BoryaWorldData;
 import net.donila.friend.neoforge.McFriendNeoForge;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -28,6 +29,7 @@ public final class BoryaPlus {
         new McFriendNeoForge(modBus);
 
         NeoForge.EVENT_BUS.addListener(IntegrationManager::onServerStarted);
+        NeoForge.EVENT_BUS.addListener(BoryaWorldData::onPlayerLoggedIn);
         LOGGER.info("Borya Plus original Borya core and integrations initialized.");
     }
 }
