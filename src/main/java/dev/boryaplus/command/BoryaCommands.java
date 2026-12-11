@@ -8,6 +8,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
+import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.wheel.Wheel;
 import net.donila.friend.wheel.WheelPick;
 import net.minecraft.commands.CommandSourceStack;
@@ -498,7 +499,7 @@ public final class BoryaCommands {
             return 0;
         }
 
-        var borya = Wheel.ближайший(player);
+        var borya = Wheel.ближний(player);
         if (borya == null) {
             source.sendFailure(Component.literal("Боря должен быть в том же измерении и не дальше 128 блоков."));
             return 0;
