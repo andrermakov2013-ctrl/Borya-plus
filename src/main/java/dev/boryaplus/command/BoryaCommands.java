@@ -54,7 +54,28 @@ public final class BoryaCommands {
                                         .executes(context -> cancelOrder(
                                                 context.getSource(),
                                                 LongArgumentType.getLong(context, "id")
-                                        )))))
+                                        ))))
+                        .then(Commands.literal("start")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1L))
+                                        .executes(context -> updateOrder(
+                                                context.getSource(), LongArgumentType.getLong(context, "id"), "IN_PROGRESS", 0))))
+                        .then(Commands.literal("pause")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1L))
+                                        .executes(context -> updateOrder(
+                                                context.getSource(), LongArgumentType.getLong(context, "id"), "PAUSED", -1))))
+                        .then(Commands.literal("complete")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1L))
+                                        .executes(context -> updateOrder(
+                                                context.getSource(), LongArgumentType.getLong(context, "id"), "COMPLETED", 100))))
+                        .then(Commands.literal("progress")
+                                .then(Commands.argument("id", LongArgumentType.longArg(1L))
+                                        .then(Commands.argument("percent", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
+                                                .executes(context -> updateOrder(
+                                                        context.getSource(),
+                                                        LongArgumentType.getLong(context, "id"),
+                                                        "IN_PROGRESS",
+                                                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "percent")
+                                                ))))))
                 .then(Commands.literal("helper")
                         .requires(BoryaCommands::isPlayer)
                         .then(Commands.argument("player", EntityArgument.player())
@@ -322,6 +343,30 @@ public final class BoryaCommands {
             return 0;
         }
         source.sendSuccess(() -> Component.literal("Поручение #" + orderId + " отменено."), false);
+        return 1;
+    }
+
+    private static int updateOrder(CommandSourceStack source, long orderId, String status, int progress) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        boolean updated = data.updateOrder(orderId, player.getUUID(), status, progress);
+        if (!updated) {
+            source.sendFailure(Component.literal(
+                    "Не удалось изменить поручение. Оно может быть закрыто или у тебя нет прав."
+            ));
+            return 0;
+        }
+        String label = switch (status) {
+            case "IN_PROGRESS" -> "в работе";
+            case "PAUSED" -> "приостановлено";
+            case "COMPLETED" -> "выполнено";
+            default -> "обновлено";
+        };
+        source.sendSuccess(() -> Component.literal(
+                "Поручение #" + orderId + ": " + label
+                        + (status.equals("PAUSED") ? "" : " (" + (status.equals("COMPLETED") ? 100 : Math.max(0, progress)) + "%).")
+        ), false);
         return 1;
     }
 

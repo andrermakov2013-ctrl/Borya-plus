@@ -271,7 +271,9 @@ public final class BoryaWorldData extends SavedData {
                 requesterName == null ? "" : requesterName,
                 cleanDescription,
                 Math.max(0L, createdAt),
-                "PENDING"
+                "PENDING",
+                null,
+                0
         );
         orders.add(order);
         setDirty();
@@ -307,6 +309,37 @@ public final class BoryaWorldData extends SavedData {
         return false;
     }
 
+    /**
+     * Updates an order's lifecycle on the logical server. Only the owner or
+     * the player who submitted the order may change it.
+     */
+    public boolean updateOrder(long orderId, UUID actorId, String newStatus, int progress) {
+        if (actorId == null || newStatus == null) {
+            return false;
+        }
+        for (OrderRecord order : orders) {
+            if (order.id() != orderId || !order.isOpen()
+                    || (!isOwner(actorId) && !actorId.equals(order.requesterId()))) {
+                continue;
+            }
+            if (!newStatus.equals("IN_PROGRESS") && !newStatus.equals("PAUSED")
+                    && !newStatus.equals("COMPLETED")) {
+                return false;
+            }
+            order.status = newStatus;
+            order.progress = Math.max(0, Math.min(100, progress));
+            if (newStatus.equals("COMPLETED")) {
+                order.progress = 100;
+            }
+            if (newStatus.equals("IN_PROGRESS")) {
+                order.assigneeId = actorId;
+            }
+            setDirty();
+            return true;
+        }
+        return false;
+    }
+
     public static final class OrderRecord {
         private final long id;
         private final UUID requesterId;
@@ -314,21 +347,28 @@ public final class BoryaWorldData extends SavedData {
         private final String description;
         private final long createdAt;
         private String status;
+        private UUID assigneeId;
+        private int progress;
 
         private OrderRecord(long id, UUID requesterId, String requesterName,
-                            String description, long createdAt, String status) {
+                            String description, long createdAt, String status,
+                            UUID assigneeId, int progress) {
             this.id = id;
             this.requesterId = requesterId;
             this.requesterName = requesterName;
             this.description = description;
             this.createdAt = createdAt;
             this.status = status;
+            this.assigneeId = assigneeId;
+            this.progress = Math.max(0, Math.min(100, progress));
         }
 
         private static OrderRecord load(CompoundTag tag) {
             UUID requester = UUID.fromString(tag.getString("Requester"));
             String status = tag.getString("Status");
-            if (!status.equals("PENDING") && !status.equals("CANCELLED")) {
+            if (!status.equals("PENDING") && !status.equals("IN_PROGRESS")
+                    && !status.equals("PAUSED") && !status.equals("COMPLETED")
+                    && !status.equals("CANCELLED")) {
                 status = "PENDING";
             }
             String description = tag.getString("Description");
@@ -341,7 +381,9 @@ public final class BoryaWorldData extends SavedData {
                     tag.getString("RequesterName"),
                     description,
                     Math.max(0L, tag.getLong("CreatedAt")),
-                    status
+                    status,
+                    tag.hasUUID("Assignee") ? tag.getUUID("Assignee") : null,
+                    Math.max(0, Math.min(100, tag.getInt("Progress")))
             );
         }
 
@@ -353,6 +395,8 @@ public final class BoryaWorldData extends SavedData {
             tag.putString("Description", description);
             tag.putLong("CreatedAt", createdAt);
             tag.putString("Status", status);
+            if (assigneeId != null) tag.putUUID("Assignee", assigneeId);
+            tag.putInt("Progress", progress);
             return tag;
         }
 
@@ -362,8 +406,18 @@ public final class BoryaWorldData extends SavedData {
         public String description() { return description; }
         public long createdAt() { return createdAt; }
         public String status() { return status; }
-        public boolean isOpen() { return !status.equals("CANCELLED"); }
-        public String statusLabel() { return status.equals("CANCELLED") ? "Отменено" : "Ожидает"; }
+        public UUID assigneeId() { return assigneeId; }
+        public int progress() { return progress; }
+        public boolean isOpen() { return !status.equals("CANCELLED") && !status.equals("COMPLETED"); }
+        public String statusLabel() {
+            return switch (status) {
+                case "IN_PROGRESS" -> "В работе";
+                case "PAUSED" -> "Приостановлено";
+                case "COMPLETED" -> "Выполнено";
+                case "CANCELLED" -> "Отменено";
+                default -> "Ожидает";
+            };
+        }
     }
 
     private static void readStringSet(ListTag list, Set<String> target) {
