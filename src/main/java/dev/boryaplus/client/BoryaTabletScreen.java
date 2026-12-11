@@ -96,6 +96,11 @@ public final class BoryaTabletScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // Disable all vanilla background blur.
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         // Draw and flush each background layer before adding the tablet UI.
         // This prevents buffered world-blur / texture layers from covering the panel.

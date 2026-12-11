@@ -75,10 +75,11 @@ public final class BoryaSettingsScreen extends Screen {
                 }
         ).bounds(wideX, top + 153, wideWidth, 20).build());
 
-        this.addRenderableWidget(Button.builder(
-                Component.literal("Готово"),
-                button -> this.onClose()
-        ).bounds(this.width / 2 - 50, top + 207, 100, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Старые настройки Бори"),
+                button -> this.minecraft.setScreen(new BoryaLegacySettingsScreen(this)))
+                .bounds(left + 25, top + 207, 170, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Готово"), button -> this.onClose())
+                .bounds(left + 249, top + 207, 100, 20).build());
 
         refreshLabels();
     }
@@ -131,8 +132,12 @@ public final class BoryaSettingsScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // Disable all vanilla background blur.
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        this.renderBackground(graphics, mouseX, mouseY, delta);
 
         int left = (this.width - PANEL_WIDTH) / 2;
         int top = (this.height - PANEL_HEIGHT) / 2;
