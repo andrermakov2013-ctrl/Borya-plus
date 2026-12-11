@@ -1,0 +1,78 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+issueTrackerURL="https://github.com/andrermakov2013-ctrl/Borya-plus/issues"
+
+[[mods]]
+modId="boryaplus"
+version="0.1.0"
+displayName="Borya Plus"
+authors="DoNila, Borya Plus contributors"
+description='''
+Оригинальный Боря внутри самостоятельного мода Borya Plus.
+Отдельная установка McFriend не требуется. Дополнительные интеграции остаются необязательными.
+'''
+
+[[dependencies.boryaplus]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="create"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="create_aeronautics"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="sable"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="sophisticatedbackpacks"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="sophisticatedcore"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="railways"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+# The original Borya client and common mixins are required for its model,
+# rendering, screens and behavior.
+[[mixins]]
+config="mcfriend.mixins.json"
+
+[[mixins]]
+config="mcfriend.client.mixins.json"

@@ -1,0 +1,281 @@
+package dev.boryaplus.client;
+
+import dev.boryaplus.network.BoryaNetwork;
+import dev.boryaplus.network.BoryaTabletStatePayload;
+import net.donila.friend.platform.Platform;
+import net.donila.friend.wheel.WheelAsk;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+
+import java.util.List;
+
+/**
+ * First functional Borya tablet: shows the live task, location, meters and
+ * bag contents reported by the logical server. It is intentionally read-only
+ * until the expanded Borya Plus order queue and executor are ready.
+ */
+public final class BoryaTabletScreen extends Screen {
+    private static final int PANEL_WIDTH = 374;
+    private static final int PANEL_HEIGHT = 253;
+    private static final ResourceLocation FRAME = ResourceLocation.fromNamespaceAndPath(
+            "boryaplus", "textures/gui/okno/borya_window_frame.png"
+    );
+    private static final ResourceLocation PLAQUE = ResourceLocation.fromNamespaceAndPath(
+            "boryaplus", "textures/gui/okno/borya_window_plaque.png"
+    );
+
+    private BoryaTabletStatePayload state;
+    private boolean received;
+    private boolean ordersPage;
+    private int refreshTicks;
+
+    public BoryaTabletScreen() {
+        super(Component.literal("Планшет Бори"));
+    }
+
+    @Override
+    protected void init() {
+        int left = (this.width - PANEL_WIDTH) / 2;
+        int top = (this.height - PANEL_HEIGHT) / 2;
+
+        this.addRenderableWidget(Button.builder(
+                Component.literal("Поручение"),
+                button -> {
+                    this.onClose();
+                    Platform.get().sendToServer(new WheelAsk(WheelAsk.НИКУДА));
+                }
+        ).bounds(left + 18, top + 218, 82, 20).build());
+
+        this.addRenderableWidget(Button.builder(
+                Component.literal(this.ordersPage ? "Обзор" : "Очередь"),
+                button -> this.ordersPage = !this.ordersPage
+        ).bounds(left + 104, top + 218, 78, 20).build());
+
+        this.addRenderableWidget(Button.builder(
+                Component.literal("Обновить"),
+                button -> {
+                    received = false;
+                    refreshTicks = 0;
+                    BoryaNetwork.requestTabletSnapshot();
+                }
+        ).bounds(left + 186, top + 218, 78, 20).build());
+
+        this.addRenderableWidget(Button.builder(
+                Component.literal("Закрыть"),
+                button -> this.onClose()
+        ).bounds(left + 268, top + 218, 82, 20).build());
+    }
+
+    public static void acceptState(BoryaTabletStatePayload payload) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof BoryaTabletScreen screen) {
+            screen.state = payload;
+            screen.received = true;
+        }
+    }
+
+    public void requestInitialSnapshot() {
+        this.received = false;
+        this.refreshTicks = 0;
+        BoryaNetwork.requestTabletSnapshot();
+    }
+
+    public void clientTick() {
+        if (++this.refreshTicks >= 100) {
+            this.refreshTicks = 0;
+            BoryaNetwork.requestTabletSnapshot();
+        }
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        this.renderBackground(graphics, mouseX, mouseY, delta);
+
+        int left = (this.width - PANEL_WIDTH) / 2;
+        int top = (this.height - PANEL_HEIGHT) / 2;
+        graphics.blit(FRAME, left, top, 0, 0, PANEL_WIDTH, PANEL_HEIGHT, PANEL_WIDTH, PANEL_HEIGHT);
+        graphics.blit(PLAQUE, left + 145, top - 5, 0, 0, 84, 26, 84, 26);
+
+        graphics.drawCenteredString(this.font, "Планшет Бори", this.width / 2, top + 13, 0xFFFFFF);
+        graphics.drawString(this.font, "ОБЗОР СПУТНИКА", left + 25, top + 36, 0xD6C6A7, false);
+        graphics.fill(left + 186, top + 47, left + 187, top + 204, 0xFF645C50);
+
+        if (!this.received || this.state == null) {
+            graphics.drawCenteredString(
+                    this.font,
+                    "Получаю данные от Бори...",
+                    this.width / 2,
+                    top + 124,
+                    0xE2D8C8
+            );
+        } else if (this.ordersPage) {
+            drawOrders(graphics, left, top);
+        } else if (!this.state.present()) {
+            graphics.drawCenteredString(
+                    this.font,
+                    "Боря пока не найден в этом мире.",
+                    this.width / 2,
+                    top + 112,
+                    0xE2D8C8
+            );
+            graphics.drawCenteredString(
+                    this.font,
+                    "Проверь, загружен ли мир, где он находится.",
+                    this.width / 2,
+                    top + 128,
+                    0xAFA391
+            );
+        } else {
+            drawActivity(graphics, left, top);
+            drawMaterials(graphics, left, top);
+            drawMeters(graphics, left, top);
+            drawLocation(graphics, left, top);
+        }
+
+        super.render(graphics, mouseX, mouseY, delta);
+    }
+
+    private void drawOrders(GuiGraphics graphics, int left, int top) {
+        graphics.drawString(this.font, "ОБЩАЯ ОЧЕРЕДЬ ПОРУЧЕНИЙ", left + 25, top + 39, 0xFFFFFF, false);
+        graphics.drawString(
+                this.font,
+                "Активных записей: " + this.state.openOrderCount(),
+                left + 25,
+                top + 56,
+                0xB7B0A3,
+                false
+        );
+        List<String> orders = this.state.orders();
+        if (orders.isEmpty()) {
+            graphics.drawCenteredString(this.font, "Пока нет поручений.", this.width / 2, top + 112, 0xE2D8C8);
+        } else {
+            int y = top + 78;
+            for (int i = 0; i < Math.min(8, orders.size()); i++) {
+                String row = orders.get(i);
+                int maxWidth = PANEL_WIDTH - 52;
+                if (this.font.width(row) > maxWidth) {
+                    while (row.length() > 5 && this.font.width(row + "…") > maxWidth) {
+                        row = row.substring(0, row.length() - 1);
+                    }
+                    row += "…";
+                }
+                graphics.drawString(this.font, row, left + 25, y, 0xE2D8C8, false);
+                y += 14;
+            }
+        }
+        graphics.drawString(this.font, "/borya order add <текст>", left + 25, top + 188, 0xB7B0A3, false);
+        graphics.drawString(this.font, "/borya order cancel <номер>", left + 25, top + 201, 0xB7B0A3, false);
+    }
+
+    private void drawActivity(GuiGraphics graphics, int left, int top) {
+        BoryaTabletStatePayload snapshot = this.state;
+        graphics.drawString(this.font, "ТЕКУЩАЯ РАБОТА", left + 25, top + 49, 0xFFFFFF, false);
+        graphics.drawString(
+                this.font,
+                snapshot.playerOrder() ? "Поручение игрока" : "Самостоятельное занятие",
+                left + 25,
+                top + 64,
+                snapshot.playerOrder() ? 0xE9C46A : 0xA9C6A0,
+                false
+        );
+
+        String activity = snapshot.currentActivity().isBlank() ? "Пока ничего не делает" : snapshot.currentActivity();
+        List<net.minecraft.util.FormattedCharSequence> lines = this.font.split(Component.literal(activity), 145);
+        int lineY = top + 82;
+        for (int i = 0; i < Math.min(4, lines.size()); i++) {
+            graphics.drawString(this.font, lines.get(i), left + 25, lineY, 0xE2D8C8, false);
+            lineY += 11;
+        }
+
+        graphics.drawString(
+                this.font,
+                snapshot.viewerIsOwner() ? "Твои права: главный игрок" : "Твои права: помощник",
+                left + 25,
+                top + 137,
+                0xB7B0A3,
+                false
+        );
+    }
+
+    private void drawMaterials(GuiGraphics graphics, int left, int top) {
+        graphics.drawString(this.font, "МАТЕРИАЛЫ В СУМКЕ", left + 203, top + 49, 0xFFFFFF, false);
+        graphics.drawString(
+                this.font,
+                snapshotSlotsText(),
+                left + 203,
+                top + 64,
+                0xB7B0A3,
+                false
+        );
+
+        List<String> materials = this.state.materials();
+        if (materials.isEmpty()) {
+            graphics.drawString(this.font, "Сумка пуста", left + 203, top + 87, 0xAFA391, false);
+            return;
+        }
+
+        int y = top + 84;
+        for (int i = 0; i < Math.min(8, materials.size()); i++) {
+            String row = materials.get(i);
+            int maxWidth = 144;
+            if (this.font.width(row) > maxWidth) {
+                while (row.length() > 4 && this.font.width(row + "…") > maxWidth) {
+                    row = row.substring(0, row.length() - 1);
+                }
+                row += "…";
+            }
+            graphics.drawString(this.font, row, left + 203, y, 0xE2D8C8, false);
+            y += 13;
+        }
+    }
+
+    private String snapshotSlotsText() {
+        return this.state.occupiedSlots() + " / " + this.state.totalSlots() + " занято";
+    }
+
+    private void drawMeters(GuiGraphics graphics, int left, int top) {
+        drawBar(graphics, left + 25, top + 161, 98, 0xFFE18B83,
+                "Здоровье", this.state.health(), this.state.maxHealth());
+        drawBar(graphics, left + 25, top + 182, 98, 0xFFE3BD69,
+                "Сытость", this.state.satiety(), 10.0F);
+        drawBar(graphics, left + 203, top + 182, 126, 0xFF8DA8D7,
+                "Энергия", this.state.energy(), 10.0F);
+    }
+
+    private void drawLocation(GuiGraphics graphics, int left, int top) {
+        String dimension = switch (this.state.dimension()) {
+            case "minecraft:overworld" -> "Верхний мир";
+            case "minecraft:the_nether" -> "Незер";
+            case "minecraft:the_end" -> "Энд";
+            default -> this.state.dimension();
+        };
+        String coordinates = "Координаты: " + this.state.x() + " " + this.state.y() + " " + this.state.z();
+        graphics.drawString(this.font, dimension, left + 203, top + 160, 0xB7B0A3, false);
+        graphics.drawString(this.font, coordinates, left + 25, top + 202, 0xB7B0A3, false);
+    }
+
+    private void drawBar(GuiGraphics graphics, int x, int y, int width, int color, String label, float value, float max) {
+        float safeMax = Math.max(0.01F, max);
+        float fraction = Mth.clamp(value / safeMax, 0.0F, 1.0F);
+        graphics.drawString(
+                this.font,
+                label + ": " + String.format(java.util.Locale.ROOT, "%.0f/%.0f", value, safeMax),
+                x,
+                y,
+                0xE2D8C8,
+                false
+        );
+        graphics.fill(x, y + 11, x + width, y + 15, 0xFF282720);
+        graphics.fill(x, y + 11, x + Math.round(width * fraction), y + 15, color);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}
