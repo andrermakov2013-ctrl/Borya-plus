@@ -407,6 +407,16 @@ public final class BoryaCommands {
             return 0;
         }
 
+        String description = order.description().toLowerCase(Locale.ROOT);
+        if (!(description.contains("дерев") || description.contains("бревн")
+                || description.contains("древес") || description.contains("wood")
+                || description.contains("log"))) {
+            source.sendFailure(Component.literal(
+                    "Этот исполнитель обрабатывает только поручения, связанные с деревом или брёвнами. Добавь соответствующее поручение в очередь."
+            ));
+            return 0;
+        }
+
         var borya = Wheel.ближний(player);
         if (borya == null) {
             source.sendFailure(Component.literal("Боря должен быть в том же измерении и не дальше 128 блоков."));
@@ -466,18 +476,25 @@ public final class BoryaCommands {
             return true;
         }
 
-        var borya = Wheel.ближний(player);
-        if (borya == null || borya.дрова() == null
-                || order.assigneeId() == null
-                || !order.assigneeId().equals(borya.дрова().чей)) {
+        var borya = ResourceMonitor.findBorya(player.server);
+        if (borya == null) {
+            return false;
+        }
+        var request = borya.дрова();
+        if (request == null || order.assigneeId() == null
+                || !order.assigneeId().equals(request.чей)) {
             return true;
         }
+        if (!request.идёт()) {
+            // The original AI has moved into its final hand-off stage. Do not
+            // claim that it was stopped when that stage cannot be interrupted.
+            return false;
+        }
 
-        var stop = Wheel.ответы(player, borya, null).stream()
-                .filter(answer -> answer.id().equals("дрова_хватит") && answer.можно())
-                .findFirst()
-                .orElse(null);
-        return stop != null && Wheel.выбрал(player, new WheelPick(stop.id(), Long.MIN_VALUE));
+        // This is the same stop signal used by the original Wheel option
+        // "дрова_хватит". It also works when the owner is in another vanilla dimension.
+        request.бросил = "хватит";
+        return true;
     }
 
     private static int listOrders(CommandSourceStack source) {

@@ -465,6 +465,11 @@ public final class BoryaWorldData extends SavedData {
                     && !newStatus.equals("COMPLETED") && !newStatus.equals("NEEDS_ATTENTION")) {
                 return false;
             }
+            // A dispatched wood task is completed only by the execution monitor,
+            // which observes the original McFriend request and its real harvest count.
+            if ("WOOD".equals(order.executionAction) && !newStatus.equals("PAUSED")) {
+                return false;
+            }
             order.status = newStatus;
             if (progress >= 0) {
                 order.progress = Math.max(0, Math.min(100, progress));
