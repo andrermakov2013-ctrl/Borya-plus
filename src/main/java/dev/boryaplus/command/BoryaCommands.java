@@ -58,7 +58,7 @@ public final class BoryaCommands {
                         .then(Commands.literal("start")
                                 .then(Commands.argument("id", LongArgumentType.longArg(1L))
                                         .executes(context -> updateOrder(
-                                                context.getSource(), LongArgumentType.getLong(context, "id"), "IN_PROGRESS", 0))))
+                                                context.getSource(), LongArgumentType.getLong(context, "id"), "IN_PROGRESS", -1))))
                         .then(Commands.literal("pause")
                                 .then(Commands.argument("id", LongArgumentType.longArg(1L))
                                         .executes(context -> updateOrder(

@@ -327,7 +327,9 @@ public final class BoryaWorldData extends SavedData {
                 return false;
             }
             order.status = newStatus;
-            order.progress = Math.max(0, Math.min(100, progress));
+            if (progress >= 0) {
+                order.progress = Math.max(0, Math.min(100, progress));
+            }
             if (newStatus.equals("COMPLETED")) {
                 order.progress = 100;
             }
