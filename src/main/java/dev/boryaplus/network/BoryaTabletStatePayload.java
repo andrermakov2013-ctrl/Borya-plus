@@ -42,10 +42,12 @@ public record BoryaTabletStatePayload(
         openOrderCount = Math.max(0, openOrderCount);
     }
 
-    public static BoryaTabletStatePayload missing(boolean viewerIsOwner) {
+    public static BoryaTabletStatePayload missing(
+            boolean viewerIsOwner, int openOrderCount, List<String> orders) {
         return new BoryaTabletStatePayload(
                 false, viewerIsOwner, false, "", "", 0, 0, 0,
-                0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(), 0, List.of()
+                0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(),
+                openOrderCount, orders
         );
     }
 

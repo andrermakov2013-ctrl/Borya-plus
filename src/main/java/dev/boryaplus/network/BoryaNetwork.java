@@ -119,9 +119,18 @@ public final class BoryaNetwork {
 
         BoryaWorldData worldData = BoryaWorldData.get(player.server);
         boolean viewerIsOwner = worldData.isOwner(player.getUUID());
+        List<BoryaWorldData.OrderRecord> orders = worldData.getOpenOrders();
+        List<String> orderRows = orders.stream()
+                .limit(8)
+                .map(order -> "#" + order.id() + " " + order.description())
+                .toList();
+
         BoryaEntity borya = findBorya(player);
         if (borya == null) {
-            PacketDistributor.sendToPlayer(player, BoryaTabletStatePayload.missing(viewerIsOwner));
+            PacketDistributor.sendToPlayer(
+                    player,
+                    BoryaTabletStatePayload.missing(viewerIsOwner, orders.size(), orderRows)
+            );
             return;
         }
 
@@ -141,12 +150,6 @@ public final class BoryaNetwork {
                 .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder()))
                 .limit(8)
                 .map(entry -> entry.getKey() + " ×" + entry.getValue())
-                .toList();
-
-        List<BoryaWorldData.OrderRecord> orders = worldData.getOpenOrders();
-        List<String> orderRows = orders.stream()
-                .limit(8)
-                .map(order -> "#" + order.id() + " " + order.description())
                 .toList();
 
         BoryaTabletStatePayload snapshot = new BoryaTabletStatePayload(
