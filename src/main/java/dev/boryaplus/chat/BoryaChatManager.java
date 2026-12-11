@@ -108,7 +108,7 @@ public final class BoryaChatManager {
         }
 
         memory.addConversationNote("Игрок: " + question);
-        String systemPrompt = buildSystemPrompt(player.getGameProfile().getName(), memory);
+        String systemPrompt = buildSystemPrompt(player.getGameProfile().getName(), memory, playerId, now);
         String userPrompt = buildUserPrompt(player, borya, question, memory);
 
         final String sentQuestion = question;
@@ -165,7 +165,7 @@ public final class BoryaChatManager {
         }
     }
 
-    private static String buildSystemPrompt(String playerName, BoryaWorldData.PlayerMemory memory) {
+    private static String buildSystemPrompt(String playerName, BoryaWorldData.PlayerMemory memory, UUID playerId, long gameTick) {
         String modeInstruction = switch (memory.getCommunicationMode()) {
             case "RESERVED" -> "Стиль: сдержанный. Отвечай кратко, спокойно, не задавай лишних вопросов.";
             case "TALKATIVE" -> "Стиль: общительный. Будь живым и разговорчивым, но не превращай ответ в длинную лекцию.";
@@ -194,7 +194,10 @@ public final class BoryaChatManager {
                 %s
                 %s
                 %s
-                """.formatted(playerName, modeInstruction, jokesInstruction, suggestionsInstruction);
+                Примеры речи Бори (меняй формулировки под ситуацию, не повторяй их механически):
+                %s
+                """.formatted(playerName, modeInstruction, jokesInstruction, suggestionsInstruction,
+                BoryaPhraseBook.promptHints(memory.areJokesEnabled(), playerId, gameTick));
     }
 
     private static String buildUserPrompt(
