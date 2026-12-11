@@ -130,8 +130,8 @@ tasks.register('prepareUpstreamMcFriend') {
                 def source = file.getText('UTF-8').replace('mcfriend', 'boryaplus')
                 if (file.name == 'McFriendNeoForge.java') {
                     source = source
-                        .replace('import net.neoforged.fml.common.Mod;\\n', '')
-                        .replace('@Mod(McFriendNeoForge.MOD_ID)\\n', '')
+                        .replace('import net.neoforged.fml.common.Mod;\n', '')
+                        .replace('@Mod(McFriendNeoForge.MOD_ID)\n', '')
                 }
                 file.setText(source, 'UTF-8')
             }

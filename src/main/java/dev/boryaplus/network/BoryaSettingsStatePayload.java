@@ -16,7 +16,7 @@ public record BoryaSettingsStatePayload(
     );
 
     public static final StreamCodec<RegistryFriendlyByteBuf, BoryaSettingsStatePayload> CODEC =
-            StreamCodec.of(BoryaSettingsStatePayload::write, BoryaSettingsStatePayload::read);
+            StreamCodec.of((buffer, payload) -> payload.write(buffer), BoryaSettingsStatePayload::read);
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
