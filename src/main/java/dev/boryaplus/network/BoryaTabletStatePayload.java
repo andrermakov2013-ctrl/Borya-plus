@@ -27,7 +27,8 @@ public record BoryaTabletStatePayload(
         List<String> materials,
         int openOrderCount,
         List<OrderView> orders,
-        List<SupplyView> supplies
+        List<SupplyView> supplies,
+        List<IntegrationView> integrations
 ) implements CustomPacketPayload {
     public static final Type<BoryaTabletStatePayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath("boryaplus", "tablet_state")
@@ -41,15 +42,16 @@ public record BoryaTabletStatePayload(
         materials = materials == null ? List.of() : List.copyOf(materials);
         orders = orders == null ? List.of() : List.copyOf(orders);
         supplies = supplies == null ? List.of() : List.copyOf(supplies);
+        integrations = integrations == null ? List.of() : List.copyOf(integrations);
         openOrderCount = Math.max(0, openOrderCount);
     }
 
     public static BoryaTabletStatePayload missing(
-            boolean viewerIsOwner, int openOrderCount, List<OrderView> orders, List<SupplyView> supplies) {
+            boolean viewerIsOwner, int openOrderCount, List<OrderView> orders, List<SupplyView> supplies, List<IntegrationView> integrations) {
         return new BoryaTabletStatePayload(
                 false, viewerIsOwner, false, "", "", 0, 0, 0,
                 0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(),
-                openOrderCount, orders, supplies
+                openOrderCount, orders, supplies, integrations
         );
     }
 
@@ -98,6 +100,18 @@ public record BoryaTabletStatePayload(
             buffer.writeVarInt(supply.amount());
             buffer.writeVarInt(supply.threshold());
         }
+        int integrationSize = Math.min(this.integrations.size(), 4);
+        buffer.writeVarInt(integrationSize);
+        for (int i = 0; i < integrationSize; i++) {
+            IntegrationView integration = this.integrations.get(i);
+            buffer.writeUtf(integration.id(), 32);
+            buffer.writeUtf(integration.displayName(), 64);
+            buffer.writeBoolean(integration.seen());
+            buffer.writeBoolean(integration.installed());
+            buffer.writeBoolean(integration.used());
+            buffer.writeVarInt(integration.level());
+            buffer.writeLong(integration.experience());
+        }
     }
 
     private static BoryaTabletStatePayload read(RegistryFriendlyByteBuf buffer) {
@@ -140,10 +154,22 @@ public record BoryaTabletStatePayload(
             int threshold = Math.max(0, buffer.readVarInt());
             supplies.add(new SupplyView(id, label, amount, threshold));
         }
+        int integrationSize = Math.max(0, Math.min(4, buffer.readVarInt()));
+        List<IntegrationView> integrations = new ArrayList<>(integrationSize);
+        for (int i = 0; i < integrationSize; i++) {
+            String id = buffer.readUtf(32);
+            String displayName = buffer.readUtf(64);
+            boolean seen = buffer.readBoolean();
+            boolean installed = buffer.readBoolean();
+            boolean used = buffer.readBoolean();
+            int level = Math.max(0, buffer.readVarInt());
+            long experience = Math.max(0L, buffer.readLong());
+            integrations.add(new IntegrationView(id, displayName, seen, installed, used, level, experience));
+        }
         return new BoryaTabletStatePayload(
                 present, owner, order, activity, dimension, x, y, z,
                 health, maxHealth, satiety, energy, occupied, total,
-                materials, openOrderCount, orders, supplies
+                materials, openOrderCount, orders, supplies, integrations
         );
     }
 
@@ -162,6 +188,23 @@ public record BoryaTabletStatePayload(
             label = label == null ? "" : label;
             amount = Math.max(0, amount);
             threshold = Math.max(0, threshold);
+        }
+    }
+
+    public record IntegrationView(
+            String id,
+            String displayName,
+            boolean seen,
+            boolean installed,
+            boolean used,
+            int level,
+            long experience
+    ) {
+        public IntegrationView {
+            id = id == null ? "" : id;
+            displayName = displayName == null ? "" : displayName;
+            level = Math.max(0, level);
+            experience = Math.max(0L, experience);
         }
     }
 }

@@ -54,13 +54,8 @@ public final class BoryaTabletScreen extends Screen {
         this.addRenderableWidget(Button.builder(
                 Component.literal("Очередь"),
                 button -> {
-                    this.page = (this.page + 1) % 3;
-                    String nextPage = switch (this.page) {
-                        case 0 -> "Очередь";
-                        case 1 -> "Запасы";
-                        default -> "Обзор";
-                    };
-                    button.setMessage(Component.literal(nextPage));
+                    this.page = (this.page + 1) % 4;
+                    button.setMessage(Component.literal(pageLabel((this.page + 1) % 4)));
                 }
         ).bounds(left + 104, top + 218, 78, 20).build());
 
@@ -125,6 +120,8 @@ public final class BoryaTabletScreen extends Screen {
             drawOrders(graphics, left, top);
         } else if (this.page == 1) {
             drawSupplies(graphics, left, top);
+        } else if (this.page == 3) {
+            drawIntegrations(graphics, left, top);
         } else if (!this.state.present()) {
             graphics.drawCenteredString(
                     this.font,
@@ -261,6 +258,67 @@ public final class BoryaTabletScreen extends Screen {
         graphics.drawString(
                 this.font,
                 "Учитывается только сумка Бори, без сундуков и рюкзаков.",
+                left + 25,
+                top + 205,
+                0xFFB7B0A3,
+                false
+        );
+    }
+
+    private static String pageLabel(int page) {
+        return switch (page) {
+            case 0 -> "Очередь";
+            case 1 -> "Запасы";
+            case 2 -> "Обзор";
+            default -> "Навыки";
+        };
+    }
+
+    private void drawIntegrations(GuiGraphics graphics, int left, int top) {
+        graphics.drawString(this.font, "ИНТЕГРАЦИИ И НАВЫКИ", left + 25, top + 39, 0xFFFFFF, false);
+        graphics.drawString(this.font, "Прогресс сохраняется в этом мире", left + 25, top + 55, 0xFFB7B0A3, false);
+
+        List<BoryaTabletStatePayload.IntegrationView> integrations = this.state.integrations();
+        if (integrations.isEmpty()) {
+            graphics.drawCenteredString(this.font, "Дополнительные системы пока не обнаружены.", this.width / 2, top + 112, 0xFFE2D8C8);
+            return;
+        }
+
+        int y = top + 78;
+        for (int i = 0; i < Math.min(4, integrations.size()); i++) {
+            BoryaTabletStatePayload.IntegrationView integration = integrations.get(i);
+            String status;
+            int color;
+            if (integration.installed() && integration.seen()) {
+                status = integration.used() ? "активна, использовалась" : "активна, ещё не использовалась";
+                color = 0xFF9BCC91;
+            } else if (integration.installed()) {
+                status = "установлена, ожидает регистрации в мире";
+                color = 0xFFE7C36E;
+            } else if (integration.seen()) {
+                status = "не установлена, прогресс сохранён";
+                color = 0xFFE6A06C;
+            } else {
+                status = "не обнаружена";
+                color = 0xFFB7B0A3;
+            }
+
+            graphics.drawString(this.font, integration.displayName(), left + 25, y, 0xFFE2D8C8, false);
+            graphics.drawString(this.font, status, left + 25, y + 11, color, false);
+            graphics.drawString(
+                    this.font,
+                    "Уровень " + integration.level() + "  •  опыт " + integration.experience(),
+                    left + 25,
+                    y + 22,
+                    0xFFB7B0A3,
+                    false
+            );
+            y += 31;
+        }
+
+        graphics.drawString(
+                this.font,
+                "Опыт начисляется только после успешного использования интеграции.",
                 left + 25,
                 top + 205,
                 0xFFB7B0A3,

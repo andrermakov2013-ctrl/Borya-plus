@@ -1,6 +1,7 @@
 package dev.boryaplus.network;
 
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.entity.ModEntities;
@@ -138,7 +139,7 @@ public final class BoryaNetwork {
         if (borya == null) {
             PacketDistributor.sendToPlayer(
                     player,
-                    BoryaTabletStatePayload.missing(viewerIsOwner, openOrderCount, orderRows, List.of())
+                    BoryaTabletStatePayload.missing(viewerIsOwner, openOrderCount, orderRows, List.of(), integrationRows)
             );
             return;
         }
@@ -171,6 +172,21 @@ public final class BoryaNetwork {
                 ))
                 .toList();
 
+        List<BoryaTabletStatePayload.IntegrationView> integrationRows = IntegrationManager.definitions().stream()
+                .map(definition -> {
+                    var progress = IntegrationManager.getProgress(player.server, definition.id());
+                    return new BoryaTabletStatePayload.IntegrationView(
+                            definition.id(),
+                            definition.displayName(),
+                            IntegrationManager.isBranchVisible(player.server, definition.id()),
+                            IntegrationManager.isInstalled(definition.id()),
+                            progress.everUsed(),
+                            progress.level(),
+                            progress.experience()
+                    );
+                })
+                .toList();
+
         BoryaTabletStatePayload snapshot = new BoryaTabletStatePayload(
                 true,
                 viewerIsOwner,
@@ -189,7 +205,8 @@ public final class BoryaNetwork {
                 materialRows,
                 openOrderCount,
                 orderRows,
-                supplyRows
+                supplyRows,
+                integrationRows
         );
         PacketDistributor.sendToPlayer(player, snapshot);
     }
