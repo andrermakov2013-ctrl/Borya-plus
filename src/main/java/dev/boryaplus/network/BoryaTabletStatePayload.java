@@ -43,7 +43,7 @@ public record BoryaTabletStatePayload(
     }
 
     public static BoryaTabletStatePayload missing(
-            boolean viewerIsOwner, int openOrderCount, List<OrderView> orders {
+            boolean viewerIsOwner, int openOrderCount, List<OrderView> orders) {
         return new BoryaTabletStatePayload(
                 false, viewerIsOwner, false, "", "", 0, 0, 0,
                 0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(),
