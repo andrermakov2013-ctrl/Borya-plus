@@ -54,8 +54,8 @@ public final class BoryaTabletScreen extends Screen {
         this.addRenderableWidget(Button.builder(
                 Component.literal("Очередь"),
                 button -> {
-                    this.page = (this.page + 1) % 4;
-                    button.setMessage(Component.literal(pageLabel((this.page + 1) % 4)));
+                    this.page = (this.page + 1) % 5;
+                    button.setMessage(Component.literal("Страницы"));
                 }
         ).bounds(left + 104, top + 218, 78, 20).build());
 
@@ -122,6 +122,8 @@ public final class BoryaTabletScreen extends Screen {
             drawSupplies(graphics, left, top);
         } else if (this.page == 3) {
             drawIntegrations(graphics, left, top);
+        } else if (this.page == 4) {
+            drawCreateProduction(graphics, left, top);
         } else if (!this.state.present()) {
             graphics.drawCenteredString(
                     this.font,
@@ -324,6 +326,56 @@ public final class BoryaTabletScreen extends Screen {
                 0xFFB7B0A3,
                 false
         );
+    }
+
+    private void drawCreateProduction(GuiGraphics graphics, int left, int top) {
+        graphics.drawString(this.font, "ПРОИЗВОДСТВО CREATE", left + 25, top + 39, 0xFFFFFF, false);
+
+        if (!this.state.createInstalled()) {
+            graphics.drawCenteredString(this.font, "Create не установлен.", this.width / 2, top + 112, 0xFFE2D8C8);
+            return;
+        }
+        if (!this.state.createAvailable()) {
+            graphics.drawCenteredString(this.font, this.state.createMessage(), this.width / 2, top + 104, 0xFFE6A06C);
+            return;
+        }
+
+        graphics.drawString(
+                this.font,
+                "Найдено рецептов: " + this.state.createRecipeCount(),
+                left + 25,
+                top + 55,
+                0xFFB7B0A3,
+                false
+        );
+
+        List<BoryaTabletStatePayload.CreateRecipeView> recipes = this.state.createRecipes();
+        if (recipes.isEmpty()) {
+            graphics.drawCenteredString(
+                    this.font,
+                    this.state.createMessage().isBlank() ? "Производственные рецепты не найдены." : this.state.createMessage(),
+                    this.width / 2,
+                    top + 112,
+                    0xFFE2D8C8
+            );
+            return;
+        }
+
+        int y = top + 75;
+        for (int i = 0; i < Math.min(4, recipes.size()); i++) {
+            BoryaTabletStatePayload.CreateRecipeView recipe = recipes.get(i);
+            graphics.drawString(this.font, recipe.category() + " • " + recipe.recipeId(),
+                    left + 25, y, 0xFFE7C36E, false);
+            graphics.drawString(this.font, "Вход: " + recipe.inputs(),
+                    left + 25, y + 11, 0xFFE2D8C8, false);
+            graphics.drawString(this.font, "Выход: " + recipe.outputs(),
+                    left + 25, y + 22, 0xFF9BCC91, false);
+            graphics.drawString(this.font, recipe.details(),
+                    left + 25, y + 33, 0xFFB7B0A3, false);
+            y += 34;
+        }
+        graphics.drawString(this.font, "Каталог читает реальные рецепты; производство ещё не запускает.",
+                left + 25, top + 215, 0xFFB7B0A3, false);
     }
 
     private void drawActivity(GuiGraphics graphics, int left, int top) {

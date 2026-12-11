@@ -29,7 +29,12 @@ public record BoryaTabletStatePayload(
         int openOrderCount,
         List<OrderView> orders,
         List<SupplyView> supplies,
-        List<IntegrationView> integrations
+        List<IntegrationView> integrations,
+        boolean createInstalled,
+        boolean createAvailable,
+        int createRecipeCount,
+        String createMessage,
+        List<CreateRecipeView> createRecipes
 ) implements CustomPacketPayload {
     public static final Type<BoryaTabletStatePayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath("boryaplus", "tablet_state")
@@ -45,15 +50,21 @@ public record BoryaTabletStatePayload(
         orders = orders == null ? List.of() : List.copyOf(orders);
         supplies = supplies == null ? List.of() : List.copyOf(supplies);
         integrations = integrations == null ? List.of() : List.copyOf(integrations);
+        createRecipeCount = Math.max(0, createRecipeCount);
+        createMessage = createMessage == null ? "" : createMessage;
+        createRecipes = createRecipes == null ? List.of() : List.copyOf(createRecipes);
         openOrderCount = Math.max(0, openOrderCount);
     }
 
     public static BoryaTabletStatePayload missing(
-            boolean viewerIsOwner, int openOrderCount, List<OrderView> orders, List<SupplyView> supplies, List<IntegrationView> integrations) {
+            boolean viewerIsOwner, int openOrderCount, List<OrderView> orders, List<SupplyView> supplies,
+            List<IntegrationView> integrations, boolean createInstalled, boolean createAvailable,
+            int createRecipeCount, String createMessage, List<CreateRecipeView> createRecipes) {
         return new BoryaTabletStatePayload(
                 false, viewerIsOwner, false, "", "", "", 0, 0, 0,
                 0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(),
-                openOrderCount, orders, supplies, integrations
+                openOrderCount, orders, supplies, integrations,
+                createInstalled, createAvailable, createRecipeCount, createMessage, createRecipes
         );
     }
 
@@ -115,6 +126,20 @@ public record BoryaTabletStatePayload(
             buffer.writeVarInt(integration.level());
             buffer.writeLong(integration.experience());
         }
+        buffer.writeBoolean(this.createInstalled);
+        buffer.writeBoolean(this.createAvailable);
+        buffer.writeVarInt(this.createRecipeCount);
+        buffer.writeUtf(this.createMessage, 128);
+        int createSize = Math.min(this.createRecipes.size(), 4);
+        buffer.writeVarInt(createSize);
+        for (int i = 0; i < createSize; i++) {
+            CreateRecipeView recipe = this.createRecipes.get(i);
+            buffer.writeUtf(recipe.category(), 48);
+            buffer.writeUtf(recipe.recipeId(), 96);
+            buffer.writeUtf(recipe.inputs(), 100);
+            buffer.writeUtf(recipe.outputs(), 100);
+            buffer.writeUtf(recipe.details(), 96);
+        }
     }
 
     private static BoryaTabletStatePayload read(RegistryFriendlyByteBuf buffer) {
@@ -170,10 +195,26 @@ public record BoryaTabletStatePayload(
             long experience = Math.max(0L, buffer.readLong());
             integrations.add(new IntegrationView(id, displayName, seen, installed, used, level, experience));
         }
+        boolean createInstalled = buffer.readBoolean();
+        boolean createAvailable = buffer.readBoolean();
+        int createRecipeCount = Math.max(0, buffer.readVarInt());
+        String createMessage = buffer.readUtf(128);
+        int createSize = Math.max(0, Math.min(4, buffer.readVarInt()));
+        List<CreateRecipeView> createRecipes = new ArrayList<>(createSize);
+        for (int i = 0; i < createSize; i++) {
+            createRecipes.add(new CreateRecipeView(
+                    buffer.readUtf(48),
+                    buffer.readUtf(96),
+                    buffer.readUtf(100),
+                    buffer.readUtf(100),
+                    buffer.readUtf(96)
+            ));
+        }
         return new BoryaTabletStatePayload(
                 present, owner, order, activity, currentCraftItem, dimension, x, y, z,
                 health, maxHealth, satiety, energy, occupied, total,
-                materials, openOrderCount, orders, supplies, integrations
+                materials, openOrderCount, orders, supplies, integrations,
+                createInstalled, createAvailable, createRecipeCount, createMessage, createRecipes
         );
     }
 
@@ -209,6 +250,22 @@ public record BoryaTabletStatePayload(
             displayName = displayName == null ? "" : displayName;
             level = Math.max(0, level);
             experience = Math.max(0L, experience);
+        }
+    }
+
+    public record CreateRecipeView(
+            String category,
+            String recipeId,
+            String inputs,
+            String outputs,
+            String details
+    ) {
+        public CreateRecipeView {
+            category = category == null ? "" : category;
+            recipeId = recipeId == null ? "" : recipeId;
+            inputs = inputs == null ? "" : inputs;
+            outputs = outputs == null ? "" : outputs;
+            details = details == null ? "" : details;
         }
     }
 }

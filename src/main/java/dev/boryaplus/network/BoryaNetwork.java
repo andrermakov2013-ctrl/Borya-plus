@@ -2,6 +2,7 @@ package dev.boryaplus.network;
 
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.IntegrationManager;
+import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.entity.ModEntities;
@@ -162,11 +163,27 @@ public final class BoryaNetwork {
                 })
                 .toList();
 
+        CreateRecipeCatalog.Snapshot createSnapshot =
+                CreateRecipeCatalog.inspect(player.serverLevel(), 4);
+        List<BoryaTabletStatePayload.CreateRecipeView> createRows = createSnapshot.recipes().stream()
+                .map(recipe -> new BoryaTabletStatePayload.CreateRecipeView(
+                        recipe.category(),
+                        recipe.recipeId(),
+                        recipe.inputs(),
+                        recipe.outputs(),
+                        recipe.details()
+                ))
+                .toList();
+
         BoryaEntity borya = findBorya(player);
         if (borya == null) {
             PacketDistributor.sendToPlayer(
                     player,
-                    BoryaTabletStatePayload.missing(viewerIsOwner, openOrderCount, orderRows, List.of(), integrationRows)
+                    BoryaTabletStatePayload.missing(
+                            viewerIsOwner, openOrderCount, orderRows, List.of(), integrationRows,
+                            createSnapshot.installed(), createSnapshot.available(), createSnapshot.totalRecipes(),
+                            createSnapshot.message(), createRows
+                    )
             );
             return;
         }
@@ -228,7 +245,12 @@ public final class BoryaNetwork {
                 openOrderCount,
                 orderRows,
                 supplyRows,
-                integrationRows
+                integrationRows,
+                createSnapshot.installed(),
+                createSnapshot.available(),
+                createSnapshot.totalRecipes(),
+                createSnapshot.message(),
+                createRows
         );
         PacketDistributor.sendToPlayer(player, snapshot);
     }

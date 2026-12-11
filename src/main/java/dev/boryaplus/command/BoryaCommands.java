@@ -7,6 +7,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.IntegrationManager;
+import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.wheel.Wheel;
@@ -138,6 +139,9 @@ public final class BoryaCommands {
                 .then(Commands.literal("integrations")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showIntegrations(context.getSource())))
+                .then(Commands.literal("production")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showCreateProduction(context.getSource())))
                 .then(Commands.literal("settings")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showSettings(context.getSource())))
@@ -235,6 +239,38 @@ public final class BoryaCommands {
                 "Теперь ты главный игрок Бори. Твои права и настройки сохранены в этом мире."
         ));
         return 1;
+    }
+
+    private static int showCreateProduction(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+
+        CreateRecipeCatalog.Snapshot snapshot = CreateRecipeCatalog.inspect(player.serverLevel(), 8);
+        if (!snapshot.installed()) {
+            source.sendFailure(Component.literal("Create не установлен. Остальные функции Borya Plus продолжают работать."));
+            return 0;
+        }
+        if (!snapshot.available()) {
+            source.sendFailure(Component.literal(snapshot.message()));
+            return 0;
+        }
+
+        source.sendSuccess(() -> Component.literal(
+                "Create: найдено производственных рецептов — " + snapshot.totalRecipes()
+                        + "; типов обработки — " + snapshot.activeTypes() + "."
+        ), false);
+
+        for (CreateRecipeCatalog.RecipeView recipe : snapshot.recipes()) {
+            String line = recipe.category() + " • " + recipe.recipeId()
+                    + " | вход: " + recipe.inputs()
+                    + " | выход: " + recipe.outputs()
+                    + " | " + recipe.details();
+            source.sendSuccess(() -> Component.literal(line), false);
+        }
+        source.sendSuccess(() -> Component.literal(
+                "Это каталог реальных рецептов. Автоматический запуск Create-механизмов будет отдельным этапом."
+        ), false);
+        return snapshot.totalRecipes();
     }
 
     private static int showIntegrations(CommandSourceStack source) {
