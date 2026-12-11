@@ -144,32 +144,64 @@ public final class BoryaTabletScreen extends Screen {
         graphics.drawString(this.font, "ОБЩАЯ ОЧЕРЕДЬ ПОРУЧЕНИЙ", left + 25, top + 39, 0xFFFFFF, false);
         graphics.drawString(
                 this.font,
-                "Активных записей: " + this.state.openOrderCount(),
+                "Активных: " + this.state.openOrderCount() + "  •  Последние поручения",
                 left + 25,
                 top + 56,
                 0xB7B0A3,
                 false
         );
-        List<String> orders = this.state.orders();
+
+        List<BoryaTabletStatePayload.OrderView> orders = this.state.orders();
         if (orders.isEmpty()) {
             graphics.drawCenteredString(this.font, "Пока нет поручений.", this.width / 2, top + 112, 0xE2D8C8);
         } else {
-            int y = top + 78;
-            for (int i = 0; i < Math.min(8, orders.size()); i++) {
-                String row = orders.get(i);
-                int maxWidth = PANEL_WIDTH - 52;
-                if (this.font.width(row) > maxWidth) {
-                    while (row.length() > 5 && this.font.width(row + "…") > maxWidth) {
-                        row = row.substring(0, row.length() - 1);
-                    }
-                    row += "…";
+            int y = top + 75;
+            for (int i = 0; i < Math.min(5, orders.size()); i++) {
+                BoryaTabletStatePayload.OrderView order = orders.get(i);
+                int statusColor = switch (order.status()) {
+                    case "В работе" -> 0xFFE7C36E;
+                    case "Приостановлено" -> 0xFFE6A06C;
+                    case "Выполнено" -> 0xFF9BCC91;
+                    case "Отменено" -> 0xFFB88C8C;
+                    default -> 0xFFB7C9A6;
+                };
+
+                String heading = "#" + order.id() + "  •  " + order.status() + "  •  " + order.progress() + "%";
+                graphics.drawString(this.font, heading, left + 25, y, statusColor, false);
+
+                String detail = order.description();
+                if (!order.requesterName().isBlank()) {
+                    detail += "  (" + order.requesterName() + ")";
                 }
-                graphics.drawString(this.font, row, left + 25, y, 0xE2D8C8, false);
-                y += 14;
+                int maxWidth = PANEL_WIDTH - 52;
+                String originalDetail = detail;
+                while (detail.length() > 5 && this.font.width(detail) > maxWidth) {
+                    detail = detail.substring(0, detail.length() - 1);
+                }
+                if (!detail.equals(originalDetail)) {
+                    detail += "…";
+                }
+                graphics.drawString(this.font, detail, left + 25, y + 10, 0xFFE2D8C8, false);
+
+                int barX = left + 25;
+                int barY = y + 19;
+                int barWidth = PANEL_WIDTH - 52;
+                graphics.fill(barX, barY, barX + barWidth, barY + 3, 0xFF282720);
+                int filled = Math.round(barWidth * (order.progress() / 100.0F));
+                if (filled > 0) {
+                    graphics.fill(barX, barY, barX + filled, barY + 3, statusColor);
+                }
+                y += 25;
             }
         }
-        graphics.drawString(this.font, "/borya order add <текст>", left + 25, top + 188, 0xB7B0A3, false);
-        graphics.drawString(this.font, "/borya order cancel <номер>", left + 25, top + 201, 0xB7B0A3, false);
+        graphics.drawString(
+                this.font,
+                "Команды: order start / pause / progress / complete",
+                left + 25,
+                top + 205,
+                0xFFB7B0A3,
+                false
+        );
     }
 
     private void drawActivity(GuiGraphics graphics, int left, int top) {

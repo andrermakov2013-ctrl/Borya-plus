@@ -26,7 +26,7 @@ public record BoryaTabletStatePayload(
         int totalSlots,
         List<String> materials,
         int openOrderCount,
-        List<String> orders
+        List<OrderView> orders
 ) implements CustomPacketPayload {
     public static final Type<BoryaTabletStatePayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath("boryaplus", "tablet_state")
@@ -80,7 +80,12 @@ public record BoryaTabletStatePayload(
         int orderSize = Math.min(this.orders.size(), 8);
         buffer.writeVarInt(orderSize);
         for (int i = 0; i < orderSize; i++) {
-            buffer.writeUtf(this.orders.get(i), 128);
+            OrderView order = this.orders.get(i);
+            buffer.writeLong(order.id());
+            buffer.writeUtf(order.status(), 32);
+            buffer.writeVarInt(order.progress());
+            buffer.writeUtf(order.description(), 120);
+            buffer.writeUtf(order.requesterName(), 32);
         }
     }
 
@@ -106,14 +111,28 @@ public record BoryaTabletStatePayload(
         }
         int openOrderCount = Math.max(0, buffer.readVarInt());
         int orderSize = Math.max(0, Math.min(8, buffer.readVarInt()));
-        List<String> orders = new ArrayList<>(orderSize);
+        List<OrderView> orders = new ArrayList<>(orderSize);
         for (int i = 0; i < orderSize; i++) {
-            orders.add(buffer.readUtf(128));
+            long id = buffer.readLong();
+            String status = buffer.readUtf(32);
+            int progress = Math.max(0, Math.min(100, buffer.readVarInt()));
+            String description = buffer.readUtf(120);
+            String requesterName = buffer.readUtf(32);
+            orders.add(new OrderView(id, status, progress, description, requesterName));
         }
         return new BoryaTabletStatePayload(
                 present, owner, order, activity, dimension, x, y, z,
                 health, maxHealth, satiety, energy, occupied, total,
                 materials, openOrderCount, orders
         );
+    }
+
+    public record OrderView(long id, String status, int progress, String description, String requesterName) {
+        public OrderView {
+            status = status == null ? "Ожидает" : status;
+            progress = Math.max(0, Math.min(100, progress));
+            description = description == null ? "" : description;
+            requesterName = requesterName == null ? "" : requesterName;
+        }
     }
 }
