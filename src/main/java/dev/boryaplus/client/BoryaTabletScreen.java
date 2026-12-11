@@ -97,7 +97,9 @@ public final class BoryaTabletScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        this.renderBackground(graphics, mouseX, mouseY, delta);
+        // The standard Screen background applies the world's blur pass. Keep the tablet crisp:
+        // dim the world directly, then render the opaque tablet frame and its contents above it.
+        graphics.fill(0, 0, this.width, this.height, 0xC8000000);
 
         int left = (this.width - PANEL_WIDTH) / 2;
         int top = (this.height - PANEL_HEIGHT) / 2;
