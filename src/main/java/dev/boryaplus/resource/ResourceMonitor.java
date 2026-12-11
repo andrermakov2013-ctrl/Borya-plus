@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -191,7 +192,10 @@ public final class ResourceMonitor {
         int total = 0;
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (!stack.isEmpty() && stack.get(DataComponents.FOOD) != null) {
+            if (!stack.isEmpty()
+                    && stack.get(DataComponents.FOOD) != null
+                    && !stack.is(Items.GOLDEN_APPLE)
+                    && !stack.is(Items.ENCHANTED_GOLDEN_APPLE)) {
                 total += stack.getCount();
             }
         }
