@@ -55,7 +55,11 @@ public final class BoryaWorldData extends SavedData {
             return;
         }
 
-        BoryaWorldData data = get(player.server);
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        BoryaWorldData data = get(server);
         data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
         if (data.ownerId == null) {
             data.ownerId = player.getUUID();
@@ -107,6 +111,7 @@ public final class BoryaWorldData extends SavedData {
 
     public void registerPlayer(UUID playerId, String currentName) {
         PlayerMemory memory = players.computeIfAbsent(playerId, ignored -> new PlayerMemory());
+        memory.setDirtyCallback(this::setDirty);
         if (currentName != null && !currentName.isBlank() && !currentName.equals(memory.lastKnownName)) {
             memory.lastKnownName = currentName;
             setDirty();
@@ -137,10 +142,9 @@ public final class BoryaWorldData extends SavedData {
     }
 
     public PlayerMemory getPlayerMemory(UUID playerId) {
-        return players.computeIfAbsent(playerId, ignored -> {
-            setDirty();
-            return new PlayerMemory();
-        });
+        PlayerMemory memory = players.computeIfAbsent(playerId, ignored -> new PlayerMemory());
+        memory.setDirtyCallback(this::setDirty);
+        return memory;
     }
 
     public boolean hasCompletedWorldEvent(String eventId) {
@@ -195,6 +199,15 @@ public final class BoryaWorldData extends SavedData {
         private boolean jokesEnabled = true;
         private boolean autonomousSuggestionsEnabled = true;
         private final List<String> recentConversationNotes = new ArrayList<>();
+        private Runnable dirtyCallback = () -> { };
+
+        private void setDirtyCallback(Runnable callback) {
+            dirtyCallback = callback == null ? () -> { } : callback;
+        }
+
+        private void markChanged() {
+            dirtyCallback.run();
+        }
 
         private static PlayerMemory load(CompoundTag tag) {
             PlayerMemory memory = new PlayerMemory();
@@ -202,6 +215,7 @@ public final class BoryaWorldData extends SavedData {
             String mode = tag.getString("CommunicationMode");
             if (mode.equals("RESERVED") || mode.equals("LIVELY") || mode.equals("TALKATIVE")) {
                 memory.communicationMode = mode;
+                markChanged();
             }
             if (tag.contains("JokesEnabled", Tag.TAG_BYTE)) {
                 memory.jokesEnabled = tag.getBoolean("JokesEnabled");
@@ -254,7 +268,10 @@ public final class BoryaWorldData extends SavedData {
         }
 
         public void setJokesEnabled(boolean enabled) {
-            jokesEnabled = enabled;
+            if (jokesEnabled != enabled) {
+                jokesEnabled = enabled;
+                markChanged();
+            }
         }
 
         public boolean areAutonomousSuggestionsEnabled() {
@@ -262,7 +279,10 @@ public final class BoryaWorldData extends SavedData {
         }
 
         public void setAutonomousSuggestionsEnabled(boolean enabled) {
-            autonomousSuggestionsEnabled = enabled;
+            if (autonomousSuggestionsEnabled != enabled) {
+                autonomousSuggestionsEnabled = enabled;
+                markChanged();
+            }
         }
 
         public List<String> getRecentConversationNotes() {
@@ -277,6 +297,7 @@ public final class BoryaWorldData extends SavedData {
             while (recentConversationNotes.size() > MAX_RECENT_CONVERSATIONS) {
                 recentConversationNotes.remove(0);
             }
+            markChanged();
         }
     }
 }
