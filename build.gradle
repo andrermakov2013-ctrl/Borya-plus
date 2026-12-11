@@ -137,6 +137,38 @@ tasks.register('prepareUpstreamMcFriend') {
             }
         }
 
+        // Borya Plus keeps the upstream knockout/revival behavior, but removes the
+        // upstream rule that silently ignores every hit caused by a player.
+        def boryaEntityFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/entity/BoryaEntity.java')
+        if (!boryaEntityFile.isFile()) {
+            throw new GradleException('BoryaEntity.java was not found in the pinned upstream source.')
+        }
+        def boryaEntitySource = boryaEntityFile.getText('UTF-8')
+        def upstreamPlayerImmunity = '''    protected void actuallyHurt(DamageSource source, float amount) {
+        if (!(source.getEntity() instanceof Player)) {
+            float было = this.getHealth();
+            super.actuallyHurt(source, amount);
+            if (this.getHealth() < было) {
+                this.пострадалВ = this.level().getGameTime();
+            }
+        }
+    }'''
+        def playerDamageEnabled = '''    protected void actuallyHurt(DamageSource source, float amount) {
+        float было = this.getHealth();
+        super.actuallyHurt(source, amount);
+        if (this.getHealth() < было) {
+            this.пострадалВ = this.level().getGameTime();
+        }
+    }'''
+        if (!boryaEntitySource.contains(upstreamPlayerImmunity)) {
+            throw new GradleException('Upstream Borya damage code changed; refusing to silently skip the player-damage patch.')
+        }
+        boryaEntityFile.setText(
+            boryaEntitySource.replace(upstreamPlayerImmunity, playerDamageEnabled),
+            'UTF-8'
+        )
+
         upstreamResourcesDir.get().asFile.eachFileRecurse { file ->
             if (!file.isFile()) return
             def name = file.name.toLowerCase(Locale.ROOT)

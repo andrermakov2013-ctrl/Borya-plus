@@ -97,16 +97,24 @@ public final class BoryaTabletScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        // The standard Screen background applies the world's blur pass. Keep the tablet crisp:
-        // dim the world directly, then render the opaque tablet frame and its contents above it.
-        graphics.fill(0, 0, this.width, this.height, 0xC8000000);
+        // Draw and flush each background layer before adding the tablet UI.
+        // This prevents buffered world-blur / texture layers from covering the panel.
+        graphics.fill(0, 0, this.width, this.height, 0xD0000000);
+        graphics.flush();
 
         int left = (this.width - PANEL_WIDTH) / 2;
         int top = (this.height - PANEL_HEIGHT) / 2;
-        graphics.blit(FRAME, left, top, 0, 0, PANEL_WIDTH, PANEL_HEIGHT, PANEL_WIDTH, PANEL_HEIGHT);
-        graphics.blit(PLAQUE, left + 145, top - 5, 0, 0, 84, 26, 84, 26);
 
-        graphics.drawCenteredString(this.font, "Планшет Бори", this.width / 2, top + 13, 0xFFFFFF);
+        // A solid inner surface is intentional: the original frame texture is very dark
+        // and can visually disappear against a blurred/dim world background.
+        graphics.fill(left, top, left + PANEL_WIDTH, top + PANEL_HEIGHT, 0xFF242424);
+        graphics.flush();
+        graphics.blit(FRAME, left, top, 0, 0, PANEL_WIDTH, PANEL_HEIGHT, PANEL_WIDTH, PANEL_HEIGHT);
+        graphics.flush();
+        graphics.blit(PLAQUE, left + 145, top - 5, 0, 0, 84, 26, 84, 26);
+        graphics.flush();
+
+        graphics.drawCenteredString(this.font, "Планшет Бори", this.width / 2, top + 13, 0xFFFFFFFF);
         graphics.drawString(this.font, "ОБЗОР СПУТНИКА", left + 25, top + 36, 0xD6C6A7, false);
         graphics.fill(left + 186, top + 47, left + 187, top + 204, 0xFF645C50);
 
@@ -148,6 +156,8 @@ public final class BoryaTabletScreen extends Screen {
             drawLocation(graphics, left, top);
         }
 
+        // Finish panel text/bars before Minecraft draws the interactive buttons.
+        graphics.flush();
         super.render(graphics, mouseX, mouseY, delta);
     }
 
