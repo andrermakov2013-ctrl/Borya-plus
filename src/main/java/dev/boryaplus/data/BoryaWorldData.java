@@ -215,7 +215,6 @@ public final class BoryaWorldData extends SavedData {
             String mode = tag.getString("CommunicationMode");
             if (mode.equals("RESERVED") || mode.equals("LIVELY") || mode.equals("TALKATIVE")) {
                 memory.communicationMode = mode;
-                markChanged();
             }
             if (tag.contains("JokesEnabled", Tag.TAG_BYTE)) {
                 memory.jokesEnabled = tag.getBoolean("JokesEnabled");
