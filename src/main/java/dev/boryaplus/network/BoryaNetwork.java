@@ -5,6 +5,7 @@ import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.entity.ModEntities;
+import net.donila.friend.task.Мастерит;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -187,11 +188,21 @@ public final class BoryaNetwork {
                 })
                 .toList();
 
+        String currentCraftItem = "";
+        var currentTask = borya.tasks().current();
+        if (currentTask instanceof Мастерит craftingTask) {
+            ItemStack preview = craftingTask.мастерит();
+            if (!preview.isEmpty()) {
+                currentCraftItem = preview.getHoverName().getString();
+            }
+        }
+
         BoryaTabletStatePayload snapshot = new BoryaTabletStatePayload(
                 true,
                 viewerIsOwner,
                 borya.ordered(),
                 borya.tasks().now(),
+                currentCraftItem,
                 borya.level().dimension().location().toString(),
                 borya.getBlockX(),
                 borya.getBlockY(),

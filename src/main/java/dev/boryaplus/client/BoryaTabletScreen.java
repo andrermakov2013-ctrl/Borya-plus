@@ -354,6 +354,17 @@ public final class BoryaTabletScreen extends Screen {
                 0xB7B0A3,
                 false
         );
+
+        if (!snapshot.currentCraftItem().isBlank()) {
+            String craftLine = "Изготавливает: " + snapshot.currentCraftItem();
+            while (craftLine.length() > 5 && this.font.width(craftLine) > 145) {
+                craftLine = craftLine.substring(0, craftLine.length() - 1);
+            }
+            if (!craftLine.equals("Изготавливает: " + snapshot.currentCraftItem())) {
+                craftLine += "…";
+            }
+            graphics.drawString(this.font, craftLine, left + 25, top + 149, 0xFFE7C36E, false);
+        }
     }
 
     private void drawMaterials(GuiGraphics graphics, int left, int top) {

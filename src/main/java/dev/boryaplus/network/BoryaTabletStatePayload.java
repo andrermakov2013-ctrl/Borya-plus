@@ -14,6 +14,7 @@ public record BoryaTabletStatePayload(
         boolean viewerIsOwner,
         boolean playerOrder,
         String currentActivity,
+        String currentCraftItem,
         String dimension,
         int x,
         int y,
@@ -38,6 +39,7 @@ public record BoryaTabletStatePayload(
 
     public BoryaTabletStatePayload {
         currentActivity = currentActivity == null ? "" : currentActivity;
+        currentCraftItem = currentCraftItem == null ? "" : currentCraftItem;
         dimension = dimension == null ? "" : dimension;
         materials = materials == null ? List.of() : List.copyOf(materials);
         orders = orders == null ? List.of() : List.copyOf(orders);
@@ -49,7 +51,7 @@ public record BoryaTabletStatePayload(
     public static BoryaTabletStatePayload missing(
             boolean viewerIsOwner, int openOrderCount, List<OrderView> orders, List<SupplyView> supplies, List<IntegrationView> integrations) {
         return new BoryaTabletStatePayload(
-                false, viewerIsOwner, false, "", "", 0, 0, 0,
+                false, viewerIsOwner, false, "", "", "", 0, 0, 0,
                 0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(),
                 openOrderCount, orders, supplies, integrations
         );
@@ -65,6 +67,7 @@ public record BoryaTabletStatePayload(
         buffer.writeBoolean(this.viewerIsOwner);
         buffer.writeBoolean(this.playerOrder);
         buffer.writeUtf(this.currentActivity, 128);
+        buffer.writeUtf(this.currentCraftItem, 96);
         buffer.writeUtf(this.dimension, 128);
         buffer.writeVarInt(this.x);
         buffer.writeVarInt(this.y);
@@ -119,6 +122,7 @@ public record BoryaTabletStatePayload(
         boolean owner = buffer.readBoolean();
         boolean order = buffer.readBoolean();
         String activity = buffer.readUtf(128);
+        String currentCraftItem = buffer.readUtf(96);
         String dimension = buffer.readUtf(128);
         int x = buffer.readVarInt();
         int y = buffer.readVarInt();
@@ -167,7 +171,7 @@ public record BoryaTabletStatePayload(
             integrations.add(new IntegrationView(id, displayName, seen, installed, used, level, experience));
         }
         return new BoryaTabletStatePayload(
-                present, owner, order, activity, dimension, x, y, z,
+                present, owner, order, activity, currentCraftItem, dimension, x, y, z,
                 health, maxHealth, satiety, energy, occupied, total,
                 materials, openOrderCount, orders, supplies, integrations
         );
