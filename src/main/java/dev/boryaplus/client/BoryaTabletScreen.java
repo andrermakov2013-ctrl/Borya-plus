@@ -166,7 +166,7 @@ public final class BoryaTabletScreen extends Screen {
             for (int i = 0; i < Math.min(5, orders.size()); i++) {
                 BoryaTabletStatePayload.OrderView order = orders.get(i);
                 int statusColor = switch (order.status()) {
-                    case "В работе" -> 0xFFE7C36E;
+                    case "В работе", "Добывает дерево", "Ищет еду" -> 0xFFE7C36E;
                     case "Приостановлено" -> 0xFFE6A06C;
                     case "Выполнено" -> 0xFF9BCC91;
                     case "Отменено" -> 0xFFB88C8C;

@@ -366,6 +366,70 @@ public final class BoryaWorldData extends SavedData {
                 && "WOOD".equals(order.executionAction));
     }
 
+    public boolean hasActiveOrderExecution() {
+        return orders.stream().anyMatch(order -> order.isOpen()
+                && "IN_PROGRESS".equals(order.status)
+                && ("WOOD".equals(order.executionAction) || "FOOD".equals(order.executionAction)));
+    }
+
+    /** Starts the original McFriend food search for the player who dispatched it. */
+    public boolean startFoodExecution(long orderId, UUID actorId, UUID executorId,
+                                      int playerFoodBefore, long gameTime) {
+        if (actorId == null || executorId == null || !canManageOrder(orderId, actorId)) {
+            return false;
+        }
+        OrderRecord order = findOrder(orderId);
+        if (order == null || order.status.equals("IN_PROGRESS")
+                || (!order.status.equals("PENDING") && !order.status.equals("PAUSED")
+                && !order.status.equals("NEEDS_ATTENTION"))) {
+            return false;
+        }
+        order.status = "IN_PROGRESS";
+        order.assigneeId = executorId;
+        order.executionAction = "FOOD";
+        order.targetCount = Math.max(0, playerFoodBefore);
+        order.observedAmount = 0;
+        order.dispatchedAt = Math.max(0L, gameTime);
+        order.progress = 0;
+        setDirty();
+        return true;
+    }
+
+    /** Stores the number of edible items actually picked up during a food search. */
+    public void observeFoodExecution(long orderId, UUID executorId, int pickedUpFood) {
+        OrderRecord order = findOrder(orderId);
+        if (order == null || !order.isOpen() || !"IN_PROGRESS".equals(order.status)
+                || !"FOOD".equals(order.executionAction) || executorId == null
+                || !executorId.equals(order.assigneeId)) {
+            return;
+        }
+        int safeAmount = Math.max(0, pickedUpFood);
+        if (safeAmount > order.observedAmount) {
+            order.observedAmount = safeAmount;
+            setDirty();
+        }
+    }
+
+    /**
+     * Confirms delivery only when the request ended and the recipient's food
+     * inventory increased. Otherwise the task stays for manual review.
+     */
+    public boolean finishFoodExecution(long orderId, UUID executorId, int playerFoodAfter) {
+        OrderRecord order = findOrder(orderId);
+        if (order == null || !order.isOpen() || !"IN_PROGRESS".equals(order.status)
+                || !"FOOD".equals(order.executionAction) || executorId == null
+                || !executorId.equals(order.assigneeId)) {
+            return false;
+        }
+        boolean delivered = playerFoodAfter > order.targetCount;
+        order.status = delivered ? "COMPLETED" : "NEEDS_ATTENTION";
+        if (delivered) {
+            order.progress = 100;
+        }
+        setDirty();
+        return delivered;
+    }
+
     /** Persistently assigns a real original-McFriend wood request to Borya. */
     public boolean startWoodExecution(long orderId, UUID actorId, UUID executorId, long gameTime) {
         if (actorId == null || executorId == null || !canManageOrder(orderId, actorId)) {
@@ -468,6 +532,13 @@ public final class BoryaWorldData extends SavedData {
             // A dispatched wood task is completed only by the execution monitor,
             // which observes the original McFriend request and its real harvest count.
             if ("WOOD".equals(order.executionAction) && !newStatus.equals("PAUSED")) {
+                return false;
+            }
+            // Food-search completion requires a positive inventory-delta check in
+            // finishFoodExecution; manual completion is permitted only afterwards.
+            if ("FOOD".equals(order.executionAction)
+                    && !(newStatus.equals("PAUSED")
+                    || newStatus.equals("COMPLETED") && "NEEDS_ATTENTION".equals(order.status))) {
                 return false;
             }
             order.status = newStatus;
@@ -578,7 +649,11 @@ public final class BoryaWorldData extends SavedData {
         public boolean isOpen() { return !status.equals("CANCELLED") && !status.equals("COMPLETED"); }
         public String statusLabel() {
             return switch (status) {
-                case "IN_PROGRESS" -> "В работе";
+                case "IN_PROGRESS" -> switch (executionAction) {
+                    case "WOOD" -> "Добывает дерево";
+                    case "FOOD" -> "Ищет еду";
+                    default -> "В работе";
+                };
                 case "PAUSED" -> "Приостановлено";
                 case "COMPLETED" -> "Выполнено";
                 case "CANCELLED" -> "Отменено";

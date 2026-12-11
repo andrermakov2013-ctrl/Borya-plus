@@ -87,6 +87,11 @@ public final class BoryaCommands {
                                                 .executes(context -> dispatchWoodOrder(
                                                         context.getSource(),
                                                         LongArgumentType.getLong(context, "id")
+                                                )))
+                                        .then(Commands.literal("food")
+                                                .executes(context -> dispatchFoodOrder(
+                                                        context.getSource(),
+                                                        LongArgumentType.getLong(context, "id")
                                                 ))))))
                 .then(Commands.literal("supplies")
                         .requires(BoryaCommands::isPlayer)
@@ -402,8 +407,8 @@ public final class BoryaCommands {
             source.sendFailure(Component.literal("Поручение не найдено или у тебя нет прав на его передачу Боре."));
             return 0;
         }
-        if (data.hasActiveWoodExecution()) {
-            source.sendFailure(Component.literal("Боря уже выполняет другое поручение по добыче дерева. Сначала заверши или останови его."));
+        if (data.hasActiveOrderExecution()) {
+            source.sendFailure(Component.literal("Боря уже выполняет другое поручение. Сначала заверши или останови его."));
             return 0;
         }
 
@@ -470,6 +475,92 @@ public final class BoryaCommands {
         return 1;
     }
 
+    private static int dispatchFoodOrder(CommandSourceStack source, long orderId) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        BoryaWorldData.OrderRecord order = data.findOrder(orderId);
+        if (order == null || !data.canManageOrder(orderId, player.getUUID())) {
+            source.sendFailure(Component.literal("Поручение не найдено или у тебя нет прав на его передачу Боре."));
+            return 0;
+        }
+        if (data.hasActiveOrderExecution()) {
+            source.sendFailure(Component.literal("Боря уже выполняет другое поручение. Сначала заверши или останови его."));
+            return 0;
+        }
+
+        String description = order.description().toLowerCase(Locale.ROOT);
+        if (!(description.contains("ед") || description.contains("пищ") || description.contains("food"))) {
+            source.sendFailure(Component.literal(
+                    "Этот исполнитель обрабатывает поручения о поиске еды. Создай поручение с описанием «Найди еды»."
+            ));
+            return 0;
+        }
+
+        var borya = Wheel.ближайший(player);
+        if (borya == null) {
+            source.sendFailure(Component.literal("Боря должен быть в том же измерении и не дальше 128 блоков."));
+            return 0;
+        }
+        if (borya.дрова() != null || borya.найдиЕды() != null || borya.ordered() || !borya.tasks().безДела()) {
+            source.sendFailure(Component.literal("Боря сейчас занят. Я не буду прерывать его текущую работу ради нового поручения."));
+            return 0;
+        }
+
+        var choice = Wheel.ответы(player, borya, null).stream()
+                .filter(answer -> answer.можно() && answer.id().equals("еды"))
+                .findFirst()
+                .orElse(null);
+        if (choice == null) {
+            source.sendFailure(Component.literal("Оригинальная система Бори сейчас не разрешает поиск еды. Проверь погоду, усталость и состояние Бори."));
+            return 0;
+        }
+
+        boolean accepted = Wheel.выбрал(player, new WheelPick(choice.id(), Long.MIN_VALUE));
+        if (!accepted || !player.getUUID().equals(borya.найдиЕды())) {
+            source.sendFailure(Component.literal("Боря не принял поиск еды. Поручение осталось в очереди."));
+            return 0;
+        }
+
+        boolean recorded = data.startFoodExecution(
+                orderId,
+                player.getUUID(),
+                player.getUUID(),
+                ResourceMonitor.countFood(player.getInventory()),
+                source.getServer().overworld().getGameTime()
+        );
+        if (!recorded) {
+            borya.найдиЕдыПозвать();
+            source.sendFailure(Component.literal("Боря начал возвращаться, но очередь не смогла закрепить поручение."));
+            return 0;
+        }
+
+        source.sendSuccess(() -> Component.literal(
+                "Поручение #" + orderId + " передано Боре: найти еду и принести её тебе. Завершение подтвердится по изменению твоего инвентаря."
+        ), false);
+        return 1;
+    }
+
+    private static boolean stopFoodExecution(ServerPlayer player, BoryaWorldData.OrderRecord order) {
+        if (order == null || !"FOOD".equals(order.executionAction())
+                || !"IN_PROGRESS".equals(order.status())) {
+            return true;
+        }
+
+        BoryaEntity borya = ResourceMonitor.findBorya(player.server);
+        if (borya == null) {
+            return false;
+        }
+        if (order.assigneeId() == null || !order.assigneeId().equals(borya.найдиЕды())) {
+            return true;
+        }
+
+        // This is the same return signal used by the original Wheel "Иди за мной" branch.
+        borya.найдиЕдыПозвать();
+        return true;
+    }
+
     private static boolean stopWoodExecution(ServerPlayer player, BoryaWorldData.OrderRecord order) {
         if (order == null || !"WOOD".equals(order.executionAction())
                 || !"IN_PROGRESS".equals(order.status())) {
@@ -512,7 +603,11 @@ public final class BoryaCommands {
                 "Поручения: активных — " + activeCount + "; последние записи — " + orders.size() + "."
         ), false);
         for (BoryaWorldData.OrderRecord order : orders) {
-            String execution = "WOOD".equals(order.executionAction()) ? " • добыча дерева" : "";
+            String execution = switch (order.executionAction()) {
+                case "WOOD" -> " • добыча дерева";
+                case "FOOD" -> " • поиск еды";
+                default -> "";
+            };
             String line = "#" + order.id() + " • " + order.statusLabel()
                     + " • " + order.progress() + "%" + execution + " • " + order.description()
                     + " — " + order.requesterName();
@@ -532,6 +627,10 @@ public final class BoryaCommands {
             source.sendFailure(Component.literal("Не получилось остановить добычу дерева через оригинальное меню Бори. Поручение не отменено."));
             return 0;
         }
+        if (order != null && !stopFoodExecution(player, order)) {
+            source.sendFailure(Component.literal("Не удалось попросить Борю вернуться с едой. Поручение не отменено."));
+            return 0;
+        }
         if (!data.cancelOrder(orderId, player.getUUID())) {
             source.sendFailure(Component.literal(
                     "Поручение не найдено, уже закрыто или у тебя нет прав его отменить. Главный игрок может отменять любые поручения."
@@ -549,6 +648,10 @@ public final class BoryaCommands {
         BoryaWorldData.OrderRecord order = data.findOrder(orderId);
         if (status.equals("PAUSED") && order != null && !stopWoodExecution(player, order)) {
             source.sendFailure(Component.literal("Не получилось остановить добычу дерева через оригинальное меню Бори. Поручение не приостановлено."));
+            return 0;
+        }
+        if (status.equals("PAUSED") && order != null && !stopFoodExecution(player, order)) {
+            source.sendFailure(Component.literal("Не удалось попросить Борю вернуться с едой. Поручение не приостановлено."));
             return 0;
         }
         boolean updated = data.updateOrder(orderId, player.getUUID(), status, progress);

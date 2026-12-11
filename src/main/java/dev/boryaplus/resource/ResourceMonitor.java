@@ -186,6 +186,18 @@ public final class ResourceMonitor {
         return null;
     }
 
+    public static int countFood(Container inventory) {
+        if (inventory == null) return 0;
+        int total = 0;
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (!stack.isEmpty() && stack.get(DataComponents.FOOD) != null) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
     public static Map<String, Integer> countBag(Container bag) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (Category category : CATEGORIES) counts.put(category.id(), 0);
