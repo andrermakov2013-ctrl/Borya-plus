@@ -1,20 +1,26 @@
 package dev.boryaplus.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
+import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Server-side commands for inspecting and transferring Borya's world owner.
- * Ownership is stored by UUID and therefore survives player name changes.
+ * Server-side Borya Plus commands.
+ *
+ * World ownership is stored by UUID. Personal communication preferences are
+ * stored separately for each player in the same world's SavedData.
  */
 public final class BoryaCommands {
     private BoryaCommands() {
@@ -26,12 +32,43 @@ public final class BoryaCommands {
                 .then(Commands.literal("owner")
                         .executes(context -> showOwner(context.getSource())))
                 .then(Commands.literal("transfer")
-                        .requires(source -> source.getEntity() instanceof ServerPlayer)
+                        .requires(BoryaCommands::isPlayer)
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(context -> transferOwner(
                                         context.getSource(),
                                         EntityArgument.getPlayer(context, "player")
+                                ))))
+                .then(Commands.literal("settings")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showSettings(context.getSource())))
+                .then(Commands.literal("mode")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.argument("mode", StringArgumentType.word())
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                        new String[]{"reserved", "lively", "talkative"}, builder))
+                                .executes(context -> setMode(
+                                        context.getSource(),
+                                        StringArgumentType.getString(context, "mode")
+                                )))
+                        .executes(context -> showSettings(context.getSource())))
+                .then(Commands.literal("jokes")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                .executes(context -> setJokes(
+                                        context.getSource(),
+                                        BoolArgumentType.getBool(context, "enabled")
+                                ))))
+                .then(Commands.literal("suggestions")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                .executes(context -> setSuggestions(
+                                        context.getSource(),
+                                        BoolArgumentType.getBool(context, "enabled")
                                 )))));
+    }
+
+    private static boolean isPlayer(CommandSourceStack source) {
+        return source.getEntity() instanceof ServerPlayer;
     }
 
     private static int showOwner(CommandSourceStack source) {
@@ -98,5 +135,90 @@ public final class BoryaCommands {
                 "Теперь ты главный игрок Бори. Твои права и настройки сохранены в этом мире."
         ));
         return 1;
+    }
+
+    private static int showSettings(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.literal("Эти настройки доступны только игроку."));
+            return 0;
+        }
+
+        BoryaWorldData.PlayerMemory memory = BoryaWorldData.get(source.getServer())
+                .getPlayerMemory(player.getUUID());
+        source.sendSuccess(() -> Component.literal(
+                "Настройки общения с Борей: стиль — " + modeLabel(memory.getCommunicationMode())
+                        + "; шутки — " + onOff(memory.areJokesEnabled())
+                        + "; самостоятельные предложения — " + onOff(memory.areAutonomousSuggestionsEnabled())
+                        + "."
+        ), false);
+        source.sendSuccess(() -> Component.literal(
+                "Команды: /borya mode <reserved|lively|talkative>, /borya jokes <true|false>, "
+                        + "/borya suggestions <true|false>."
+        ), false);
+        return 1;
+    }
+
+    private static int setMode(CommandSourceStack source, String rawMode) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            return 0;
+        }
+
+        String mode = rawMode.toLowerCase(Locale.ROOT);
+        if (!mode.equals("reserved") && !mode.equals("lively") && !mode.equals("talkative")) {
+            source.sendFailure(Component.literal(
+                    "Неизвестный режим. Выбери reserved, lively или talkative."
+            ));
+            return 0;
+        }
+
+        BoryaWorldData.get(source.getServer())
+                .getPlayerMemory(player.getUUID())
+                .setCommunicationMode(mode.toUpperCase(Locale.ROOT));
+        source.sendSuccess(() -> Component.literal(
+                "Стиль общения Бори изменён: " + modeLabel(mode.toUpperCase(Locale.ROOT)) + "."
+        ), false);
+        return 1;
+    }
+
+    private static int setJokes(CommandSourceStack source, boolean enabled) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            return 0;
+        }
+        BoryaWorldData.get(source.getServer())
+                .getPlayerMemory(player.getUUID())
+                .setJokesEnabled(enabled);
+        source.sendSuccess(() -> Component.literal(
+                "Шутки Бори: " + onOff(enabled) + "."
+        ), false);
+        return 1;
+    }
+
+    private static int setSuggestions(CommandSourceStack source, boolean enabled) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            return 0;
+        }
+        BoryaWorldData.get(source.getServer())
+                .getPlayerMemory(player.getUUID())
+                .setAutonomousSuggestionsEnabled(enabled);
+        source.sendSuccess(() -> Component.literal(
+                "Самостоятельные предложения Бори: " + onOff(enabled) + "."
+        ), false);
+        return 1;
+    }
+
+    private static String modeLabel(String mode) {
+        return switch (mode) {
+            case "RESERVED" -> "Сдержанный";
+            case "TALKATIVE" -> "Общительный";
+            default -> "Живой";
+        };
+    }
+
+    private static String onOff(boolean enabled) {
+        return enabled ? "включены" : "выключены";
     }
 }
