@@ -15,8 +15,8 @@ import net.minecraft.util.Mth;
 import java.util.List;
 
 /**
- * First functional Borya tablet: shows the live task, location, meters and
- * bag contents reported by the logical server. It is intentionally read-only
+ * First functional Borya tablet: shows the live task, location, meters, bag contents,
+ * and stock totals reported by the logical server. It is intentionally read-only
  * until the expanded Borya Plus order queue and executor are ready.
  */
 public final class BoryaTabletScreen extends Screen {
@@ -212,7 +212,7 @@ public final class BoryaTabletScreen extends Screen {
     }
 
     private void drawSupplies(GuiGraphics graphics, int left, int top) {
-        graphics.drawString(this.font, "ЗАПАСЫ В СУМКЕ БОРИ", left + 25, top + 39, 0xFFFFFF, false);
+        graphics.drawString(this.font, "ДОСТУПНЫЕ ЗАПАСЫ БОРИ", left + 25, top + 39, 0xFFFFFF, false);
         graphics.drawString(this.font, "Остаток / нормальный запас", left + 25, top + 55, 0xFFB7B0A3, false);
 
         List<BoryaTabletStatePayload.SupplyView> supplies = this.state.supplies();
@@ -257,7 +257,7 @@ public final class BoryaTabletScreen extends Screen {
 
         graphics.drawString(
                 this.font,
-                "Учитывается только сумка Бори, без сундуков и рюкзаков.",
+                "Сумка + сундуки дома в загруженных чанках. Рюкзаки пока не подключены.",
                 left + 25,
                 top + 205,
                 0xFFB7B0A3,

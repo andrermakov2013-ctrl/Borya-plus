@@ -573,14 +573,14 @@ public final class BoryaCommands {
     }
 
     private static int showSupplies(CommandSourceStack source) {
-        var counts = ResourceMonitor.getCurrentBagCounts(source.getServer());
+        var counts = ResourceMonitor.getCurrentSupplyCounts(source.getServer());
         if (counts == null) {
             source.sendFailure(Component.literal("Не удалось проверить запасы: Боря сейчас не найден в загруженных измерениях."));
             return 0;
         }
 
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
-        source.sendSuccess(() -> Component.literal("Запасы в сумке Бори:"), false);
+        source.sendSuccess(() -> Component.literal("Доступные запасы Бори (сумка + сундуки дома):"), false);
         for (ResourceMonitor.Category category : ResourceMonitor.CATEGORIES) {
             int amount = counts.getOrDefault(category.id(), 0);
             int threshold = data.getResourceThreshold(category.id());
@@ -590,7 +590,7 @@ public final class BoryaCommands {
             ), false);
         }
         source.sendSuccess(() -> Component.literal(
-                "Учитывается только сумка Бори, не сундуки и внешние рюкзаки."
+                "Учитываются сумка и сундуки, найденные системой дома в загруженных чанках. Рюкзаки пока не подключены."
         ), false);
         return 1;
     }

@@ -1,8 +1,11 @@
 package dev.boryaplus.resource;
 
 import dev.boryaplus.data.BoryaWorldData;
+import net.donila.friend.box.Box;
+import net.donila.friend.task.ДеревянныеВещи;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.entity.ModEntities;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -11,18 +14,24 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Lightweight, server-authoritative stock monitor for Borya's own bag.
- * It only counts items and reports shortages. It never gathers, crafts,
- * consumes, moves, or deletes items. External chests/backpacks are not counted.
+ * Server-authoritative monitor for Borya's bag and his known home chests.
+ * It only reads loaded storage and reports shortages. It never gathers, crafts,
+ * consumes, moves, or deletes items. Backpacks and unrelated chests are not counted.
  */
 public final class ResourceMonitor {
     private static final int CHECK_INTERVAL_TICKS = 100;
@@ -65,7 +74,7 @@ public final class ResourceMonitor {
         }
 
         BoryaWorldData data = BoryaWorldData.get(server);
-        Map<String, Integer> counts = countBag(borya.bag());
+        Map<String, Integer> counts = countAvailableResources(borya);
         var ownerId = data.getOwnerId();
         ServerPlayer owner = ownerId == null ? null : server.getPlayerList().getPlayer(ownerId);
 
@@ -94,7 +103,7 @@ public final class ResourceMonitor {
 
         if (owner != null && alerts.length() > 0) {
             owner.sendSystemMessage(Component.literal(
-                    "Боря: в моей сумке мало запасов (" + alerts
+                    "Боря: в доступных запасах мало ресурсов (" + alerts
                             + "). Я пока ничего не собираю автоматически. Чтобы отключить напоминание по категории, "
                             + "используй /borya restock decline <категория>."
             ));
@@ -102,9 +111,62 @@ public final class ResourceMonitor {
     }
 
     /** Returns null when no Borya entity currently exists in the vanilla dimensions. */
-    public static Map<String, Integer> getCurrentBagCounts(MinecraftServer server) {
+    public static Map<String, Integer> getCurrentSupplyCounts(MinecraftServer server) {
         BoryaEntity borya = findBorya(server);
-        return borya == null ? null : countBag(borya.bag());
+        return borya == null ? null : countAvailableResources(borya);
+    }
+
+    /**
+     * Counts Borya's bag plus chests that the original McFriend home system
+     * recognises as belonging to his home. Chest discovery only inspects loaded
+     * chunks. A double chest is counted once even though both block entities
+     * can be returned by the home's chest scan.
+     */
+    public static Map<String, Integer> countAvailableResources(BoryaEntity borya) {
+        Map<String, Integer> totals = countBag(borya.bag());
+        if (!(borya.level() instanceof ServerLevel level)) {
+            return totals;
+        }
+
+        Set<BlockPos> countedContainers = new HashSet<>();
+        for (BlockPos chestPos : ДеревянныеВещи.сундукиДома(borya, level)) {
+            if (!level.isLoaded(chestPos)) {
+                continue;
+            }
+
+            BlockState state = level.getBlockState(chestPos);
+            if (!(state.getBlock() instanceof ChestBlock)) {
+                continue;
+            }
+
+            BlockPos canonical = chestPos;
+            if (state.getValue(BlockStateProperties.CHEST_TYPE) != ChestType.SINGLE) {
+                BlockPos otherHalf = chestPos.relative(ChestBlock.getConnectedDirection(state));
+                if (comesBefore(otherHalf, chestPos)) {
+                    canonical = otherHalf;
+                }
+            }
+
+            if (!countedContainers.add(canonical)) {
+                continue;
+            }
+
+            Container chest = Box.at(level, chestPos);
+            if (chest != null) {
+                mergeCounts(totals, countBag(chest));
+            }
+        }
+        return totals;
+    }
+
+    private static boolean comesBefore(BlockPos left, BlockPos right) {
+        if (left.getX() != right.getX()) return left.getX() < right.getX();
+        if (left.getY() != right.getY()) return left.getY() < right.getY();
+        return left.getZ() < right.getZ();
+    }
+
+    private static void mergeCounts(Map<String, Integer> target, Map<String, Integer> source) {
+        source.forEach((id, amount) -> target.merge(id, amount, Integer::sum));
     }
 
     public static BoryaEntity findBorya(MinecraftServer server) {

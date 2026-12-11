@@ -178,7 +178,7 @@ public final class BoryaNetwork {
                 .map(entry -> entry.getKey() + " ×" + entry.getValue())
                 .toList();
 
-        Map<String, Integer> supplyCounts = ResourceMonitor.countBag(bag);
+        Map<String, Integer> supplyCounts = ResourceMonitor.countAvailableResources(borya);
         List<BoryaTabletStatePayload.SupplyView> supplyRows = ResourceMonitor.CATEGORIES.stream()
                 .map(category -> new BoryaTabletStatePayload.SupplyView(
                         category.id(),
