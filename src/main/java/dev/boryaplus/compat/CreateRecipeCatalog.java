@@ -1,6 +1,9 @@
 package dev.boryaplus.compat;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -13,6 +16,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Optional, reflection-only bridge to Create 6 processing recipes.
@@ -23,13 +27,34 @@ public final class CreateRecipeCatalog {
     private static final String ALL_TYPES = "com.simibubi.create.AllRecipeTypes";
     private static final String PROCESSING_RECIPE =
             "com.simibubi.create.content.processing.recipe.ProcessingRecipe";
+    private static final int STATION_RADIUS = 12;
+    private static final int STATION_VERTICAL_RANGE = 6;
+    private static final Map<String, StationDefinition> STATIONS = Map.ofEntries(
+            Map.entry("millstone", new StationDefinition("Мельница", "Станция")),
+            Map.entry("crushing_wheel_controller", new StationDefinition("Дробильные колёса", "Станция")),
+            Map.entry("mechanical_press", new StationDefinition("Механический пресс", "Станция")),
+            Map.entry("mechanical_mixer", new StationDefinition("Механический миксер", "Станция")),
+            Map.entry("mechanical_saw", new StationDefinition("Механическая пила", "Станция")),
+            Map.entry("deployer", new StationDefinition("Деплойер", "Станция")),
+            Map.entry("encased_fan", new StationDefinition("Вентилятор", "Обработка")),
+            Map.entry("basin", new StationDefinition("Бассейн", "Компонент")),
+            Map.entry("depot", new StationDefinition("Депо", "Компонент")),
+            Map.entry("item_drain", new StationDefinition("Слив предметов", "Компонент")),
+            Map.entry("spout", new StationDefinition("Носик", "Компонент"))
+    );
 
     private CreateRecipeCatalog() {
     }
 
     public static Snapshot inspect(ServerLevel level, int requestedLimit) {
+        return inspect(level, level.getSharedSpawnPos(), requestedLimit);
+    }
+
+    public static Snapshot inspect(ServerLevel level, BlockPos center, int requestedLimit) {
+        StationScan stationScan = scanStations(level, center);
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
-            return new Snapshot(false, false, 0, 0, List.of(), "Create не установлен.");
+            return new Snapshot(false, false, 0, 0, List.of(), "Create не установлен.",
+                    stationScan.total(), stationScan.stations());
         }
 
         int limit = Math.max(1, Math.min(8, requestedLimit));
@@ -51,7 +76,8 @@ public final class CreateRecipeCatalog {
             Object[] typeConstants = typeEnum.getEnumConstants();
             if (typeConstants == null) {
                 return new Snapshot(true, false, 0, 0, List.of(),
-                        "Не удалось прочитать список типов рецептов Create.");
+                        "Не удалось прочитать список типов рецептов Create.",
+                        stationScan.total(), stationScan.stations());
             }
 
             for (Object typeConstant : typeConstants) {
@@ -108,11 +134,13 @@ public final class CreateRecipeCatalog {
 
             found.sort(Comparator.comparing(RecipeView::recipeId));
             return new Snapshot(true, true, total, activeTypes, found,
-                    total == 0 ? "Рецепты Create не найдены в текущем наборе данных." : "");
+                    total == 0 ? "Рецепты Create не найдены в текущем наборе данных." : "",
+                    stationScan.total(), stationScan.stations());
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             String reason = error.getClass().getSimpleName();
             return new Snapshot(true, false, 0, 0, List.of(),
-                    "Не удалось прочитать API Create (" + reason + ").");
+                    "Не удалось прочитать API Create (" + reason + ").",
+                    stationScan.total(), stationScan.stations());
         }
     }
 
@@ -194,6 +222,72 @@ public final class CreateRecipeCatalog {
         };
     }
 
+    /**
+     * Finds known Create machines and process components in a small radius.
+     * Only already-loaded positions are inspected; this method never forces
+     * chunk loads or changes the world.
+     */
+    private static StationScan scanStations(ServerLevel level, BlockPos center) {
+        if (center == null) {
+            return new StationScan(0, List.of());
+        }
+
+        List<StationHit> hits = new ArrayList<>();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        int minY = Math.max(level.getMinBuildHeight(), center.getY() - STATION_VERTICAL_RANGE);
+        int maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + STATION_VERTICAL_RANGE);
+
+        for (int x = center.getX() - STATION_RADIUS; x <= center.getX() + STATION_RADIUS; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = center.getZ() - STATION_RADIUS; z <= center.getZ() + STATION_RADIUS; z++) {
+                    cursor.set(x, y, z);
+                    if (!level.isLoaded(cursor)) {
+                        continue;
+                    }
+
+                    BlockState state = level.getBlockState(cursor);
+                    if (state.isAir()) {
+                        continue;
+                    }
+                    ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+                    if (!"create".equals(blockId.getNamespace())) {
+                        continue;
+                    }
+
+                    StationDefinition definition = STATIONS.get(blockId.getPath());
+                    if (definition == null) {
+                        continue;
+                    }
+                    BlockPos foundPos = cursor.immutable();
+                    long dx = (long) foundPos.getX() - center.getX();
+                    long dy = (long) foundPos.getY() - center.getY();
+                    long dz = (long) foundPos.getZ() - center.getZ();
+                    hits.add(new StationHit(
+                            definition.name(),
+                            definition.role(),
+                            foundPos.getX(),
+                            foundPos.getY(),
+                            foundPos.getZ(),
+                            dx * dx + dy * dy + dz * dz
+                    ));
+                }
+            }
+        }
+
+        hits.sort(Comparator.comparingLong(StationHit::distanceSquared));
+        List<StationView> rows = hits.stream()
+                .limit(6)
+                .map(hit -> new StationView(
+                        hit.name(),
+                        hit.role(),
+                        hit.x(),
+                        hit.y(),
+                        hit.z()
+                ))
+                .toList();
+        return new StationScan(hits.size(), rows);
+    }
+
     private static String trim(String value, int maxLength) {
         if (value == null) {
             return "";
@@ -217,19 +311,47 @@ public final class CreateRecipeCatalog {
         }
     }
 
+    public record StationView(String name, String role, int x, int y, int z) {
+        public StationView {
+            name = name == null ? "" : name;
+            role = role == null ? "" : role;
+        }
+
+        public String coordinates() {
+            return x + " " + y + " " + z;
+        }
+    }
+
+    private record StationDefinition(String name, String role) {
+    }
+
+    private record StationHit(String name, String role, int x, int y, int z, long distanceSquared) {
+    }
+
+    private record StationScan(int total, List<StationView> stations) {
+        private StationScan {
+            total = Math.max(0, total);
+            stations = stations == null ? List.of() : List.copyOf(stations);
+        }
+    }
+
     public record Snapshot(
             boolean installed,
             boolean available,
             int totalRecipes,
             int activeTypes,
             List<RecipeView> recipes,
-            String message
+            String message,
+            int stationCount,
+            List<StationView> stations
     ) {
         public Snapshot {
             totalRecipes = Math.max(0, totalRecipes);
             activeTypes = Math.max(0, activeTypes);
             recipes = recipes == null ? List.of() : List.copyOf(recipes);
             message = message == null ? "" : message;
+            stationCount = Math.max(0, stationCount);
+            stations = stations == null ? List.of() : List.copyOf(stations);
         }
     }
 }
