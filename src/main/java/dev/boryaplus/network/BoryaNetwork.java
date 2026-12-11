@@ -164,7 +164,7 @@ public final class BoryaNetwork {
     }
 
     private static BoryaEntity findBorya(ServerPlayer player) {
-        List<BoryaEntity> local = player.serverLevel()
+        var local = player.serverLevel()
                 .getEntities(ModEntities.BORYA, BoryaEntity::isAlive);
         BoryaEntity nearest = local.stream()
                 .min(Comparator.comparingDouble(player::distanceToSqr))
