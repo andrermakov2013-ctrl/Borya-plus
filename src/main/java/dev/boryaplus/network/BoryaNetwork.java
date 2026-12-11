@@ -126,13 +126,24 @@ public final class BoryaNetwork {
         List<BoryaTabletStatePayload.OrderView> orderRows = allOrders.stream()
                 .sorted(Comparator.comparingLong(BoryaWorldData.OrderRecord::id).reversed())
                 .limit(5)
-                .map(order -> new BoryaTabletStatePayload.OrderView(
-                        order.id(),
-                        order.statusLabel(),
-                        order.progress(),
-                        order.description(),
-                        order.requesterName()
-                ))
+                .map(order -> {
+                    String description = order.description();
+                    if ("FOOD".equals(order.executionAction()) && order.observedAmount() > 0) {
+                        String suffix = " · найдено еды: " + order.observedAmount();
+                        int maxDescription = Math.max(0, 120 - suffix.length());
+                        if (description.length() > maxDescription) {
+                            description = description.substring(0, maxDescription);
+                        }
+                        description += suffix;
+                    }
+                    return new BoryaTabletStatePayload.OrderView(
+                            order.id(),
+                            order.statusLabel(),
+                            order.progress(),
+                            description,
+                            order.requesterName()
+                    );
+                })
                 .toList();
         int openOrderCount = worldData.getOpenOrders().size();
 

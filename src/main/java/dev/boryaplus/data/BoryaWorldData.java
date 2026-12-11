@@ -421,7 +421,7 @@ public final class BoryaWorldData extends SavedData {
                 || !executorId.equals(order.assigneeId)) {
             return false;
         }
-        boolean delivered = playerFoodAfter > order.targetCount;
+        boolean delivered = order.observedAmount > 0 && playerFoodAfter > order.targetCount;
         order.status = delivered ? "COMPLETED" : "NEEDS_ATTENTION";
         if (delivered) {
             order.progress = 100;
