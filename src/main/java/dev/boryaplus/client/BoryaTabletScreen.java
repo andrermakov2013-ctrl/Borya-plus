@@ -196,7 +196,7 @@ public final class BoryaTabletScreen extends Screen {
         }
         graphics.drawString(
                 this.font,
-                "Команды: order start / pause / progress / complete",
+                "Команды: /borya order start, pause, progress, complete",
                 left + 25,
                 top + 205,
                 0xFFB7B0A3,

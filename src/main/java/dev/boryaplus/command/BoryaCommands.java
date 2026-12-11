@@ -316,16 +316,23 @@ public final class BoryaCommands {
 
     private static int listOrders(CommandSourceStack source) {
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
-        var orders = data.getOpenOrders();
+        var orders = data.getOrders().stream()
+                .sorted(java.util.Comparator.comparingLong(BoryaWorldData.OrderRecord::id).reversed())
+                .limit(10)
+                .toList();
+        int activeCount = data.getOpenOrders().size();
         if (orders.isEmpty()) {
             source.sendSuccess(() -> Component.literal("Очередь поручений пуста."), false);
             return 0;
         }
-        source.sendSuccess(() -> Component.literal("Общие поручения (" + orders.size() + "):"), false);
+        source.sendSuccess(() -> Component.literal(
+                "Поручения: активных — " + activeCount + "; последние записи — " + orders.size() + "."
+        ), false);
         for (BoryaWorldData.OrderRecord order : orders) {
-            source.sendSuccess(() -> Component.literal(
-                    "#" + order.id() + " • " + order.description() + " — " + order.requesterName()
-            ), false);
+            String line = "#" + order.id() + " • " + order.statusLabel()
+                    + " • " + order.progress() + "% • " + order.description()
+                    + " — " + order.requesterName();
+            source.sendSuccess(() -> Component.literal(line), false);
         }
         return orders.size();
     }
