@@ -1,0 +1,192 @@
+package dev.boryaplus.resource;
+
+import dev.boryaplus.data.BoryaWorldData;
+import net.donila.friend.entity.BoryaEntity;
+import net.donila.friend.entity.ModEntities;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Lightweight, server-authoritative stock monitor for Borya's own bag.
+ * It only counts items and reports shortages. It never gathers, crafts,
+ * consumes, moves, or deletes items. External chests/backpacks are not counted.
+ */
+public final class ResourceMonitor {
+    private static final int CHECK_INTERVAL_TICKS = 100;
+
+    public static final List<Category> CATEGORIES = List.of(
+            new Category("food", "Еда"),
+            new Category("wood", "Дерево"),
+            new Category("stone", "Камень"),
+            new Category("metals", "Металлы"),
+            new Category("rare", "Редкие ресурсы"),
+            new Category("plants", "Растения"),
+            new Category("fuel", "Топливо")
+    );
+
+    private ResourceMonitor() {
+    }
+
+    public static String[] categoryIds() {
+        return CATEGORIES.stream().map(Category::id).toArray(String[]::new);
+    }
+
+    public static String categoryLabel(String id) {
+        return CATEGORIES.stream().filter(category -> category.id().equals(id))
+                .map(Category::label).findFirst().orElse(id);
+    }
+
+    public static boolean isKnownCategory(String id) {
+        return CATEGORIES.stream().anyMatch(category -> category.id().equals(id));
+    }
+
+    public static void onServerTick(ServerTickEvent.Post event) {
+        MinecraftServer server = event.getServer();
+        if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0) {
+            return;
+        }
+
+        BoryaEntity borya = findBorya(server);
+        if (borya == null) {
+            return;
+        }
+
+        BoryaWorldData data = BoryaWorldData.get(server);
+        Map<String, Integer> counts = countBag(borya.bag());
+        var ownerId = data.getOwnerId();
+        ServerPlayer owner = ownerId == null ? null : server.getPlayerList().getPlayer(ownerId);
+
+        StringBuilder alerts = new StringBuilder();
+        for (Category category : CATEGORIES) {
+            String id = category.id();
+            int amount = counts.getOrDefault(id, 0);
+            int threshold = data.getResourceThreshold(id);
+
+            if (amount >= threshold) {
+                // A declined category becomes eligible again only after its
+                // stock recovers to the configured normal level.
+                data.setLowResourceAlert(id, false);
+                data.setRestockDeclined(id, false);
+                continue;
+            }
+
+            if (owner == null || data.hasLowResourceAlert(id) || data.hasDeclinedRestock(id)) {
+                continue;
+            }
+
+            if (alerts.length() > 0) alerts.append("; ");
+            alerts.append(category.label()).append(": ").append(amount).append("/").append(threshold);
+            data.setLowResourceAlert(id, true);
+        }
+
+        if (owner != null && alerts.length() > 0) {
+            owner.sendSystemMessage(Component.literal(
+                    "Боря: в моей сумке мало запасов (" + alerts
+                            + "). Я пока ничего не собираю автоматически. Чтобы отключить напоминание по категории, "
+                            + "используй /borya restock decline <категория>."
+            ));
+        }
+    }
+
+    /** Returns null when no Borya entity currently exists in the vanilla dimensions. */
+    public static Map<String, Integer> getCurrentBagCounts(MinecraftServer server) {
+        BoryaEntity borya = findBorya(server);
+        return borya == null ? null : countBag(borya.bag());
+    }
+
+    private static BoryaEntity findBorya(MinecraftServer server) {
+        List<ServerLevel> vanillaLevels = new ArrayList<>();
+        vanillaLevels.add(server.overworld());
+        ServerLevel nether = server.getLevel(Level.NETHER);
+        ServerLevel end = server.getLevel(Level.END);
+        if (nether != null) vanillaLevels.add(nether);
+        if (end != null) vanillaLevels.add(end);
+
+        for (ServerLevel level : vanillaLevels) {
+            List<BoryaEntity> entities = level.getEntities(ModEntities.BORYA, BoryaEntity::isAlive);
+            if (!entities.isEmpty()) {
+                return entities.getFirst();
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, Integer> countBag(Container bag) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Category category : CATEGORIES) counts.put(category.id(), 0);
+
+        for (int slot = 0; slot < bag.getContainerSize(); slot++) {
+            ItemStack stack = bag.getItem(slot);
+            if (stack.isEmpty()) continue;
+
+            int amount = stack.getCount();
+            String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+
+            if (stack.get(DataComponents.FOOD) != null) add(counts, "food", amount);
+            if (isWood(path)) add(counts, "wood", amount);
+            if (isStone(path)) add(counts, "stone", amount);
+            if (isMetal(path)) add(counts, "metals", amount);
+            if (isRare(path)) add(counts, "rare", amount);
+            if (isPlant(path) && stack.get(DataComponents.FOOD) == null) add(counts, "plants", amount);
+            if (isFuel(path)) add(counts, "fuel", amount);
+        }
+        return counts;
+    }
+
+    private static void add(Map<String, Integer> counts, String id, int amount) {
+        counts.merge(id, amount, Integer::sum);
+    }
+
+    private static boolean isWood(String path) {
+        return path.endsWith("_log") || path.endsWith("_wood") || path.endsWith("_planks")
+                || path.startsWith("stripped_") || path.equals("bamboo_block") || path.equals("bamboo");
+    }
+
+    private static boolean isStone(String path) {
+        if (path.contains("redstone") || path.contains("glowstone")) return false;
+        return path.equals("stone") || path.contains("cobblestone") || path.contains("deepslate")
+                || path.contains("granite") || path.contains("diorite") || path.contains("andesite")
+                || path.contains("tuff") || path.contains("calcite") || path.contains("dripstone")
+                || path.contains("basalt") || path.contains("blackstone") || path.equals("netherrack")
+                || path.equals("end_stone") || path.endsWith("_stone_bricks");
+    }
+
+    private static boolean isMetal(String path) {
+        return path.endsWith("_ingot") || path.endsWith("_nugget") || path.startsWith("raw_")
+                || path.endsWith("_ore");
+    }
+
+    private static boolean isRare(String path) {
+        return path.contains("diamond") || path.contains("emerald") || path.contains("netherite")
+                || path.contains("ancient_debris") || path.contains("echo_shard") || path.contains("amethyst_shard");
+    }
+
+    private static boolean isPlant(String path) {
+        return path.contains("sapling") || path.contains("seed") || path.contains("flower")
+                || path.contains("crop") || path.equals("wheat") || path.equals("sugar_cane")
+                || path.equals("cactus") || path.contains("bamboo") || path.contains("moss")
+                || path.contains("vine") || path.contains("kelp") || path.contains("seagrass")
+                || path.equals("lily_pad") || path.contains("fern");
+    }
+
+    private static boolean isFuel(String path) {
+        return path.equals("coal") || path.equals("charcoal") || path.equals("coal_block")
+                || path.equals("lava_bucket") || path.equals("dried_kelp_block") || path.equals("blaze_powder");
+    }
+
+    public record Category(String id, String label) {
+    }
+}

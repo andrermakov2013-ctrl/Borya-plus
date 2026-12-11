@@ -28,7 +28,7 @@ import java.util.UUID;
  */
 public final class BoryaWorldData extends SavedData {
     private static final String DATA_NAME = "boryaplus_world";
-    private static final int DATA_VERSION = 2;
+    private static final int DATA_VERSION = 3;
     private static final int MAX_STORED_ORDERS = 64;
     private static final int MAX_OPEN_ORDERS = 32;
     private static final int MAX_ORDER_LENGTH = 120;
@@ -44,6 +44,8 @@ public final class BoryaWorldData extends SavedData {
     private final Map<UUID, PlayerMemory> players = new LinkedHashMap<>();
     private final Set<String> completedWorldEvents = new LinkedHashSet<>();
     private final Set<String> declinedRestockCategories = new LinkedHashSet<>();
+    private final Set<String> lowResourceAlerts = new LinkedHashSet<>();
+    private final Map<String, Integer> resourceThresholds = new LinkedHashMap<>(defaultResourceThresholds());
     private final List<OrderRecord> orders = new ArrayList<>();
     private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
     private long nextOrderId = 1L;
@@ -93,6 +95,12 @@ public final class BoryaWorldData extends SavedData {
 
         readStringSet(tag.getList("CompletedWorldEvents", Tag.TAG_STRING), data.completedWorldEvents);
         readStringSet(tag.getList("DeclinedRestockCategories", Tag.TAG_STRING), data.declinedRestockCategories);
+        readStringSet(tag.getList("LowResourceAlerts", Tag.TAG_STRING), data.lowResourceAlerts);
+        CompoundTag thresholdTag = tag.getCompound("ResourceThresholds");
+        defaultResourceThresholds().forEach((id, fallback) -> {
+            int value = thresholdTag.contains(id, Tag.TAG_INT) ? thresholdTag.getInt(id) : fallback;
+            data.resourceThresholds.put(id, Math.max(0, Math.min(100000, value)));
+        });
         data.nextOrderId = Math.max(1L, tag.getLong("NextOrderId"));
         ListTag helperList = tag.getList("HelperPermissions", Tag.TAG_COMPOUND);
         for (int i = 0; i < helperList.size(); i++) {
@@ -135,6 +143,10 @@ public final class BoryaWorldData extends SavedData {
         tag.put("Players", playerList);
         tag.put("CompletedWorldEvents", writeStringSet(completedWorldEvents));
         tag.put("DeclinedRestockCategories", writeStringSet(declinedRestockCategories));
+        tag.put("LowResourceAlerts", writeStringSet(lowResourceAlerts));
+        CompoundTag thresholdTag = new CompoundTag();
+        resourceThresholds.forEach(thresholdTag::putInt);
+        tag.put("ResourceThresholds", thresholdTag);
         tag.putLong("NextOrderId", nextOrderId);
         ListTag orderList = new ListTag();
         orders.forEach(order -> orderList.add(order.save()));
@@ -241,6 +253,54 @@ public final class BoryaWorldData extends SavedData {
         if (changed) {
             setDirty();
         }
+    }
+
+    public static Map<String, Integer> defaultResourceThresholds() {
+        return Map.of(
+                "food", 64,
+                "wood", 128,
+                "stone", 256,
+                "metals", 64,
+                "rare", 16,
+                "plants", 64,
+                "fuel", 64
+        );
+    }
+
+    public int getResourceThreshold(String categoryId) {
+        return resourceThresholds.getOrDefault(categoryId, defaultResourceThresholds().getOrDefault(categoryId, 0));
+    }
+
+    public boolean setResourceThreshold(String categoryId, int amount) {
+        if (categoryId == null || !resourceThresholds.containsKey(categoryId)) {
+            return false;
+        }
+        int safeAmount = Math.max(0, Math.min(100000, amount));
+        if (resourceThresholds.get(categoryId) != safeAmount) {
+            resourceThresholds.put(categoryId, safeAmount);
+            setDirty();
+        }
+        return true;
+    }
+
+    public boolean hasLowResourceAlert(String categoryId) {
+        return lowResourceAlerts.contains(categoryId);
+    }
+
+    public void setLowResourceAlert(String categoryId, boolean alerted) {
+        if (categoryId == null || !resourceThresholds.containsKey(categoryId)) {
+            return;
+        }
+        boolean changed = alerted
+                ? lowResourceAlerts.add(categoryId)
+                : lowResourceAlerts.remove(categoryId);
+        if (changed) {
+            setDirty();
+        }
+    }
+
+    public Set<String> getDeclinedRestockCategories() {
+        return Set.copyOf(declinedRestockCategories);
     }
 
     /**

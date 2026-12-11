@@ -3,8 +3,10 @@ package dev.boryaplus.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.resource.ResourceMonitor;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -75,6 +77,37 @@ public final class BoryaCommands {
                                                         LongArgumentType.getLong(context, "id"),
                                                         "IN_PROGRESS",
                                                         com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "percent")
+                                                ))))))
+                .then(Commands.literal("supplies")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showSupplies(context.getSource())))
+                .then(Commands.literal("restock")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.literal("decline")
+                                .then(Commands.argument("category", StringArgumentType.word())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                ResourceMonitor.categoryIds(), builder))
+                                        .executes(context -> setRestockDecision(
+                                                context.getSource(),
+                                                StringArgumentType.getString(context, "category"),
+                                                true))))
+                        .then(Commands.literal("allow")
+                                .then(Commands.argument("category", StringArgumentType.word())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                ResourceMonitor.categoryIds(), builder))
+                                        .executes(context -> setRestockDecision(
+                                                context.getSource(),
+                                                StringArgumentType.getString(context, "category"),
+                                                false))))
+                        .then(Commands.literal("threshold")
+                                .then(Commands.argument("category", StringArgumentType.word())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                ResourceMonitor.categoryIds(), builder))
+                                        .then(Commands.argument("amount", IntegerArgumentType.integer(0, 100000))
+                                                .executes(context -> setResourceThreshold(
+                                                        context.getSource(),
+                                                        StringArgumentType.getString(context, "category"),
+                                                        IntegerArgumentType.getInteger(context, "amount")
                                                 ))))))
                 .then(Commands.literal("helper")
                         .requires(BoryaCommands::isPlayer)
@@ -373,6 +406,74 @@ public final class BoryaCommands {
         source.sendSuccess(() -> Component.literal(
                 "Поручение #" + orderId + ": " + label
                         + (status.equals("PAUSED") ? "" : " (" + (status.equals("COMPLETED") ? 100 : Math.max(0, progress)) + "%).")
+        ), false);
+        return 1;
+    }
+
+    private static int showSupplies(CommandSourceStack source) {
+        var counts = ResourceMonitor.getCurrentBagCounts(source.getServer());
+        if (counts == null) {
+            source.sendFailure(Component.literal("Не удалось проверить запасы: Боря сейчас не найден в загруженных измерениях."));
+            return 0;
+        }
+
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        source.sendSuccess(() -> Component.literal("Запасы в сумке Бори:"), false);
+        for (ResourceMonitor.Category category : ResourceMonitor.CATEGORIES) {
+            int amount = counts.getOrDefault(category.id(), 0);
+            int threshold = data.getResourceThreshold(category.id());
+            String state = amount < threshold ? "мало" : "норма";
+            source.sendSuccess(() -> Component.literal(
+                    category.label() + ": " + amount + " / " + threshold + " — " + state
+            ), false);
+        }
+        source.sendSuccess(() -> Component.literal(
+                "Учитывается только сумка Бори, не сундуки и внешние рюкзаки."
+        ), false);
+        return 1;
+    }
+
+    private static int setRestockDecision(CommandSourceStack source, String categoryId, boolean declined) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Решение о пополнении запасов может менять только главный игрок."));
+            return 0;
+        }
+        if (!ResourceMonitor.isKnownCategory(categoryId)) {
+            source.sendFailure(Component.literal("Неизвестная категория запасов."));
+            return 0;
+        }
+        data.setRestockDeclined(categoryId, declined);
+        if (declined) {
+            data.setLowResourceAlert(categoryId, true);
+        } else {
+            data.setLowResourceAlert(categoryId, false);
+        }
+        String label = ResourceMonitor.categoryLabel(categoryId);
+        source.sendSuccess(() -> Component.literal(
+                declined
+                        ? "Боря не будет просить пополнить категорию «" + label + "», пока запас не восстановится до нормы."
+                        : "Запросы на пополнение категории «" + label + "» снова разрешены."
+        ), false);
+        return 1;
+    }
+
+    private static int setResourceThreshold(CommandSourceStack source, String categoryId, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Пороговые запасы может менять только главный игрок."));
+            return 0;
+        }
+        if (!data.setResourceThreshold(categoryId, amount)) {
+            source.sendFailure(Component.literal("Неизвестная категория запасов."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal(
+                "Нормальный запас «" + ResourceMonitor.categoryLabel(categoryId) + "» установлен: " + amount + "."
         ), false);
         return 1;
     }
