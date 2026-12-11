@@ -1,5 +1,6 @@
 package dev.boryaplus;
 
+import dev.boryaplus.command.BoryaCommands;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.compat.ModCompat;
 import dev.boryaplus.data.BoryaWorldData;
@@ -30,6 +31,7 @@ public final class BoryaPlus {
 
         NeoForge.EVENT_BUS.addListener(IntegrationManager::onServerStarted);
         NeoForge.EVENT_BUS.addListener(BoryaWorldData::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(BoryaCommands::onRegisterCommands);
         LOGGER.info("Borya Plus original Borya core and integrations initialized.");
     }
 }

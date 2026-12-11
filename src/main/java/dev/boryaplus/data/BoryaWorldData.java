@@ -259,6 +259,7 @@ public final class BoryaWorldData extends SavedData {
             }
             if (!mode.equals(communicationMode)) {
                 communicationMode = mode;
+                markChanged();
             }
         }
 
