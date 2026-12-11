@@ -136,6 +136,21 @@ public final class BoryaNetwork {
                 .toList();
         int openOrderCount = worldData.getOpenOrders().size();
 
+        List<BoryaTabletStatePayload.IntegrationView> integrationRows = IntegrationManager.definitions().stream()
+                .map(definition -> {
+                    var progress = IntegrationManager.getProgress(player.server, definition.id());
+                    return new BoryaTabletStatePayload.IntegrationView(
+                            definition.id(),
+                            definition.displayName(),
+                            IntegrationManager.isBranchVisible(player.server, definition.id()),
+                            IntegrationManager.isInstalled(definition.id()),
+                            progress.everUsed(),
+                            progress.level(),
+                            progress.experience()
+                    );
+                })
+                .toList();
+
         BoryaEntity borya = findBorya(player);
         if (borya == null) {
             PacketDistributor.sendToPlayer(
@@ -171,21 +186,6 @@ public final class BoryaNetwork {
                         supplyCounts.getOrDefault(category.id(), 0),
                         worldData.getResourceThreshold(category.id())
                 ))
-                .toList();
-
-        List<BoryaTabletStatePayload.IntegrationView> integrationRows = IntegrationManager.definitions().stream()
-                .map(definition -> {
-                    var progress = IntegrationManager.getProgress(player.server, definition.id());
-                    return new BoryaTabletStatePayload.IntegrationView(
-                            definition.id(),
-                            definition.displayName(),
-                            IntegrationManager.isBranchVisible(player.server, definition.id()),
-                            IntegrationManager.isInstalled(definition.id()),
-                            progress.everUsed(),
-                            progress.level(),
-                            progress.experience()
-                    );
-                })
                 .toList();
 
         String currentCraftItem = "";
