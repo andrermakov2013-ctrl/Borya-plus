@@ -153,10 +153,12 @@ tasks.register('prepareUpstreamMcFriend') {
         def localeAdditions = [
             'ru_ru.json': [
                 'key.boryaplus.settings': 'Настройки общения с Борей',
+                'key.boryaplus.tablet': 'Планшет Бори',
                 'category.boryaplus': 'Боря'
             ],
             'en_us.json': [
                 'key.boryaplus.settings': 'Borya communication settings',
+                'key.boryaplus.tablet': "Borya's tablet",
                 'category.boryaplus': 'Borya'
             ]
         ]

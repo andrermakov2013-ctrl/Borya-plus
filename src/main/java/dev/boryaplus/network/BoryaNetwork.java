@@ -1,21 +1,33 @@
 package dev.boryaplus.network;
 
 import dev.boryaplus.data.BoryaWorldData;
+import net.donila.friend.entity.BoryaEntity;
+import net.donila.friend.entity.ModEntities;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * NeoForge payload bridge for per-player Borya settings.
- * The server remains authoritative; only the requesting player receives their state.
+ * NeoForge payload bridge for per-player settings and the world-shared tablet.
+ * All game-state reads and writes happen on the logical server.
  */
 public final class BoryaNetwork {
     private static volatile Consumer<BoryaSettingsStatePayload> clientReceiver;
+    private static volatile Consumer<BoryaTabletStatePayload> tabletReceiver;
 
     private BoryaNetwork() {
     }
@@ -37,10 +49,29 @@ public final class BoryaNetwork {
                     }
                 })
         );
+        registrar.playToServer(
+                BoryaTabletRequestPayload.TYPE,
+                BoryaTabletRequestPayload.CODEC,
+                (payload, context) -> context.enqueueWork(() -> sendTabletSnapshot(context))
+        );
+        registrar.playToClient(
+                BoryaTabletStatePayload.TYPE,
+                BoryaTabletStatePayload.CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    Consumer<BoryaTabletStatePayload> receiver = tabletReceiver;
+                    if (receiver != null) {
+                        receiver.accept(payload);
+                    }
+                })
+        );
     }
 
     public static void setClientReceiver(Consumer<BoryaSettingsStatePayload> receiver) {
         clientReceiver = receiver;
+    }
+
+    public static void setTabletReceiver(Consumer<BoryaTabletStatePayload> receiver) {
+        tabletReceiver = receiver;
     }
 
     public static void requestSettings() {
@@ -49,6 +80,10 @@ public final class BoryaNetwork {
 
     public static void updateSettings(String mode, boolean jokes, boolean suggestions) {
         PacketDistributor.sendToServer(new BoryaSettingsPayload(false, mode, jokes, suggestions));
+    }
+
+    public static void requestTabletSnapshot() {
+        PacketDistributor.sendToServer(new BoryaTabletRequestPayload());
     }
 
     private static void handleSettings(BoryaSettingsPayload payload, IPayloadContext context) {
@@ -75,5 +110,81 @@ public final class BoryaNetwork {
                 memory.areJokesEnabled(),
                 memory.areAutonomousSuggestionsEnabled()
         ));
+    }
+
+    private static void sendTabletSnapshot(IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+
+        BoryaWorldData worldData = BoryaWorldData.get(player.server);
+        boolean viewerIsOwner = worldData.isOwner(player.getUUID());
+        BoryaEntity borya = findBorya(player);
+        if (borya == null) {
+            PacketDistributor.sendToPlayer(player, BoryaTabletStatePayload.missing(viewerIsOwner));
+            return;
+        }
+
+        Container bag = borya.bag();
+        int occupied = 0;
+        Map<String, Integer> itemCounts = new LinkedHashMap<>();
+        for (int i = 0; i < bag.getContainerSize(); i++) {
+            ItemStack stack = bag.getItem(i);
+            if (!stack.isEmpty()) {
+                occupied++;
+                String key = stack.getHoverName().getString();
+                itemCounts.merge(key, stack.getCount(), Integer::sum);
+            }
+        }
+
+        List<String> materialRows = itemCounts.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder()))
+                .limit(8)
+                .map(entry -> entry.getKey() + " ×" + entry.getValue())
+                .toList();
+
+        BoryaTabletStatePayload snapshot = new BoryaTabletStatePayload(
+                true,
+                viewerIsOwner,
+                borya.ordered(),
+                borya.tasks().now(),
+                borya.level().dimension().location().toString(),
+                borya.getBlockX(),
+                borya.getBlockY(),
+                borya.getBlockZ(),
+                borya.getHealth(),
+                borya.getMaxHealth(),
+                (float) borya.meters().value("сытость"),
+                (float) borya.meters().value("энергия"),
+                occupied,
+                bag.getContainerSize(),
+                materialRows
+        );
+        PacketDistributor.sendToPlayer(player, snapshot);
+    }
+
+    private static BoryaEntity findBorya(ServerPlayer player) {
+        List<BoryaEntity> local = player.serverLevel()
+                .getEntities(ModEntities.BORYA, BoryaEntity::isAlive);
+        BoryaEntity nearest = local.stream()
+                .min(Comparator.comparingDouble(player::distanceToSqr))
+                .orElse(null);
+        if (nearest != null) {
+            return nearest;
+        }
+
+        for (ServerLevel level : player.server.getAllLevels()) {
+            if (level == player.serverLevel()) {
+                continue;
+            }
+            BoryaEntity inOtherDimension = level.getEntities(ModEntities.BORYA, BoryaEntity::isAlive)
+                    .stream()
+                    .findFirst()
+                    .orElse(null);
+            if (inOtherDimension != null) {
+                return inOtherDimension;
+            }
+        }
+        return null;
     }
 }
