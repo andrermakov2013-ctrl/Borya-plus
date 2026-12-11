@@ -1,5 +1,6 @@
 package dev.boryaplus;
 
+import dev.boryaplus.chat.BoryaChatManager;
 import dev.boryaplus.client.BoryaClient;
 import dev.boryaplus.command.BoryaCommands;
 import dev.boryaplus.compat.IntegrationManager;
@@ -42,6 +43,7 @@ public final class BoryaPlus {
         NeoForge.EVENT_BUS.addListener(IntegrationManager::onServerStarted);
         NeoForge.EVENT_BUS.addListener(BoryaWorldData::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(BoryaCommands::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(BoryaChatManager::onServerChat);
         LOGGER.info("Borya Plus original Borya core and integrations initialized.");
     }
 }
