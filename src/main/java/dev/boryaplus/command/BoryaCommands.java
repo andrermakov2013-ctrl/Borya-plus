@@ -39,6 +39,21 @@ public final class BoryaCommands {
         dispatcher.register(Commands.literal("borya")
                 .then(Commands.literal("owner")
                         .executes(context -> showOwner(context.getSource())))
+                .then(Commands.literal("level")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showBoryaLevel(context.getSource()))
+                        .then(Commands.literal("add")
+                                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100))
+                                        .executes(context -> addBoryaLevels(
+                                                context.getSource(),
+                                                IntegerArgumentType.getInteger(context, "amount")
+                                        ))))
+                        .then(Commands.literal("set")
+                                .then(Commands.argument("level", IntegerArgumentType.integer(1, 100))
+                                        .executes(context -> setBoryaLevel(
+                                                context.getSource(),
+                                                IntegerArgumentType.getInteger(context, "level")
+                                        )))))
                 .then(Commands.literal("transfer")
                         .requires(BoryaCommands::isPlayer)
                         .then(Commands.argument("player", EntityArgument.player())

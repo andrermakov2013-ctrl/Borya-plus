@@ -41,6 +41,7 @@ public final class BoryaWorldData extends SavedData {
     );
 
     private UUID ownerId;
+    private int boryaLevel = 1;
     private final Map<UUID, PlayerMemory> players = new LinkedHashMap<>();
     private final Set<String> completedWorldEvents = new LinkedHashSet<>();
     private final Set<String> declinedRestockCategories = new LinkedHashSet<>();
@@ -77,6 +78,8 @@ public final class BoryaWorldData extends SavedData {
 
     private static BoryaWorldData load(CompoundTag tag, HolderLookup.Provider registries) {
         BoryaWorldData data = new BoryaWorldData();
+        data.boryaLevel = Math.max(1, Math.min(100,
+                tag.contains("BoryaLevel", Tag.TAG_INT) ? tag.getInt("BoryaLevel") : 1));
         if (tag.hasUUID("Owner")) {
             data.ownerId = tag.getUUID("Owner");
         }
@@ -140,6 +143,7 @@ public final class BoryaWorldData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("DataVersion", DATA_VERSION);
+        tag.putInt("BoryaLevel", boryaLevel);
         if (ownerId != null) {
             tag.putUUID("Owner", ownerId);
         }
@@ -185,6 +189,27 @@ public final class BoryaWorldData extends SavedData {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public int getBoryaLevel() {
+        return boryaLevel;
+    }
+
+    /** Changes Borya's shared world level, persisted for every multiplayer player. */
+    public void setBoryaLevel(int level) {
+        int safeLevel = Math.max(1, Math.min(100, level));
+        if (boryaLevel != safeLevel) {
+            boryaLevel = safeLevel;
+            setDirty();
+        }
+    }
+
+    /** Grants levels without allowing the shared level to exceed its cap. */
+    public int addBoryaLevels(int amount) {
+        int safeAmount = Math.max(0, amount);
+        long nextLevel = Math.min(100L, (long) boryaLevel + safeAmount);
+        setBoryaLevel((int) nextLevel);
+        return boryaLevel;
     }
 
     public boolean isOwner(UUID playerId) {
