@@ -25,8 +25,38 @@ public final class BoryaAmbientTalk {
     private static final double HEARING_RANGE = 24.0;
 
     private static final Map<UUID, Long> NEXT_SPEECH_TICK = new ConcurrentHashMap<>();
+    private static final Map<String, Boolean> RAINING_BY_DIMENSION = new ConcurrentHashMap<>();
 
     private BoryaAmbientTalk() {
+    }
+
+    private static void announceStorm(ServerLevel level, MinecraftServer server, long tick) {
+        for (ServerLevel level : server.getAllLevels()) {
+            String dimensionId = level.dimension().location().toString();
+            boolean raining = level.isRaining();
+            Boolean wasRaining = RAINING_BY_DIMENSION.put(dimensionId, raining);
+            if (Boolean.FALSE.equals(wasRaining) && raining) {
+                announceStorm(level, server, tick);
+            }
+        }
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.serverLevel() != level) continue;
+            var nearby = level.getEntitiesOfClass(
+                    BoryaEntity.class,
+                    player.getBoundingBox().inflate(HEARING_RANGE),
+                    borya -> borya.isAlive() && !borya.isRemoved()
+                            && !borya.isSleeping() && !borya.вОбмороке()
+            );
+            BoryaEntity borya = nearby.stream()
+                    .min(Comparator.comparingDouble(player::distanceToSqr))
+                    .orElse(null);
+            if (borya == null || player.distanceToSqr(borya) > HEARING_RANGE * HEARING_RANGE) continue;
+            borya.bubble().сказать(BoryaPhraseBook.stormStartedLine(borya.getUUID(), tick));
+            long delay = ThreadLocalRandom.current().nextLong(MIN_INTERVAL_TICKS, MAX_INTERVAL_TICKS + 1L);
+            NEXT_SPEECH_TICK.put(borya.getUUID(), tick + delay);
+            return;
+        }
     }
 
     public static void onServerTick(ServerTickEvent.Post event) {

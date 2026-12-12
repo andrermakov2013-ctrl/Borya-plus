@@ -139,6 +139,20 @@ public final class BoryaPhraseBook {
         return source.get(index);
     }
 
+    /** One contextual line when rain changes from stopped to active. */
+    public static String stormStartedLine(UUID boryaId, long gameTick) {
+        List<String> lines = List.of(
+                "Похоже, начинается гроза. Лучше переждать её в безопасном месте.",
+                "Дождь только начался. Проверим, всё ли важное укрыто.",
+                "Кажется, погода испортилась. Не забудь про факелы и крышу.",
+                "Гроза пришла внезапно. Держимся поближе друг к другу."
+        );
+        long seed = boryaId == null ? 0L
+                : boryaId.getMostSignificantBits() ^ boryaId.getLeastSignificantBits();
+        int index = Math.floorMod(seed + Math.max(0L, gameTick / 1200L), lines.size());
+        return lines.get(index);
+    }
+
     public static int phraseCount() {
         return EVERYDAY.size() + PLAYER.size() + WORLD.size() + WORK.size();
     }
