@@ -80,18 +80,6 @@ public final class BoryaWorldData extends SavedData {
 
     private static BoryaWorldData load(CompoundTag tag, HolderLookup.Provider registries) {
         BoryaWorldData data = new BoryaWorldData();
-        skillLevels.put("mining", 1);
-        skillExperience.put("mining", 0);
-        skillLevels.put("building", 1);
-        skillExperience.put("building", 0);
-        skillLevels.put("search", 1);
-        skillExperience.put("search", 0);
-        skillLevels.put("intelligence", 1);
-        skillExperience.put("intelligence", 0);
-        skillLevels.put("mechanics", 1);
-        skillExperience.put("mechanics", 0);
-        skillLevels.put("social", 1);
-        skillExperience.put("social", 0);
         data.boryaLevel = Math.max(1, Math.min(100,
                 tag.contains("BoryaLevel", Tag.TAG_INT) ? tag.getInt("BoryaLevel") : 1));
         CompoundTag skillLevelTag = tag.getCompound("SkillLevels");
@@ -549,16 +537,6 @@ public final class BoryaWorldData extends SavedData {
      * Confirms delivery only when the request ended and the recipient's food
      * inventory increased. Otherwise the task stays for manual review.
      */
-    private void awardCompletedOrderExperience(OrderRecord order) {
-        if (order == null) return;
-        String skill = skillForOrder(order.description);
-        int levelsGained = awardSkillExperience(skill, 50);
-        // Keep a small intelligence reward for successfully completing a real task.
-        if (!"intelligence".equals(skill)) {
-            awardSkillExperience("intelligence", 10);
-        }
-    }
-
     public boolean finishFoodExecution(long orderId, UUID executorId, int playerFoodAfter) {
         OrderRecord order = findOrder(orderId);
         if (order == null || !order.isOpen() || !"IN_PROGRESS".equals(order.status)
@@ -570,7 +548,7 @@ public final class BoryaWorldData extends SavedData {
         order.status = delivered ? "COMPLETED" : "NEEDS_ATTENTION";
         if (delivered) {
             order.progress = 100;
-            awardCompletedOrderExperience(order);
+            awardSkillExperience("search", 50);
         }
         setDirty();
         return delivered;
@@ -696,7 +674,7 @@ public final class BoryaWorldData extends SavedData {
             }
             if (newStatus.equals("COMPLETED")) {
                 order.progress = 100;
-                awardCompletedOrderExperience(order);
+                awardSkillExperience("search", 50);
             }
             if (newStatus.equals("IN_PROGRESS")) {
                 order.assigneeId = actorId;

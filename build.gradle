@@ -169,6 +169,33 @@ tasks.register('prepareUpstreamMcFriend') {
             'UTF-8'
         )
 
+        // Borya's mining skill changes the actual MineGoal block-breaking rate.
+        def mineGoalFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/entity/MineGoal.java')
+        if (!mineGoalFile.isFile()) {
+            throw new GradleException('MineGoal.java was not found in the pinned upstream source.')
+        }
+        def mineGoalSource = mineGoalFile.getText('UTF-8')
+        def miningProgressLine = '                this.friend.onMined(this.target);'
+        def miningProgressWithExperience = '''                this.friend.onMined(this.target);
+                if (this.friend.level() instanceof ServerLevel serverLevel) {
+                    BoryaWorldData.get(serverLevel.getServer()).awardSkillExperience("mining", 2);
+                }'''
+        def miningSpeedLine = '        return speed / hardness / (right ? 30.0 : 100.0);'
+        def miningSpeedWithSkill = '''        double baseProgress = speed / hardness / (right ? 30.0 : 100.0);
+        int skillLevel = this.friend.level() instanceof ServerLevel serverLevel
+            ? BoryaWorldData.get(serverLevel.getServer()).getSkillLevel("mining") : 1;
+        return baseProgress * (1.0 + (skillLevel - 1) * 0.01);'''
+        if (!mineGoalSource.contains(miningProgressLine) || !mineGoalSource.contains(miningSpeedLine)) {
+            throw new GradleException('MineGoal mining hooks changed upstream; refusing to build without real skill effects.')
+        }
+        mineGoalSource = mineGoalSource
+            .replace('package net.donila.friend.entity;\\n',
+                'package net.donila.friend.entity;\\n\\nimport dev.boryaplus.data.BoryaWorldData;\\n')
+            .replace(miningProgressLine, miningProgressWithExperience)
+            .replace(miningSpeedLine, miningSpeedWithSkill)
+        mineGoalFile.setText(mineGoalSource, 'UTF-8')
+
         upstreamResourcesDir.get().asFile.eachFileRecurse { file ->
             if (!file.isFile()) return
             def name = file.name.toLowerCase(Locale.ROOT)

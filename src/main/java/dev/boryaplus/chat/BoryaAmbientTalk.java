@@ -103,10 +103,10 @@ public final class BoryaAmbientTalk {
             );
             borya.bubble().сказать(line);
 
-            long delay = ThreadLocalRandom.current().nextLong(
-                    MIN_INTERVAL_TICKS,
-                    MAX_INTERVAL_TICKS + 1L
-            );
+            int socialLevel = BoryaWorldData.get(server).getSkillLevel("social");
+            long minDelay = Math.max(600L, MIN_INTERVAL_TICKS - (socialLevel - 1L) * 10L);
+            long maxDelay = Math.max(minDelay + 300L, MAX_INTERVAL_TICKS - (socialLevel - 1L) * 18L);
+            long delay = ThreadLocalRandom.current().nextLong(minDelay, maxDelay + 1L);
             NEXT_SPEECH_TICK.put(boryaId, tick + delay);
         }
     }
