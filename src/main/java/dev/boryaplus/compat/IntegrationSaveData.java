@@ -14,18 +14,13 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * World-persistent memory for optional integrations.
- * This data belongs to Borya Plus and survives removal of companion mods.
- */
+/** World-persistent integration history and per-skill progression. */
 public final class IntegrationSaveData extends SavedData {
     private static final String DATA_NAME = "boryaplus_integrations";
-    private static final int DATA_VERSION = 1;
+    private static final int DATA_VERSION = 2;
 
     public static final Factory<IntegrationSaveData> FACTORY = new Factory<>(
-            IntegrationSaveData::new,
-            IntegrationSaveData::load,
-            DataFixTypes.LEVEL
+            IntegrationSaveData::new, IntegrationSaveData::load, DataFixTypes.LEVEL
     );
 
     private final Map<String, MutableProgress> integrations = new LinkedHashMap<>();
@@ -40,9 +35,7 @@ public final class IntegrationSaveData extends SavedData {
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
             String id = entry.getString("Id");
-            if (id.isBlank()) {
-                continue;
-            }
+            if (id.isBlank()) continue;
 
             MutableProgress progress = new MutableProgress();
             progress.everSeen = entry.getBoolean("EverSeen");
@@ -53,9 +46,20 @@ public final class IntegrationSaveData extends SavedData {
             ListTag unlocked = entry.getList("Unlocked", Tag.TAG_STRING);
             for (int j = 0; j < unlocked.size(); j++) {
                 String skillId = unlocked.getString(j);
-                if (!skillId.isBlank()) {
-                    progress.unlockedSkills.add(skillId);
-                }
+                if (!skillId.isBlank()) progress.unlockedSkills.add(skillId);
+            }
+
+            // Version 1 saves have no per-skill list; their existing branch
+            // level/experience values are retained without being discarded.
+            ListTag skills = entry.getList("Skills", Tag.TAG_COMPOUND);
+            for (int j = 0; j < skills.size(); j++) {
+                CompoundTag skillTag = skills.getCompound(j);
+                String skillId = skillTag.getString("Id");
+                if (skillId.isBlank() || !IntegrationSkillCatalog.contains(id, skillId)) continue;
+                progress.skills.put(skillId, new MutableSkillProgress(
+                        Math.max(0, Math.min(IntegrationSkillCatalog.MAX_LEVEL, skillTag.getInt("Level"))),
+                        Math.max(0L, skillTag.getLong("Experience"))
+                ));
             }
             data.integrations.put(id, progress);
         }
@@ -77,6 +81,16 @@ public final class IntegrationSaveData extends SavedData {
             ListTag unlocked = new ListTag();
             progress.unlockedSkills.forEach(skill -> unlocked.add(StringTag.valueOf(skill)));
             entry.put("Unlocked", unlocked);
+
+            ListTag skills = new ListTag();
+            progress.skills.forEach((skillId, skill) -> {
+                CompoundTag skillTag = new CompoundTag();
+                skillTag.putString("Id", skillId);
+                skillTag.putInt("Level", skill.level);
+                skillTag.putLong("Experience", skill.experience);
+                skills.add(skillTag);
+            });
+            entry.put("Skills", skills);
             list.add(entry);
         });
         tag.put("Integrations", list);
@@ -90,24 +104,45 @@ public final class IntegrationSaveData extends SavedData {
 
     public IntegrationProgress getProgress(String integrationId) {
         MutableProgress progress = integrations.get(integrationId);
-        if (progress == null) {
-            return new IntegrationProgress(false, false, 0, 0L, Set.of());
+        if (progress == null) return new IntegrationProgress(false, false, 0, 0L, Set.of());
+        return new IntegrationProgress(progress.everSeen, progress.everUsed,
+                progress.level, progress.experience, Set.copyOf(progress.unlockedSkills));
+    }
+
+    public SkillProgress getSkillProgress(String integrationId, String skillId) {
+        MutableProgress branch = integrations.get(integrationId);
+        MutableSkillProgress skill = branch == null ? null : branch.skills.get(skillId);
+        return skill == null ? new SkillProgress(0, 0L, 0L)
+                : new SkillProgress(skill.level, skill.experience,
+                IntegrationSkillCatalog.experienceToNextLevel(skill.level));
+    }
+
+    public SkillProgress awardSkillExperience(String integrationId, String skillId, int amount) {
+        if (amount <= 0 || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            return getSkillProgress(integrationId, skillId);
         }
-        return new IntegrationProgress(
-                progress.everSeen,
-                progress.everUsed,
-                progress.level,
-                progress.experience,
-                Set.copyOf(progress.unlockedSkills)
-        );
+        MutableProgress branch = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
+        MutableSkillProgress skill = branch.skills.computeIfAbsent(skillId, ignored -> new MutableSkillProgress());
+        long remaining = amount;
+        while (remaining > 0 && skill.level < IntegrationSkillCatalog.MAX_LEVEL) {
+            long required = IntegrationSkillCatalog.experienceToNextLevel(skill.level);
+            long needed = required - skill.experience;
+            long added = Math.min(remaining, needed);
+            skill.experience += added;
+            remaining -= added;
+            if (skill.experience >= required) {
+                skill.level++;
+                skill.experience = 0L;
+            }
+        }
+        setDirty();
+        return new SkillProgress(skill.level, skill.experience,
+                IntegrationSkillCatalog.experienceToNextLevel(skill.level));
     }
 
     public void markSeen(String integrationId) {
         MutableProgress progress = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
-        if (!progress.everSeen) {
-            progress.everSeen = true;
-            setDirty();
-        }
+        if (!progress.everSeen) { progress.everSeen = true; setDirty(); }
     }
 
     public void markUsed(String integrationId) {
@@ -131,23 +166,14 @@ public final class IntegrationSaveData extends SavedData {
     }
 
     public void unlockSkill(String integrationId, String skillId) {
-        if (skillId == null || skillId.isBlank()) {
-            return;
-        }
+        if (skillId == null || skillId.isBlank()) return;
         MutableProgress progress = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
-        if (progress.unlockedSkills.add(skillId)) {
-            setDirty();
-        }
+        if (progress.unlockedSkills.add(skillId)) setDirty();
     }
 
-    public record IntegrationProgress(
-            boolean everSeen,
-            boolean everUsed,
-            int level,
-            long experience,
-            Set<String> unlockedSkills
-    ) {
-    }
+    public record IntegrationProgress(boolean everSeen, boolean everUsed, int level,
+                                      long experience, Set<String> unlockedSkills) { }
+    public record SkillProgress(int level, long experience, long experienceToNextLevel) { }
 
     private static final class MutableProgress {
         private boolean everSeen;
@@ -155,5 +181,16 @@ public final class IntegrationSaveData extends SavedData {
         private int level;
         private long experience;
         private final Set<String> unlockedSkills = new LinkedHashSet<>();
+        private final Map<String, MutableSkillProgress> skills = new LinkedHashMap<>();
+    }
+
+    private static final class MutableSkillProgress {
+        private int level;
+        private long experience;
+        private MutableSkillProgress() { }
+        private MutableSkillProgress(int level, long experience) {
+            this.level = level;
+            this.experience = experience;
+        }
     }
 }
