@@ -31,15 +31,6 @@ public final class BoryaAmbientTalk {
     }
 
     private static void announceStorm(ServerLevel level, MinecraftServer server, long tick) {
-        for (ServerLevel level : server.getAllLevels()) {
-            String dimensionId = level.dimension().location().toString();
-            boolean raining = level.isRaining();
-            Boolean wasRaining = RAINING_BY_DIMENSION.put(dimensionId, raining);
-            if (Boolean.FALSE.equals(wasRaining) && raining) {
-                announceStorm(level, server, tick);
-            }
-        }
-
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.serverLevel() != level) continue;
             var nearby = level.getEntitiesOfClass(
@@ -64,6 +55,16 @@ public final class BoryaAmbientTalk {
         long tick = server.getTickCount();
         if (tick % CHECK_EVERY_TICKS != 0L) {
             return;
+        }
+
+        // Detect the start of a storm once per dimension, not once per player.
+        for (ServerLevel level : server.getAllLevels()) {
+            String dimensionId = level.dimension().location().toString();
+            boolean raining = level.isRaining();
+            Boolean wasRaining = RAINING_BY_DIMENSION.put(dimensionId, raining);
+            if (Boolean.FALSE.equals(wasRaining) && raining) {
+                announceStorm(level, server, tick);
+            }
         }
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
