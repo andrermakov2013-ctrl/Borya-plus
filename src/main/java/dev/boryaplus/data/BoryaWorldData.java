@@ -549,6 +549,16 @@ public final class BoryaWorldData extends SavedData {
      * Confirms delivery only when the request ended and the recipient's food
      * inventory increased. Otherwise the task stays for manual review.
      */
+    private void awardCompletedOrderExperience(OrderRecord order) {
+        if (order == null) return;
+        String skill = skillForOrder(order.description);
+        int levelsGained = awardSkillExperience(skill, 50);
+        // Keep a small intelligence reward for successfully completing a real task.
+        if (!"intelligence".equals(skill)) {
+            awardSkillExperience("intelligence", 10);
+        }
+    }
+
     public boolean finishFoodExecution(long orderId, UUID executorId, int playerFoodAfter) {
         OrderRecord order = findOrder(orderId);
         if (order == null || !order.isOpen() || !"IN_PROGRESS".equals(order.status)
@@ -560,6 +570,7 @@ public final class BoryaWorldData extends SavedData {
         order.status = delivered ? "COMPLETED" : "NEEDS_ATTENTION";
         if (delivered) {
             order.progress = 100;
+            awardCompletedOrderExperience(order);
         }
         setDirty();
         return delivered;
@@ -618,7 +629,10 @@ public final class BoryaWorldData extends SavedData {
         }
         boolean completed = order.targetCount > 0 && order.observedAmount >= order.targetCount;
         order.status = completed ? "COMPLETED" : "NEEDS_ATTENTION";
-        if (completed) order.progress = 100;
+        if (completed) {
+            order.progress = 100;
+            awardCompletedOrderExperience(order);
+        }
         setDirty();
         return completed;
     }
@@ -682,6 +696,7 @@ public final class BoryaWorldData extends SavedData {
             }
             if (newStatus.equals("COMPLETED")) {
                 order.progress = 100;
+                awardCompletedOrderExperience(order);
             }
             if (newStatus.equals("IN_PROGRESS")) {
                 order.assigneeId = actorId;
