@@ -190,8 +190,8 @@ tasks.register('prepareUpstreamMcFriend') {
             throw new GradleException('MineGoal mining hooks changed upstream; refusing to build without real skill effects.')
         }
         mineGoalSource = mineGoalSource
-            .replace('package net.donila.friend.entity;\\n',
-                'package net.donila.friend.entity;\\n\\nimport dev.boryaplus.data.BoryaWorldData;\\n')
+            .replace('package net.donila.friend.entity;\n',
+                'package net.donila.friend.entity;\n\nimport dev.boryaplus.data.BoryaWorldData;\n')
             .replace(miningProgressLine, miningProgressWithExperience)
             .replace(miningSpeedLine, miningSpeedWithSkill)
         mineGoalFile.setText(mineGoalSource, 'UTF-8')
