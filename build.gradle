@@ -179,7 +179,9 @@ tasks.register('prepareUpstreamMcFriend') {
         def miningProgressLine = '                this.friend.onMined(this.target);'
         def miningProgressWithExperience = '''                this.friend.onMined(this.target);
                 if (this.friend.level() instanceof ServerLevel serverLevel) {
-                    BoryaWorldData.get(serverLevel.getServer()).awardSkillExperience("mining", 2);
+                    BoryaWorldData skills = BoryaWorldData.get(serverLevel.getServer());
+                    skills.awardSkillExperience("mining", 2);
+                    skills.awardSkillExperience("search", 2);
                 }'''
         def miningSpeedLine = '        return speed / hardness / (right ? 30.0 : 100.0);'
         def miningSpeedWithSkill = '''        double baseProgress = speed / hardness / (right ? 30.0 : 100.0);
