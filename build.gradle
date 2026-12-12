@@ -260,6 +260,41 @@ tasks.register('prepareUpstreamMcFriend') {
             }
         }
 
+        // Admin command support grants points to the ORIGINAL main Borya skill tree.
+        // Preserve the player's fractional progress toward the next earned point.
+        def boryaProgressFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/skills/BoryaProgress.java')
+        if (!boryaProgressFile.isFile()) {
+            throw new GradleException('BoryaProgress.java was not found in the pinned upstream source.')
+        }
+        def boryaProgressSource = boryaProgressFile.getText('UTF-8')
+        def boryaPointsAnchor = '''    public static int очки() {
+        return Math.max(0, заработано() - WorldSkills.get().очкиБориВзято);
+    }'''
+        def boryaPointsMethod = '''    public static int очки() {
+        return Math.max(0, заработано() - WorldSkills.get().очкиБориВзято);
+    }
+
+    public static synchronized int добавитьОчки(int количество) {
+        if (количество <= 0) return очки();
+        WorldSkills данные = WorldSkills.get();
+        if (данные.прожито < 0L) {
+            данные.прожито = 0L;
+        }
+        int былоЗаработано = заработано();
+        long остатокПрогресса = данные.прожито - нужно(былоЗаработано);
+        данные.прожито = нужно(былоЗаработано + количество) + Math.max(0L, остатокПрогресса);
+        данные.изменено();
+        return очки();
+    }'''
+        if (!boryaProgressSource.contains(boryaPointsAnchor)) {
+            throw new GradleException('BoryaProgress points method changed upstream; refusing to patch the wrong progression system.')
+        }
+        boryaProgressFile.setText(
+            boryaProgressSource.replace(boryaPointsAnchor, boryaPointsMethod),
+            'UTF-8'
+        )
+
         println 'Prepared original Borya sources: common code + NeoForge 1.21.1 adapter + resources'
     }
 }

@@ -53,6 +53,15 @@ public final class BoryaCommands {
                                 .then(Commands.literal("set")
                                         .then(Commands.argument("level", IntegerArgumentType.integer(1, 100))
                                                 .executes(context -> setSkill(context.getSource(), StringArgumentType.getString(context, "skill"), IntegerArgumentType.getInteger(context, "level")))))))
+                .then(Commands.literal("tree")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showBoryaTree(context.getSource()))
+                        .then(Commands.literal("add")
+                                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1000))
+                                        .executes(context -> addBoryaTreePoints(
+                                                context.getSource(),
+                                                IntegerArgumentType.getInteger(context, "amount")
+                                        )))))
                 .then(Commands.literal("level")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showBoryaLevel(context.getSource()))
@@ -261,6 +270,33 @@ public final class BoryaCommands {
                 BoryaWorldData.skillDisplayName(id) + ": установлен уровень " + data.getSkillLevel(id) + "/100."
         ), false);
         return data.getSkillLevel(id);
+    }
+
+    private static int showBoryaTree(CommandSourceStack source) {
+        net.donila.friend.skills.BoryaProgress.боряЕсть(source.getLevel());
+        int points = net.donila.friend.skills.BoryaProgress.очки();
+        source.sendSuccess(() -> Component.literal(
+                "Свободные очки главного дерева навыков Бори: " + points
+        ), false);
+        return points;
+    }
+
+    private static int addBoryaTreePoints(CommandSourceStack source, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Выдавать очки главного дерева навыков может только владелец мира."));
+            return 0;
+        }
+        net.donila.friend.skills.BoryaProgress.боряЕсть(source.getLevel());
+        int before = net.donila.friend.skills.BoryaProgress.очки();
+        int after = net.donila.friend.skills.BoryaProgress.добавитьОчки(amount);
+        int gained = after - before;
+        source.sendSuccess(() -> Component.literal(
+                "Боре добавлено очков главного дерева: " + gained + ". Свободно очков: " + after + ". Открой дерево клавишей K."
+        ), false);
+        return gained;
     }
 
     private static int showBoryaLevel(CommandSourceStack source) {
