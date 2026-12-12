@@ -201,6 +201,31 @@ public final class BoryaCommands {
                 .then(Commands.literal("production")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showCreateProduction(context.getSource())))
+                .then(Commands.literal("create")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showCreateSkills(context.getSource()))
+                        .then(Commands.literal("skills")
+                                .executes(context -> showCreateSkills(context.getSource())))
+                        .then(Commands.literal("skill")
+                                .then(Commands.argument("skill", StringArgumentType.word())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(IntegrationManager.CREATE)
+                                                        .stream().map(dev.boryaplus.compat.IntegrationSkillCatalog.SkillDefinition::id).toList(),
+                                                builder))
+                                        .executes(context -> showCreateSkill(context.getSource(),
+                                                StringArgumentType.getString(context, "skill")))))
+                        .then(Commands.literal("xp")
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("skill", StringArgumentType.word())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                        dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(IntegrationManager.CREATE)
+                                                                .stream().map(dev.boryaplus.compat.IntegrationSkillCatalog.SkillDefinition::id).toList(),
+                                                        builder))
+                                                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100000))
+                                                        .executes(context -> addCreateSkillExperience(
+                                                                context.getSource(),
+                                                                StringArgumentType.getString(context, "skill"),
+                                                                IntegerArgumentType.getInteger(context, "amount"))))))))
                 .then(Commands.literal("settings")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showSettings(context.getSource())))
@@ -489,6 +514,57 @@ public final class BoryaCommands {
         return snapshot.totalRecipes() + snapshot.stationCount();
     }
 
+
+    private static int showCreateSkills(CommandSourceStack source) {
+        MinecraftServer server = source.getServer();
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Create не установлен. Ветка навыков останется сохранённой, но сейчас недоступна."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Навыки Бори в Create:"), false);
+        for (var skill : dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(IntegrationManager.CREATE)) {
+            var progress = IntegrationManager.getSkillProgress(server, IntegrationManager.CREATE, skill.id());
+            String line = skill.displayName() + " (" + skill.id() + "): уровень "
+                    + progress.level() + ", опыт " + progress.experience() + "/"
+                    + progress.experienceToNextLevel() + ". " + skill.description();
+            source.sendSuccess(() -> Component.literal(line), false);
+        }
+        source.sendSuccess(() -> Component.literal(
+                "Тестовая выдача опыта: /borya create xp add <skill> <amount>. Обычный опыт должен начисляться за реальные действия Бори."
+        ), false);
+        return 4;
+    }
+
+    private static int showCreateSkill(CommandSourceStack source, String skillId) {
+        var definition = dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(IntegrationManager.CREATE)
+                .stream().filter(skill -> skill.id().equals(skillId)).findFirst().orElse(null);
+        if (definition == null) {
+            source.sendFailure(Component.literal("Неизвестный навык Create: " + skillId));
+            return 0;
+        }
+        var progress = IntegrationManager.getSkillProgress(source.getServer(), IntegrationManager.CREATE, skillId);
+        source.sendSuccess(() -> Component.literal(definition.displayName() + ": уровень "
+                + progress.level() + ", опыт " + progress.experience() + "/"
+                + progress.experienceToNextLevel() + ". " + definition.description()), false);
+        return 1;
+    }
+
+    private static int addCreateSkillExperience(CommandSourceStack source, String skillId, int amount) {
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Нельзя выдать опыт Create: мод не установлен."));
+            return 0;
+        }
+        if (!dev.boryaplus.compat.IntegrationSkillCatalog.contains(IntegrationManager.CREATE, skillId)) {
+            source.sendFailure(Component.literal("Неизвестный навык Create: " + skillId));
+            return 0;
+        }
+        var progress = IntegrationManager.awardSkillExperience(
+                source.getServer(), IntegrationManager.CREATE, skillId, amount);
+        source.sendSuccess(() -> Component.literal("Боре добавлено " + amount + " опыта навыка "
+                + skillId + ". Теперь уровень " + progress.level() + ", опыт "
+                + progress.experience() + "/" + progress.experienceToNextLevel() + "."), false);
+        return 1;
+    }
 
     private static int showIntegrations(CommandSourceStack source) {
         MinecraftServer server = source.getServer();
