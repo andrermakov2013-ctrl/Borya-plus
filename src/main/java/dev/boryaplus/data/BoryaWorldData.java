@@ -609,7 +609,7 @@ public final class BoryaWorldData extends SavedData {
         order.status = completed ? "COMPLETED" : "NEEDS_ATTENTION";
         if (completed) {
             order.progress = 100;
-            awardCompletedOrderExperience(order);
+            awardSkillExperience("search", 50);
         }
         setDirty();
         return completed;
@@ -674,7 +674,9 @@ public final class BoryaWorldData extends SavedData {
             }
             if (newStatus.equals("COMPLETED")) {
                 order.progress = 100;
-                awardSkillExperience("search", 50);
+                if ("FOOD".equals(order.executionAction) && "NEEDS_ATTENTION".equals(order.status)) {
+                    awardSkillExperience("search", 25);
+                }
             }
             if (newStatus.equals("IN_PROGRESS")) {
                 order.assigneeId = actorId;

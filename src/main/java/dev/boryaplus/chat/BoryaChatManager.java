@@ -159,6 +159,7 @@ public final class BoryaChatManager {
         }
 
         memory.addConversationNote("Боря: " + reply);
+        BoryaWorldData.get(server).awardSkillExperience("social", 2);
         ServerPlayer online = server.getPlayerList().getPlayer(playerId);
         if (online != null) {
             online.sendSystemMessage(Component.literal("<Боря> " + reply));
