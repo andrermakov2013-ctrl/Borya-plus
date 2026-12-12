@@ -17,6 +17,8 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -214,6 +216,18 @@ public final class BoryaCommands {
                                                 builder))
                                         .executes(context -> showCreateSkill(context.getSource(),
                                                 StringArgumentType.getString(context, "skill")))))
+                        .then(Commands.literal("order")
+                                .then(Commands.literal("list")
+                                        .executes(context -> listCreateMaterialOrders(context.getSource())))
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("item", StringArgumentType.word())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                        BuiltInRegistries.ITEM.keySet().stream().map(ResourceLocation::toString), builder))
+                                                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100000))
+                                                        .executes(context -> addCreateMaterialOrder(
+                                                                context.getSource(),
+                                                                StringArgumentType.getString(context, "item"),
+                                                                IntegerArgumentType.getInteger(context, "amount")))))))
                         .then(Commands.literal("xp")
                                 .then(Commands.literal("add")
                                         .then(Commands.argument("skill", StringArgumentType.word())
@@ -564,6 +578,48 @@ public final class BoryaCommands {
                 + skillId + ". Теперь уровень " + progress.level() + ", опыт "
                 + progress.experience() + "/" + progress.experienceToNextLevel() + "."), false);
         return 1;
+    }
+
+    private static int addCreateMaterialOrder(CommandSourceStack source, String itemId, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Для заказов материалов требуется установленный Create."));
+            return 0;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(itemId);
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
+            source.sendFailure(Component.literal("Такого предмета нет в реестре Minecraft: " + itemId));
+            return 0;
+        }
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        var order = data.addCreateMaterialOrder(player.getUUID(), player.getGameProfile().getName(),
+                id.toString(), amount, source.getServer().overworld().getGameTime());
+        if (order == null) {
+            source.sendFailure(Component.literal("Не удалось добавить заказ: очередь переполнена или параметры неверны."));
+            return 0;
+        }
+        String itemName = BuiltInRegistries.ITEM.get(id).getDescription().getString();
+        source.sendSuccess(() -> Component.literal("Заказ Create #" + order.id() + " записан: "
+                + amount + " × " + itemName + " (" + id + "). Пока он ожидает подключения реального исполнителя."), false);
+        return 1;
+    }
+
+    private static int listCreateMaterialOrders(CommandSourceStack source) {
+        var orders = BoryaWorldData.get(source.getServer()).getCreateMaterialOrders();
+        if (orders.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("Очередь материалов Create пуста."), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Заказы материалов Create:"), false);
+        for (var order : orders) {
+            String itemName = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(order.itemId()))
+                    .map(item -> item.getDescription().getString()).orElse(order.itemId());
+            source.sendSuccess(() -> Component.literal("#" + order.id() + " • "
+                    + order.amount() + " × " + itemName + " • " + order.status()
+                    + " • заказчик: " + order.requesterName()), false);
+        }
+        return orders.size();
     }
 
     private static int showIntegrations(CommandSourceStack source) {
