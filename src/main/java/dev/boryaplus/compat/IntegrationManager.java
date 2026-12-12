@@ -112,6 +112,30 @@ public final class IntegrationManager {
         }
     }
 
+    /**
+     * Adds experience to one named branch skill. Only server-side adapters
+     * should call this after Borya completes a real action successfully.
+     */
+    public static IntegrationSaveData.SkillProgress awardSkillExperience(
+            MinecraftServer server, String integrationId, String skillId, int amount
+    ) {
+        if (!isInstalled(integrationId) || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            return IntegrationSaveData.get(server).getSkillProgress(integrationId, skillId);
+        }
+        IntegrationSaveData data = IntegrationSaveData.get(server);
+        data.markUsed(integrationId);
+        return data.awardSkillExperience(integrationId, skillId, amount);
+    }
+
+    public static IntegrationSaveData.SkillProgress getSkillProgress(
+            MinecraftServer server, String integrationId, String skillId
+    ) {
+        if (!isKnown(integrationId) || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            return new IntegrationSaveData.SkillProgress(0, 0L, 0L);
+        }
+        return IntegrationSaveData.get(server).getSkillProgress(integrationId, skillId);
+    }
+
     private static boolean isKnown(String integrationId) {
         return find(integrationId).isPresent();
     }
