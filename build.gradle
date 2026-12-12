@@ -313,6 +313,38 @@ tasks.register('prepareUpstreamMcFriend') {
             'UTF-8'
         )
 
+        // Award Create resource-gathering progress only when Borya's own mining
+        // task has actually broken and collected a block from Create's namespace.
+        // This is deliberately not triggered by player mining or nearby machinery.
+        def createMiningFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/task/Добывает.java')
+        if (!createMiningFile.isFile()) {
+            throw new GradleException('Borya mining task was not found; refusing to skip Create resource progression.')
+        }
+        def createMiningSource = createMiningFile.getText('UTF-8')
+        def createMiningAnchor = '''                    мир.destroyBlock(б, true, who);
+                    who.подобрать(б);
+                    жила.добыто++;'''
+        def createMiningHook = '''                    мир.destroyBlock(б, true, who);
+                    who.подобрать(б);
+                    ResourceLocation добытыйБлок = BuiltInRegistries.BLOCK.getKey(s.getBlock());
+                    if (добытыйБлок != null && "create".equals(добытыйБлок.getNamespace())) {
+                        dev.boryaplus.compat.IntegrationManager.awardSkillExperience(
+                            мир.getServer(), dev.boryaplus.compat.IntegrationManager.CREATE, "mechanisms", 3);
+                        if (who.getRandom().nextInt(5) == 0) {
+                            who.bubble().сказать("О, это уже материалы для Create. Записывай: я начинаю разбираться в этих механизмах.");
+                        }
+                    }
+                    жила.добыто++;'''
+        if (!createMiningSource.contains(createMiningAnchor)) {
+            throw new GradleException('Borya mining completion code changed; refusing to award Create XP without a confirmed collected block.')
+        }
+        createMiningSource = createMiningSource
+            .replace('package net.donila.friend.task;\n',
+                'package net.donila.friend.task;\n\nimport dev.boryaplus.compat.IntegrationManager;\n')
+            .replace(createMiningAnchor, createMiningHook)
+        createMiningFile.setText(createMiningSource, 'UTF-8')
+
         println 'Prepared original Borya sources: common code + NeoForge 1.21.1 adapter + resources'
     }
 }
