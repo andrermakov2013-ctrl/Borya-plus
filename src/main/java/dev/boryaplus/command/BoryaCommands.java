@@ -39,6 +39,20 @@ public final class BoryaCommands {
         dispatcher.register(Commands.literal("borya")
                 .then(Commands.literal("owner")
                         .executes(context -> showOwner(context.getSource())))
+                .then(Commands.literal("skills")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showSkills(context.getSource())))
+                .then(Commands.literal("skill")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.argument("skill", StringArgumentType.word())
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(BoryaWorldData.skillIds(), builder))
+                                .executes(context -> showSkill(context.getSource(), StringArgumentType.getString(context, "skill")))
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("levels", IntegerArgumentType.integer(1, 100))
+                                                .executes(context -> changeSkill(context.getSource(), StringArgumentType.getString(context, "skill"), IntegerArgumentType.getInteger(context, "levels"), true))))
+                                .then(Commands.literal("set")
+                                        .then(Commands.argument("level", IntegerArgumentType.integer(1, 100))
+                                                .executes(context -> setSkill(context.getSource(), StringArgumentType.getString(context, "skill"), IntegerArgumentType.getInteger(context, "level")))))))
                 .then(Commands.literal("level")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showBoryaLevel(context.getSource()))
@@ -188,6 +202,65 @@ public final class BoryaCommands {
 
     private static boolean isPlayer(CommandSourceStack source) {
         return source.getEntity() instanceof ServerPlayer;
+    }
+
+    private static int showSkills(CommandSourceStack source) {
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        source.sendSuccess(() -> Component.literal("Навыки Бори:"), false);
+        for (String id : BoryaWorldData.skillIds()) {
+            int level = data.getSkillLevel(id);
+            int xp = data.getSkillExperience(id);
+            int needed = data.getSkillExperienceToNextLevel(id);
+            source.sendSuccess(() -> Component.literal(
+                    BoryaWorldData.skillDisplayName(id) + ": " + level + "/100"
+                            + (needed > 0 ? " • опыт " + xp + "/" + needed : " • максимум")
+            ), false);
+        }
+        return 1;
+    }
+
+    private static int showSkill(CommandSourceStack source, String id) {
+        if (!BoryaWorldData.skillIds().contains(id)) {
+            source.sendFailure(Component.literal("Неизвестный навык. Используй /borya skills."));
+            return 0;
+        }
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        source.sendSuccess(() -> Component.literal(
+                BoryaWorldData.skillDisplayName(id) + ": уровень " + data.getSkillLevel(id)
+                        + "/100, опыт " + data.getSkillExperience(id) + "/"
+                        + data.getSkillExperienceToNextLevel(id)
+        ), false);
+        return 1;
+    }
+
+    private static int changeSkill(CommandSourceStack source, String id, int levels, boolean add) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Прокачивать навыки командами может только владелец мира."));
+            return 0;
+        }
+        int result = data.addSkillLevels(id, levels);
+        source.sendSuccess(() -> Component.literal(
+                BoryaWorldData.skillDisplayName(id) + ": теперь уровень " + result + "/100."
+        ), false);
+        return result;
+    }
+
+    private static int setSkill(CommandSourceStack source, String id, int level) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Прокачивать навыки командами может только владелец мира."));
+            return 0;
+        }
+        data.setSkillLevel(id, level);
+        source.sendSuccess(() -> Component.literal(
+                BoryaWorldData.skillDisplayName(id) + ": установлен уровень " + data.getSkillLevel(id) + "/100."
+        ), false);
+        return data.getSkillLevel(id);
     }
 
     private static int showBoryaLevel(CommandSourceStack source) {

@@ -42,6 +42,8 @@ public final class BoryaWorldData extends SavedData {
 
     private UUID ownerId;
     private int boryaLevel = 1;
+    private final Map<String, Integer> skillLevels = new LinkedHashMap<>();
+    private final Map<String, Integer> skillExperience = new LinkedHashMap<>();
     private final Map<UUID, PlayerMemory> players = new LinkedHashMap<>();
     private final Set<String> completedWorldEvents = new LinkedHashSet<>();
     private final Set<String> declinedRestockCategories = new LinkedHashSet<>();
@@ -78,8 +80,28 @@ public final class BoryaWorldData extends SavedData {
 
     private static BoryaWorldData load(CompoundTag tag, HolderLookup.Provider registries) {
         BoryaWorldData data = new BoryaWorldData();
+        skillLevels.put("mining", 1);
+        skillExperience.put("mining", 0);
+        skillLevels.put("building", 1);
+        skillExperience.put("building", 0);
+        skillLevels.put("search", 1);
+        skillExperience.put("search", 0);
+        skillLevels.put("intelligence", 1);
+        skillExperience.put("intelligence", 0);
+        skillLevels.put("mechanics", 1);
+        skillExperience.put("mechanics", 0);
+        skillLevels.put("social", 1);
+        skillExperience.put("social", 0);
         data.boryaLevel = Math.max(1, Math.min(100,
                 tag.contains("BoryaLevel", Tag.TAG_INT) ? tag.getInt("BoryaLevel") : 1));
+        CompoundTag skillLevelTag = tag.getCompound("SkillLevels");
+        CompoundTag skillExperienceTag = tag.getCompound("SkillExperience");
+        for (String id : skillIds()) {
+            data.skillLevels.put(id, Math.max(1, Math.min(100,
+                    skillLevelTag.contains(id, Tag.TAG_INT) ? skillLevelTag.getInt(id) : 1)));
+            data.skillExperience.put(id, Math.max(0,
+                    skillExperienceTag.contains(id, Tag.TAG_INT) ? skillExperienceTag.getInt(id) : 0));
+        }
         if (tag.hasUUID("Owner")) {
             data.ownerId = tag.getUUID("Owner");
         }
@@ -144,6 +166,12 @@ public final class BoryaWorldData extends SavedData {
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("DataVersion", DATA_VERSION);
         tag.putInt("BoryaLevel", boryaLevel);
+        CompoundTag skillLevelTag = new CompoundTag();
+        CompoundTag skillExperienceTag = new CompoundTag();
+        skillLevels.forEach(skillLevelTag::putInt);
+        skillExperience.forEach(skillExperienceTag::putInt);
+        tag.put("SkillLevels", skillLevelTag);
+        tag.put("SkillExperience", skillExperienceTag);
         if (ownerId != null) {
             tag.putUUID("Owner", ownerId);
         }
@@ -189,6 +217,78 @@ public final class BoryaWorldData extends SavedData {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public static List<String> skillIds() {
+        return List.of("mining", "building", "search", "intelligence", "mechanics", "social");
+    }
+
+    public static String skillDisplayName(String id) {
+        return switch (id) {
+            case "mining" -> "Добыча";
+            case "building" -> "Строительство";
+            case "search" -> "Поиск ресурсов";
+            case "intelligence" -> "Интеллект";
+            case "mechanics" -> "Механика";
+            case "social" -> "Общение";
+            default -> id;
+        };
+    }
+
+    public int getSkillLevel(String id) {
+        return skillLevels.getOrDefault(id, 1);
+    }
+
+    public int getSkillExperience(String id) {
+        return skillExperience.getOrDefault(id, 0);
+    }
+
+    public int getSkillExperienceToNextLevel(String id) {
+        int level = getSkillLevel(id);
+        return level >= 100 ? 0 : level * 100;
+    }
+
+    public boolean setSkillLevel(String id, int level) {
+        if (!skillIds().contains(id)) return false;
+        int safe = Math.max(1, Math.min(100, level));
+        if (getSkillLevel(id) != safe) {
+            skillLevels.put(id, safe);
+            skillExperience.put(id, 0);
+            setDirty();
+        }
+        return true;
+    }
+
+    public int addSkillLevels(String id, int amount) {
+        if (!skillIds().contains(id)) return getSkillLevel(id);
+        setSkillLevel(id, Math.min(100, getSkillLevel(id) + Math.max(0, amount)));
+        return getSkillLevel(id);
+    }
+
+    /** Awards experience only for a recognized completed task. */
+    public int awardSkillExperience(String id, int amount) {
+        if (!skillIds().contains(id) || amount <= 0 || getSkillLevel(id) >= 100) return 0;
+        int xp = getSkillExperience(id) + amount;
+        int gained = 0;
+        while (getSkillLevel(id) < 100 && xp >= getSkillLevel(id) * 100) {
+            xp -= getSkillLevel(id) * 100;
+            skillLevels.put(id, getSkillLevel(id) + 1);
+            gained++;
+        }
+        skillExperience.put(id, getSkillLevel(id) >= 100 ? 0 : xp);
+        setDirty();
+        return gained;
+    }
+
+    public static String skillForOrder(String description) {
+        if (description == null) return null;
+        String value = description.toLowerCase(java.util.Locale.ROOT);
+        if (value.matches(".*(дерев|бревн|wood|log|руб).*")) return "mining";
+        if (value.matches(".*(стро|дом|стен|постро|build|house).*")) return "building";
+        if (value.matches(".*(ед|пищ|food|поиск|найти|найди).*")) return "search";
+        if (value.matches(".*(create|механ|станц|производ|шестер|механизм).*")) return "mechanics";
+        if (value.matches(".*(диалог|общен|поговор|социал|talk).*")) return "social";
+        return "intelligence";
     }
 
     public int getBoryaLevel() {
