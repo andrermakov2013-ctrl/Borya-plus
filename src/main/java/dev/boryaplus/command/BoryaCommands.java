@@ -190,6 +190,47 @@ public final class BoryaCommands {
         return source.getEntity() instanceof ServerPlayer;
     }
 
+    private static int showBoryaLevel(CommandSourceStack source) {
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        int level = data.getBoryaLevel();
+        source.sendSuccess(() -> Component.literal("Текущий уровень прокачки Бори: " + level + " / 100."), false);
+        return level;
+    }
+
+    private static int addBoryaLevels(CommandSourceStack source, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Выдавать уровни Боре может только главный игрок мира."));
+            return 0;
+        }
+        int before = data.getBoryaLevel();
+        int after = data.addBoryaLevels(amount);
+        int gained = after - before;
+        source.sendSuccess(() -> Component.literal(
+                gained > 0
+                        ? "Боре выдано уровней: " + gained + ". Теперь его уровень — " + after + " / 100."
+                        : "У Бори уже максимальный уровень: 100."
+        ), false);
+        return gained;
+    }
+
+    private static int setBoryaLevel(CommandSourceStack source, int level) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Менять уровень Бори может только главный игрок мира."));
+            return 0;
+        }
+        data.setBoryaLevel(level);
+        source.sendSuccess(() -> Component.literal(
+                "Уровень прокачки Бори установлен: " + data.getBoryaLevel() + " / 100."
+        ), false);
+        return data.getBoryaLevel();
+    }
+
     private static int showOwner(CommandSourceStack source) {
         MinecraftServer server = source.getServer();
         BoryaWorldData data = BoryaWorldData.get(server);
