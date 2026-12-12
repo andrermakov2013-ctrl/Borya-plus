@@ -196,6 +196,31 @@ tasks.register('prepareUpstreamMcFriend') {
             .replace(miningSpeedLine, miningSpeedWithSkill)
         mineGoalFile.setText(mineGoalSource, 'UTF-8')
 
+        // The resource-finding skill expands Borya's real ore sighting scan.
+        def eyesFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/perception/Eyes.java')
+        if (!eyesFile.isFile()) {
+            throw new GradleException('Eyes.java was not found in the pinned upstream source.')
+        }
+        def eyesSource = eyesFile.getText('UTF-8')
+        def eyesLoop = '        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-6, -6, -6), center.offset(6, 6, 6))) {'
+        def eyesLoopWithSkill = '''        int scanRadius = 6;
+        if (friend.level() instanceof ServerLevel serverLevel) {
+            int searchLevel = BoryaWorldData.get(serverLevel.getServer()).getSkillLevel("search");
+            scanRadius += searchLevel / 50;
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-scanRadius, -scanRadius, -scanRadius),
+                center.offset(scanRadius, scanRadius, scanRadius))) {'''
+        if (!eyesSource.contains(eyesLoop)) {
+            throw new GradleException('Eyes ore scan changed upstream; refusing to skip the resource-finding skill patch.')
+        }
+        eyesSource = eyesSource
+            .replace('package net.donila.friend.perception;\n',
+                'package net.donila.friend.perception;\n\nimport dev.boryaplus.data.BoryaWorldData;\nimport net.minecraft.server.level.ServerLevel;\n')
+            .replace(eyesLoop, eyesLoopWithSkill)
+        eyesFile.setText(eyesSource, 'UTF-8')
+
         upstreamResourcesDir.get().asFile.eachFileRecurse { file ->
             if (!file.isFile()) return
             def name = file.name.toLowerCase(Locale.ROOT)
