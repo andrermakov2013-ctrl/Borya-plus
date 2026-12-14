@@ -68,11 +68,26 @@ public final class IntegrationManager {
     }
 
     /**
-     * Records successful use. Adapters should call this after the actual
+     * Records first-hand discovery without granting experience or claiming
+     * that Borya has successfully used the integration.
+     *
+     * Adapters should call this only after Borya has genuinely encountered
+     * an integration feature in the world (for example, inspected a machine
+     * or recognized a supported workstation).
+     */
+    public static void recordEncounter(MinecraftServer server, String integrationId) {
+        if (isInstalled(integrationId) && isKnown(integrationId)) {
+            IntegrationSaveData.get(server).markSeen(integrationId);
+        }
+    }
+
+    /**
+     * Records successful use. Adapters must call this only after the actual
      * interaction succeeds, never merely when a screen or block is opened.
+     * Successful use also implies discovery.
      */
     public static void recordUse(MinecraftServer server, String integrationId) {
-        if (isInstalled(integrationId)) {
+        if (isInstalled(integrationId) && isKnown(integrationId)) {
             IntegrationSaveData.get(server).markUsed(integrationId);
         }
     }
