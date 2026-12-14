@@ -18,7 +18,7 @@ import java.util.Set;
 /** World-persistent integration history and per-skill progression. */
 public final class IntegrationSaveData extends SavedData {
     private static final String DATA_NAME = "boryaplus_integrations";
-    private static final int DATA_VERSION = 3;
+    private static final int DATA_VERSION = 4;
 
     public static final Factory<IntegrationSaveData> FACTORY = new Factory<>(
             IntegrationSaveData::new, IntegrationSaveData::load, DataFixTypes.LEVEL
@@ -49,6 +49,11 @@ public final class IntegrationSaveData extends SavedData {
             // in place while preserving every previously stored progress value.
             progress.firstSeenVersion = entry.getString("FirstSeenVersion");
             progress.lastSeenVersion = entry.getString("LastSeenVersion");
+            progress.missingEpisode = entry.getBoolean("MissingEpisode");
+            progress.pendingNotice = entry.getString("PendingNotice");
+            if (!progress.pendingNotice.equals("MISSING") && !progress.pendingNotice.equals("RESTORED")) {
+                progress.pendingNotice = "";
+            }
             if (storedVersion < 3 && progress.everSeen) {
                 String currentVersion = currentGameVersion();
                 if (progress.firstSeenVersion.isBlank()) progress.firstSeenVersion = currentVersion;
@@ -90,6 +95,8 @@ public final class IntegrationSaveData extends SavedData {
             entry.putLong("Experience", progress.experience);
             entry.putString("FirstSeenVersion", progress.firstSeenVersion);
             entry.putString("LastSeenVersion", progress.lastSeenVersion);
+            entry.putBoolean("MissingEpisode", progress.missingEpisode);
+            entry.putString("PendingNotice", progress.pendingNotice);
 
             ListTag unlocked = new ListTag();
             progress.unlockedSkills.forEach(skill -> unlocked.add(StringTag.valueOf(skill)));
@@ -121,6 +128,36 @@ public final class IntegrationSaveData extends SavedData {
         return new IntegrationProgress(progress.everSeen, progress.everUsed,
                 progress.level, progress.experience, Set.copyOf(progress.unlockedSkills),
                 progress.firstSeenVersion, progress.lastSeenVersion);
+    }
+
+    /**
+     * Tracks whether a previously discovered optional mod is currently absent.
+     * A transition creates one persisted notice, which is delivered when Borya
+     * is next near a player. Unknown or never-discovered integrations are ignored.
+     */
+    public void refreshAvailability(String integrationId, boolean installed) {
+        MutableProgress progress = integrations.get(integrationId);
+        if (progress == null || !progress.everSeen) return;
+
+        if (!installed && !progress.missingEpisode) {
+            progress.missingEpisode = true;
+            progress.pendingNotice = "MISSING";
+            setDirty();
+        } else if (installed && progress.missingEpisode) {
+            progress.missingEpisode = false;
+            progress.pendingNotice = "RESTORED";
+            setDirty();
+        }
+    }
+
+    /** Returns and clears one queued lifecycle notice. */
+    public String consumePendingNotice(String integrationId) {
+        MutableProgress progress = integrations.get(integrationId);
+        if (progress == null || progress.pendingNotice.isBlank()) return "";
+        String notice = progress.pendingNotice;
+        progress.pendingNotice = "";
+        setDirty();
+        return notice;
     }
 
     public SkillProgress getSkillProgress(String integrationId, String skillId) {
@@ -235,6 +272,8 @@ public final class IntegrationSaveData extends SavedData {
         private long experience;
         private String firstSeenVersion = "";
         private String lastSeenVersion = "";
+        private boolean missingEpisode;
+        private String pendingNotice = "";
         private final Set<String> unlockedSkills = new LinkedHashSet<>();
         private final Map<String, MutableSkillProgress> skills = new LinkedHashMap<>();
     }
