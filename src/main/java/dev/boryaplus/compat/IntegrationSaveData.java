@@ -1,5 +1,6 @@
 package dev.boryaplus.compat;
 
+import net.minecraft.SharedConstants;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -17,7 +18,7 @@ import java.util.Set;
 /** World-persistent integration history and per-skill progression. */
 public final class IntegrationSaveData extends SavedData {
     private static final String DATA_NAME = "boryaplus_integrations";
-    private static final int DATA_VERSION = 2;
+    private static final int DATA_VERSION = 3;
 
     public static final Factory<IntegrationSaveData> FACTORY = new Factory<>(
             IntegrationSaveData::new, IntegrationSaveData::load, DataFixTypes.LEVEL
@@ -31,6 +32,7 @@ public final class IntegrationSaveData extends SavedData {
 
     private static IntegrationSaveData load(CompoundTag tag, HolderLookup.Provider registries) {
         IntegrationSaveData data = new IntegrationSaveData();
+        int storedVersion = tag.contains("DataVersion", Tag.TAG_INT) ? tag.getInt("DataVersion") : 1;
         ListTag list = tag.getList("Integrations", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
@@ -43,14 +45,23 @@ public final class IntegrationSaveData extends SavedData {
             progress.level = Math.max(0, entry.getInt("Level"));
             progress.experience = Math.max(0L, entry.getLong("Experience"));
 
+            // Version 3 adds discovery-version metadata. Older saves migrate
+            // in place while preserving every previously stored progress value.
+            progress.firstSeenVersion = entry.getString("FirstSeenVersion");
+            progress.lastSeenVersion = entry.getString("LastSeenVersion");
+            if (storedVersion < 3 && progress.everSeen) {
+                String currentVersion = currentGameVersion();
+                if (progress.firstSeenVersion.isBlank()) progress.firstSeenVersion = currentVersion;
+                if (progress.lastSeenVersion.isBlank()) progress.lastSeenVersion = currentVersion;
+            }
+
             ListTag unlocked = entry.getList("Unlocked", Tag.TAG_STRING);
             for (int j = 0; j < unlocked.size(); j++) {
                 String skillId = unlocked.getString(j);
                 if (!skillId.isBlank()) progress.unlockedSkills.add(skillId);
             }
 
-            // Version 1 saves have no per-skill list; their existing branch
-            // level/experience values are retained without being discarded.
+            // Version 1 saves have no per-skill list; branch progress is retained.
             ListTag skills = entry.getList("Skills", Tag.TAG_COMPOUND);
             for (int j = 0; j < skills.size(); j++) {
                 CompoundTag skillTag = skills.getCompound(j);
@@ -77,6 +88,8 @@ public final class IntegrationSaveData extends SavedData {
             entry.putBoolean("EverUsed", progress.everUsed);
             entry.putInt("Level", progress.level);
             entry.putLong("Experience", progress.experience);
+            entry.putString("FirstSeenVersion", progress.firstSeenVersion);
+            entry.putString("LastSeenVersion", progress.lastSeenVersion);
 
             ListTag unlocked = new ListTag();
             progress.unlockedSkills.forEach(skill -> unlocked.add(StringTag.valueOf(skill)));
@@ -104,9 +117,10 @@ public final class IntegrationSaveData extends SavedData {
 
     public IntegrationProgress getProgress(String integrationId) {
         MutableProgress progress = integrations.get(integrationId);
-        if (progress == null) return new IntegrationProgress(false, false, 0, 0L, Set.of());
+        if (progress == null) return new IntegrationProgress(false, false, 0, 0L, Set.of(), "", "");
         return new IntegrationProgress(progress.everSeen, progress.everUsed,
-                progress.level, progress.experience, Set.copyOf(progress.unlockedSkills));
+                progress.level, progress.experience, Set.copyOf(progress.unlockedSkills),
+                progress.firstSeenVersion, progress.lastSeenVersion);
     }
 
     public SkillProgress getSkillProgress(String integrationId, String skillId) {
@@ -141,17 +155,47 @@ public final class IntegrationSaveData extends SavedData {
     }
 
     public void markSeen(String integrationId) {
+        markSeen(integrationId, currentGameVersion());
+    }
+
+    public void markSeen(String integrationId, String gameVersion) {
         MutableProgress progress = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
-        if (!progress.everSeen) { progress.everSeen = true; setDirty(); }
+        boolean changed = false;
+        if (!progress.everSeen) {
+            progress.everSeen = true;
+            progress.firstSeenVersion = safeVersion(gameVersion);
+            changed = true;
+        }
+        String version = safeVersion(gameVersion);
+        if (!version.equals(progress.lastSeenVersion)) {
+            progress.lastSeenVersion = version;
+            changed = true;
+        }
+        if (changed) setDirty();
     }
 
     public void markUsed(String integrationId) {
+        markUsed(integrationId, currentGameVersion());
+    }
+
+    public void markUsed(String integrationId, String gameVersion) {
         MutableProgress progress = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
-        if (!progress.everSeen || !progress.everUsed) {
+        boolean changed = false;
+        if (!progress.everSeen) {
             progress.everSeen = true;
-            progress.everUsed = true;
-            setDirty();
+            progress.firstSeenVersion = safeVersion(gameVersion);
+            changed = true;
         }
+        if (!progress.everUsed) {
+            progress.everUsed = true;
+            changed = true;
+        }
+        String version = safeVersion(gameVersion);
+        if (!version.equals(progress.lastSeenVersion)) {
+            progress.lastSeenVersion = version;
+            changed = true;
+        }
+        if (changed) setDirty();
     }
 
     public void setSkillProgress(String integrationId, int level, long experience) {
@@ -171,8 +215,17 @@ public final class IntegrationSaveData extends SavedData {
         if (progress.unlockedSkills.add(skillId)) setDirty();
     }
 
+    private static String currentGameVersion() {
+        return SharedConstants.getCurrentVersion().getName();
+    }
+
+    private static String safeVersion(String version) {
+        return version == null || version.isBlank() ? "unknown" : version;
+    }
+
     public record IntegrationProgress(boolean everSeen, boolean everUsed, int level,
-                                      long experience, Set<String> unlockedSkills) { }
+                                      long experience, Set<String> unlockedSkills,
+                                      String firstSeenVersion, String lastSeenVersion) { }
     public record SkillProgress(int level, long experience, long experienceToNextLevel) { }
 
     private static final class MutableProgress {
@@ -180,6 +233,8 @@ public final class IntegrationSaveData extends SavedData {
         private boolean everUsed;
         private int level;
         private long experience;
+        private String firstSeenVersion = "";
+        private String lastSeenVersion = "";
         private final Set<String> unlockedSkills = new LinkedHashSet<>();
         private final Map<String, MutableSkillProgress> skills = new LinkedHashMap<>();
     }
