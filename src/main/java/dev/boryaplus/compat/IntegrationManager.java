@@ -3,6 +3,7 @@ package dev.boryaplus.compat;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,6 +42,35 @@ public final class IntegrationManager {
 
     public static List<IntegrationDefinition> definitions() {
         return DEFINITIONS;
+    }
+
+    /**
+     * Refreshes availability for integrations Borya has already discovered.
+     * This deliberately creates no records for mods he has never encountered.
+     */
+    public static void refreshAvailability(MinecraftServer server) {
+        IntegrationSaveData data = IntegrationSaveData.get(server);
+        for (IntegrationDefinition definition : DEFINITIONS) {
+            if (data.hasBeenSeen(definition.id())) {
+                data.refreshAvailability(definition.id(), isInstalled(definition.id()));
+            }
+        }
+    }
+
+    /**
+     * Delivers queued notices only when a nearby Borya can actually speak.
+     * Notices are persisted, so being away from Borya does not lose them.
+     */
+    public static List<AvailabilityNotice> consumePendingNotices(MinecraftServer server) {
+        IntegrationSaveData data = IntegrationSaveData.get(server);
+        List<AvailabilityNotice> notices = new ArrayList<>();
+        for (IntegrationDefinition definition : DEFINITIONS) {
+            String state = data.consumePendingNotice(definition.id());
+            if (!state.isBlank()) {
+                notices.add(new AvailabilityNotice(definition.id(), definition.displayName(), state));
+            }
+        }
+        return List.copyOf(notices);
     }
 
     public static Optional<IntegrationDefinition> find(String integrationId) {
@@ -152,5 +182,8 @@ public final class IntegrationManager {
     }
 
     public record IntegrationDefinition(String id, String displayName, String modId) {
+    }
+
+    public record AvailabilityNotice(String integrationId, String displayName, String state) {
     }
 }
