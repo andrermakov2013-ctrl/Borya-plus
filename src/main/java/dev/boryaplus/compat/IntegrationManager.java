@@ -18,6 +18,7 @@ public final class IntegrationManager {
     public static final String AERONAUTICS = "aeronautics";
     public static final String BACKPACKS = "backpacks";
     public static final String STEAM_N_RAILS = "steam_n_rails";
+    public static final String FARMERS_DELIGHT = "farmers_delight";
 
     private static final List<IntegrationDefinition> DEFINITIONS = List.of(
             new IntegrationDefinition(CREATE, "Create", ModCompat.CREATE),
