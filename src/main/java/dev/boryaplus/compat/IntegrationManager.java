@@ -3,7 +3,6 @@ package dev.boryaplus.compat;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -61,16 +60,16 @@ public final class IntegrationManager {
      * Delivers queued notices only when a nearby Borya can actually speak.
      * Notices are persisted, so being away from Borya does not lose them.
      */
-    public static List<AvailabilityNotice> consumePendingNotices(MinecraftServer server) {
+    public static Optional<AvailabilityNotice> consumeNextPendingNotice(MinecraftServer server) {
         IntegrationSaveData data = IntegrationSaveData.get(server);
-        List<AvailabilityNotice> notices = new ArrayList<>();
         for (IntegrationDefinition definition : DEFINITIONS) {
             String state = data.consumePendingNotice(definition.id());
             if (!state.isBlank()) {
-                notices.add(new AvailabilityNotice(definition.id(), definition.displayName(), state));
+                return Optional.of(new AvailabilityNotice(
+                        definition.id(), definition.displayName(), state));
             }
         }
-        return List.copyOf(notices);
+        return Optional.empty();
     }
 
     public static Optional<IntegrationDefinition> find(String integrationId) {
