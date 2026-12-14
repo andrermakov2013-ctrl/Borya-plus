@@ -86,7 +86,7 @@ public final class IntegrationManager {
             String integrationId
     ) {
         if (!isKnown(integrationId)) {
-            return new IntegrationSaveData.IntegrationProgress(false, false, 0, 0L, java.util.Set.of());
+            return new IntegrationSaveData.IntegrationProgress(false, false, 0, 0L, java.util.Set.of(), "", "");
         }
         return IntegrationSaveData.get(server).getProgress(integrationId);
     }
