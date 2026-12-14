@@ -24,24 +24,19 @@ public final class IntegrationManager {
             new IntegrationDefinition(CREATE, "Create", ModCompat.CREATE),
             new IntegrationDefinition(AERONAUTICS, "Create: Aeronautics", ModCompat.CREATE_AERONAUTICS),
             new IntegrationDefinition(BACKPACKS, "Sophisticated Backpacks", ModCompat.SOPHISTICATED_BACKPACKS),
-            new IntegrationDefinition(STEAM_N_RAILS, "Create: Steam 'n' Rails", ModCompat.STEAM_N_RAILS)
+            new IntegrationDefinition(STEAM_N_RAILS, "Create: Steam 'n' Rails", ModCompat.STEAM_N_RAILS),
+            new IntegrationDefinition(FARMERS_DELIGHT, "Farmers Delight", ModCompat.FARMERS_DELIGHT)
     );
 
     private IntegrationManager() {
     }
 
     /**
-     * First world start with a companion mod records that Borya has seen it.
-     * This is intentionally separate from actual use and skill progression.
+     * Server startup does not count as discovery. An integration becomes
+     * visible only after a Borya adapter records a real encounter or use.
      */
     public static void onServerStarted(ServerStartedEvent event) {
-        MinecraftServer server = event.getServer();
-        IntegrationSaveData data = IntegrationSaveData.get(server);
-        for (IntegrationDefinition definition : DEFINITIONS) {
-            if (ModCompat.isLoaded(definition.modId())) {
-                data.markSeen(definition.id());
-            }
-        }
+        // Intentionally do not create history entries from mod presence alone.
     }
 
     public static List<IntegrationDefinition> definitions() {
