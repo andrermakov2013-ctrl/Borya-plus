@@ -114,6 +114,10 @@ public final class BoryaAmbientTalk {
             }
 
             UUID boryaId = borya.getUUID();
+            long next = NEXT_SPEECH_TICK.getOrDefault(boryaId, tick);
+            if (tick < next) {
+                continue;
+            }
 
             var integrationNotice = IntegrationManager.consumeNextPendingNotice(server);
             if (integrationNotice.isPresent()) {
@@ -122,11 +126,6 @@ public final class BoryaAmbientTalk {
                         integrationNotice.get().state()
                 ));
                 NEXT_SPEECH_TICK.put(boryaId, tick + 1_200L);
-                continue;
-            }
-
-            long next = NEXT_SPEECH_TICK.getOrDefault(boryaId, tick);
-            if (tick < next) {
                 continue;
             }
 
