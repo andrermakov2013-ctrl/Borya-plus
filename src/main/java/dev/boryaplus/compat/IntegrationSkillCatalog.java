@@ -34,6 +34,11 @@ public final class IntegrationSkillCatalog {
                     new SkillDefinition("assembly", "Сборка", "Сборка физических конструкций."),
                     new SkillDefinition("flight", "Полёт", "Управление воздушными конструкциями."),
                     new SkillDefinition("safety", "Безопасность", "Подготовка и безопасная эксплуатация.")
+            ),
+            IntegrationManager.FARMERS_DELIGHT, List.of(
+                    new SkillDefinition("cooking", "Готовка", "Приготовление блюд по рецептам Farmer's Delight."),
+                    new SkillDefinition("food_prep", "Подготовка продуктов", "Подготовка ингредиентов и кухонных станций."),
+                    new SkillDefinition("kitchen_logistics", "Кухонная логистика", "Хранение, сортировка и подача продуктов.")
             )
     );
 
