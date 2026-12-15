@@ -1,6 +1,8 @@
 package dev.boryaplus.compat;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
 import java.util.List;
@@ -107,6 +109,24 @@ public final class IntegrationManager {
     public static void recordEncounter(MinecraftServer server, String integrationId) {
         if (isInstalled(integrationId) && isKnown(integrationId)) {
             IntegrationSaveData.get(server).markSeen(integrationId);
+        }
+    }
+
+    /**
+     * Records discovery when Borya actually receives or picks up an item
+     * registered by an optional integration. Registry namespaces are used
+     * instead of optional-mod classes, so absent mods are never linked.
+     */
+    public static void recordEncounterForItem(MinecraftServer server, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return;
+        var key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (key == null) return;
+        String namespace = key.getNamespace();
+        for (IntegrationDefinition definition : DEFINITIONS) {
+            if (definition.modId().equals(namespace)) {
+                recordEncounter(server, definition.id());
+                return;
+            }
         }
     }
 
