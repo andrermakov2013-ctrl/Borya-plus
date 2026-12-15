@@ -149,6 +149,33 @@ tasks.register('prepareUpstreamMcFriend') {
         // Discover optional integrations only when Borya actually receives or
         // picks up one of their registered items. Namespace checks avoid linking
         // optional-mod API classes and do not award experience by themselves.
+        // Borya notices nearby blocks from optional integrations. This is a
+        // bounded scan around the entity, throttled to once every five seconds.
+        // It records discovery only; XP still requires a successful action hook.
+        def blockDiscoveryAnchor = '''    public void tick() {
+        super.tick();
+        if (!this.неВСвоёмМире()) {'''
+        def blockDiscoveryHook = '''    public void tick() {
+        super.tick();
+        if (!this.level().isClientSide && this.tickCount % 100 == 0
+            && this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel
+            && !this.неВСвоёмМире()) {
+            net.minecraft.core.BlockPos origin = this.blockPosition();
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dy = -1; dy <= 2; dy++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        net.minecraft.core.BlockPos pos = origin.offset(dx, dy, dz);
+                        dev.boryaplus.compat.IntegrationManager.recordEncounterForBlock(
+                            serverLevel.getServer(), this.level().getBlockState(pos));
+                    }
+                }
+            }
+        }
+        if (!this.неВСвоёмМире()) {'''
+        if (!boryaEntitySource.contains(blockDiscoveryAnchor)) {
+            throw new GradleException('Borya tick method changed upstream; refusing to skip bounded integration discovery.')
+        }
+        boryaEntitySource = boryaEntitySource.replace(blockDiscoveryAnchor, blockDiscoveryHook)
         def givenAnchor = '''    protected void given(Player who, ItemStack what) {
         super.given(who, what);
         this.noteGift(what, who);
