@@ -149,31 +149,33 @@ tasks.register('prepareUpstreamMcFriend') {
         // Discover optional integrations only when Borya actually receives or
         // picks up one of their registered items. Namespace checks avoid linking
         // optional-mod API classes and do not award experience by themselves.
-        // Borya notices nearby blocks from optional integrations. This is a
-        // bounded scan around the entity, throttled to once every five seconds.
-        // It records discovery only; XP still requires a successful action hook.
+        // Borya discovers an integration block only when it is actually in
+        // his line of sight. A short server-side ray trace avoids scanning
+        // unrelated blocks or touching chunks around the entity.
         def blockDiscoveryAnchor = '''    public void tick() {
         super.tick();
         if (!this.неВСвоёмМире()) {'''
         def blockDiscoveryHook = '''    public void tick() {
         super.tick();
-        if (!this.level().isClientSide && this.tickCount % 100 == 0
+        if (!this.level().isClientSide && this.tickCount % 20 == 0
             && this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel
             && !this.неВСвоёмМире()) {
-            net.minecraft.core.BlockPos origin = this.blockPosition();
-            for (int dx = -3; dx <= 3; dx++) {
-                for (int dy = -1; dy <= 2; dy++) {
-                    for (int dz = -3; dz <= 3; dz++) {
-                        net.minecraft.core.BlockPos pos = origin.offset(dx, dy, dz);
-                        dev.boryaplus.compat.IntegrationManager.recordEncounterForBlock(
-                            serverLevel.getServer(), this.level().getBlockState(pos));
-                    }
-                }
+            net.minecraft.world.phys.Vec3 eye = this.getEyePosition();
+            net.minecraft.world.phys.Vec3 end = eye.add(this.getLookAngle().scale(8.0));
+            net.minecraft.world.phys.BlockHitResult lookedAt = serverLevel.clip(
+                new net.minecraft.world.level.ClipContext(
+                    eye, end,
+                    net.minecraft.world.level.ClipContext.Block.OUTLINE,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE,
+                    this));
+            if (lookedAt.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                dev.boryaplus.compat.IntegrationManager.recordEncounterForBlock(
+                    serverLevel.getServer(), serverLevel.getBlockState(lookedAt.getBlockPos()));
             }
         }
         if (!this.неВСвоёмМире()) {'''
         if (!boryaEntitySource.contains(blockDiscoveryAnchor)) {
-            throw new GradleException('Borya tick method changed upstream; refusing to skip bounded integration discovery.')
+            throw new GradleException('Borya tick method changed upstream; refusing to skip line-of-sight integration discovery.')
         }
         boryaEntitySource = boryaEntitySource.replace(blockDiscoveryAnchor, blockDiscoveryHook)
         def givenAnchor = '''    protected void given(Player who, ItemStack what) {
