@@ -219,6 +219,11 @@ public final class BoryaCommands {
                         .then(Commands.literal("order")
                                 .then(Commands.literal("list")
                                         .executes(context -> listCreateMaterialOrders(context.getSource())))
+                                .then(Commands.literal("cancel")
+                                        .then(Commands.argument("orderId", LongArgumentType.longArg(1))
+                                                .executes(context -> cancelCreateMaterialOrder(
+                                                        context.getSource(),
+                                                        LongArgumentType.getLong(context, "orderId")))))
                                 .then(Commands.literal("add")
                                         .then(Commands.argument("item", StringArgumentType.word())
                                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
@@ -602,6 +607,21 @@ public final class BoryaCommands {
         String itemName = BuiltInRegistries.ITEM.get(id).getDescription().getString();
         source.sendSuccess(() -> Component.literal("Заказ Create #" + order.id() + " записан: "
                 + amount + " × " + itemName + " (" + id + "). Пока он ожидает подключения реального исполнителя."), false);
+        return 1;
+    }
+
+    private static int cancelCreateMaterialOrder(CommandSourceStack source, long orderId) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.cancelCreateMaterialOrder(orderId, player.getUUID())) {
+            source.sendFailure(Component.literal(
+                    "Не удалось отменить заказ: он не найден, уже закрыт или у тебя нет прав. "
+                            + "Отменить заказ может его автор или владелец мира."
+            ));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Заказ Create #" + orderId + " отменён."), false);
         return 1;
     }
 
