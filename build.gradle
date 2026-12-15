@@ -385,14 +385,16 @@ tasks.register('prepareUpstreamMcFriend') {
         def createMiningAnchor = '''                    мир.destroyBlock(б, true, who);
                     who.подобрать(б);
                     жила.добыто++;'''
-        def createMiningHook = '''                    мир.destroyBlock(б, true, who);
+        def createMiningHook = '''                    boolean блокУспешноСломан = мир.destroyBlock(б, true, who);
                     who.подобрать(б);
-                    ResourceLocation добытыйБлок = BuiltInRegistries.BLOCK.getKey(s.getBlock());
-                    if (добытыйБлок != null && "create".equals(добытыйБлок.getNamespace())) {
-                        dev.boryaplus.compat.IntegrationManager.awardSkillExperience(
-                            мир.getServer(), dev.boryaplus.compat.IntegrationManager.CREATE, "mechanisms", 3);
-                        if (who.getRandom().nextInt(5) == 0) {
-                            who.bubble().сказать("О, это уже материалы для Create. Записывай: я начинаю разбираться в этих механизмах.");
+                    if (блокУспешноСломан) {
+                        ResourceLocation добытыйБлок = BuiltInRegistries.BLOCK.getKey(s.getBlock());
+                        if (добытыйБлок != null && "create".equals(добытыйБлок.getNamespace())) {
+                            dev.boryaplus.compat.IntegrationManager.awardSkillExperience(
+                                мир.getServer(), dev.boryaplus.compat.IntegrationManager.CREATE, "mechanisms", 3);
+                            if (who.getRandom().nextInt(5) == 0) {
+                                who.bubble().сказать("О, это уже материалы для Create. Записывай: я начинаю разбираться в этих механизмах.");
+                            }
                         }
                     }
                     жила.добыто++;'''
