@@ -145,6 +145,37 @@ tasks.register('prepareUpstreamMcFriend') {
             throw new GradleException('BoryaEntity.java was not found in the pinned upstream source.')
         }
         def boryaEntitySource = boryaEntityFile.getText('UTF-8')
+
+        // Discover optional integrations only when Borya actually receives or
+        // picks up one of their registered items. Namespace checks avoid linking
+        // optional-mod API classes and do not award experience by themselves.
+        def givenAnchor = '''    protected void given(Player who, ItemStack what) {
+        super.given(who, what);
+        this.noteGift(what, who);
+    }'''
+        def givenWithDiscovery = '''    protected void given(Player who, ItemStack what) {
+        super.given(who, what);
+        this.noteGift(what, who);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            dev.boryaplus.compat.IntegrationManager.recordEncounterForItem(
+                serverLevel.getServer(), what);
+        }
+    }'''
+        def pickupAnchor = '''    private void взял(Drops.Taken taken) {
+        long когда = this.level().getGameTime();'''
+        def pickupWithDiscovery = '''    private void взял(Drops.Taken taken) {
+        if (this.level() instanceof ServerLevel serverLevel) {
+            dev.boryaplus.compat.IntegrationManager.recordEncounterForItem(
+                serverLevel.getServer(), taken.what());
+        }
+        long когда = this.level().getGameTime();'''
+        if (!boryaEntitySource.contains(givenAnchor) || !boryaEntitySource.contains(pickupAnchor)) {
+            throw new GradleException('Borya item-receipt hooks changed upstream; refusing to skip integration discovery.')
+        }
+        boryaEntitySource = boryaEntitySource
+            .replace(givenAnchor, givenWithDiscovery)
+            .replace(pickupAnchor, pickupWithDiscovery)
+        boryaEntityFile.setText(boryaEntitySource, 'UTF-8')
         def upstreamPlayerImmunity = '''    protected void actuallyHurt(DamageSource source, float amount) {
         if (!(source.getEntity() instanceof Player)) {
             float было = this.getHealth();
