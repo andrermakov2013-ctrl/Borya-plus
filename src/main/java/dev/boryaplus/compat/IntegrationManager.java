@@ -3,6 +3,7 @@ package dev.boryaplus.compat;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
 import java.util.List;
@@ -120,6 +121,23 @@ public final class IntegrationManager {
     public static void recordEncounterForItem(MinecraftServer server, ItemStack stack) {
         if (stack == null || stack.isEmpty()) return;
         var key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (key == null) return;
+        String namespace = key.getNamespace();
+        for (IntegrationDefinition definition : DEFINITIONS) {
+            if (definition.modId().equals(namespace)) {
+                recordEncounter(server, definition.id());
+                return;
+            }
+        }
+    }
+
+    /**
+     * Records discovery when Borya comes close enough to inspect a block
+     * supplied by an optional integration. This is discovery only, not use.
+     */
+    public static void recordEncounterForBlock(MinecraftServer server, BlockState state) {
+        if (state == null || state.isAir()) return;
+        var key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         if (key == null) return;
         String namespace = key.getNamespace();
         for (IntegrationDefinition definition : DEFINITIONS) {
