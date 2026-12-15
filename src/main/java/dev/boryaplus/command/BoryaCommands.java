@@ -636,7 +636,7 @@ public final class BoryaCommands {
             String itemName = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(order.itemId()))
                     .map(item -> item.getDescription().getString()).orElse(order.itemId());
             source.sendSuccess(() -> Component.literal("#" + order.id() + " • "
-                    + order.amount() + " × " + itemName + " • " + order.status()
+                    + order.amount() + " × " + itemName + " • " + order.statusLabel()
                     + " • заказчик: " + order.requesterName()), false);
         }
         return orders.size();
