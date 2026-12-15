@@ -575,6 +575,9 @@ public final class BoryaWorldData extends SavedData {
         public int amount() { return amount; }
         public long createdAt() { return createdAt; }
         public String status() { return status; }
+        public String statusLabel() {
+            return "CANCELLED".equals(status) ? "отменён" : "ожидает выполнения";
+        }
         public boolean isOpen() { return "PENDING".equals(status); }
     }
 
