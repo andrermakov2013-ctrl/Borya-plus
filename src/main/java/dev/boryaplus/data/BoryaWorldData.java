@@ -507,6 +507,25 @@ public final class BoryaWorldData extends SavedData {
         return List.copyOf(createMaterialOrders);
     }
 
+    /**
+     * Cancels an unstarted Create material request. Only its requester or the
+     * world owner may cancel it; an order already being executed cannot be
+     * silently withdrawn.
+     */
+    public boolean cancelCreateMaterialOrder(long orderId, UUID actorId) {
+        if (actorId == null) return false;
+        CreateMaterialOrder order = createMaterialOrders.stream()
+                .filter(candidate -> candidate.id() == orderId)
+                .findFirst().orElse(null);
+        if (order == null || !order.isOpen()
+                || (!isOwner(actorId) && !actorId.equals(order.requesterId()))) {
+            return false;
+        }
+        order.status = "CANCELLED";
+        setDirty();
+        return true;
+    }
+
     public static final class CreateMaterialOrder {
         private final long id;
         private final UUID requesterId;
@@ -514,7 +533,7 @@ public final class BoryaWorldData extends SavedData {
         private final String itemId;
         private final int amount;
         private final long createdAt;
-        private final String status;
+        private String status;
 
         private CreateMaterialOrder(long id, UUID requesterId, String requesterName,
                                     String itemId, int amount, long createdAt, String status) {
@@ -524,7 +543,7 @@ public final class BoryaWorldData extends SavedData {
             this.itemId = itemId;
             this.amount = Math.max(1, Math.min(100000, amount));
             this.createdAt = Math.max(0L, createdAt);
-            this.status = "PENDING".equals(status) ? status : "PENDING";
+            this.status = "CANCELLED".equals(status) ? "CANCELLED" : "PENDING";
         }
 
         private static CreateMaterialOrder load(CompoundTag tag) {
