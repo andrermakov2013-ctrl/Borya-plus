@@ -79,6 +79,10 @@ public final class IntegrationSaveData extends SavedData {
             }
             data.integrations.put(id, progress);
         }
+        // Persist schema upgrades even when no gameplay event dirties this data later.
+        if (storedVersion < DATA_VERSION) {
+            data.setDirty();
+        }
         return data;
     }
 
