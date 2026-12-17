@@ -203,6 +203,14 @@ public final class BoryaCommands {
                 .then(Commands.literal("production")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showCreateProduction(context.getSource())))
+                .then(Commands.literal("train")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.literal("board")
+                                .executes(context -> boardBoryaTrain(context.getSource())))
+                        .then(Commands.literal("leave")
+                                .executes(context -> leaveBoryaTrain(context.getSource())))
+                        .then(Commands.literal("status")
+                                .executes(context -> showBoryaTrainStatus(context.getSource()))))
                 .then(Commands.literal("create")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showCreateSkills(context.getSource()))
@@ -672,6 +680,41 @@ public final class BoryaCommands {
                 "Установка или удаление дополнительного мода не удаляет сохранённый прогресс."
         ), false);
         return definitions.size();
+    }
+
+    private static int boardBoryaTrain(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        var result = dev.boryaplus.compat.RailwayTransportAdapter.board(player);
+        if (result.success()) {
+            source.sendSuccess(() -> Component.literal(
+                    "Боря занял пассажирское место в транспорте."
+            ), false);
+            return 1;
+        }
+        source.sendFailure(Component.literal(result.message()));
+        return 0;
+    }
+
+    private static int leaveBoryaTrain(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        var result = dev.boryaplus.compat.RailwayTransportAdapter.leave(player);
+        if (result.success()) {
+            source.sendSuccess(() -> Component.literal(result.message()), false);
+            return 1;
+        }
+        source.sendFailure(Component.literal(result.message()));
+        return 0;
+    }
+
+    private static int showBoryaTrainStatus(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        source.sendSuccess(() -> Component.literal(
+                dev.boryaplus.compat.RailwayTransportAdapter.status(player)
+        ), false);
+        return 1;
     }
 
     private static int showSettings(CommandSourceStack source) {
