@@ -17,6 +17,8 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -53,6 +55,27 @@ public final class BoryaCommands {
                                 .then(Commands.literal("set")
                                         .then(Commands.argument("level", IntegerArgumentType.integer(1, 100))
                                                 .executes(context -> setSkill(context.getSource(), StringArgumentType.getString(context, "skill"), IntegerArgumentType.getInteger(context, "level")))))))
+                .then(Commands.literal("3")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1000))
+                                .executes(context -> addBoryaTreePoints(
+                                        context.getSource(),
+                                        IntegerArgumentType.getInteger(context, "amount")
+                                )))
+                        .then(Commands.literal("mining")
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1000))
+                                                .executes(context -> addBoryaBranchPoints(
+                                                        context.getSource(), "mining",
+                                                        IntegerArgumentType.getInteger(context, "amount")
+                                                )))))
+                        .then(Commands.literal("combat")
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1000))
+                                                .executes(context -> addBoryaBranchPoints(
+                                                        context.getSource(), "combat",
+                                                        IntegerArgumentType.getInteger(context, "amount")
+                                                ))))))
                 .then(Commands.literal("tree")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showBoryaTree(context.getSource()))
@@ -180,6 +203,56 @@ public final class BoryaCommands {
                 .then(Commands.literal("production")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showCreateProduction(context.getSource())))
+                .then(Commands.literal("train")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.literal("board")
+                                .executes(context -> boardBoryaTrain(context.getSource())))
+                        .then(Commands.literal("leave")
+                                .executes(context -> leaveBoryaTrain(context.getSource())))
+                        .then(Commands.literal("status")
+                                .executes(context -> showBoryaTrainStatus(context.getSource()))))
+                .then(Commands.literal("create")
+                        .requires(BoryaCommands::isPlayer)
+                        .executes(context -> showCreateSkills(context.getSource()))
+                        .then(Commands.literal("skills")
+                                .executes(context -> showCreateSkills(context.getSource())))
+                        .then(Commands.literal("skill")
+                                .then(Commands.argument("skill", StringArgumentType.word())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(IntegrationManager.CREATE)
+                                                        .stream().map(dev.boryaplus.compat.IntegrationSkillCatalog.SkillDefinition::id).toList(),
+                                                builder))
+                                        .executes(context -> showCreateSkill(context.getSource(),
+                                                StringArgumentType.getString(context, "skill")))))
+                        .then(Commands.literal("order")
+                                .then(Commands.literal("list")
+                                        .executes(context -> listCreateMaterialOrders(context.getSource())))
+                                .then(Commands.literal("cancel")
+                                        .then(Commands.argument("orderId", LongArgumentType.longArg(1))
+                                                .executes(context -> cancelCreateMaterialOrder(
+                                                        context.getSource(),
+                                                        LongArgumentType.getLong(context, "orderId")))))
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("item", StringArgumentType.word())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                        BuiltInRegistries.ITEM.keySet().stream().map(ResourceLocation::toString), builder))
+                                                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100000))
+                                                        .executes(context -> addCreateMaterialOrder(
+                                                                context.getSource(),
+                                                                StringArgumentType.getString(context, "item"),
+                                                                IntegerArgumentType.getInteger(context, "amount")))))))
+                        .then(Commands.literal("xp")
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("skill", StringArgumentType.word())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                        dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(IntegrationManager.CREATE)
+                                                                .stream().map(dev.boryaplus.compat.IntegrationSkillCatalog.SkillDefinition::id).toList(),
+                                                        builder))
+                                                .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100000))
+                                                        .executes(context -> addCreateSkillExperience(
+                                                                context.getSource(),
+                                                                StringArgumentType.getString(context, "skill"),
+                                                                IntegerArgumentType.getInteger(context, "amount"))))))))
                 .then(Commands.literal("settings")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showSettings(context.getSource())))
@@ -297,6 +370,25 @@ public final class BoryaCommands {
                 "Боре добавлено очков главного дерева: " + gained + ". Свободно очков: " + after + ". Открой дерево клавишей K."
         ), false);
         return gained;
+    }
+
+    private static int addBoryaBranchPoints(CommandSourceStack source, String branch, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Выдавать очки веток навыков может только владелец мира."));
+            return 0;
+        }
+        net.donila.friend.skills.BoryaProgress.боряЕсть(source.getLevel());
+        int after = "mining".equals(branch)
+                ? net.donila.friend.skills.BoryaProgress.добавитьОчкиШахты(amount)
+                : net.donila.friend.skills.BoryaProgress.добавитьОчкиБоя(amount);
+        String label = "mining".equals(branch) ? "шахтёрского дела" : "боевого дела";
+        source.sendSuccess(() -> Component.literal(
+                "Боре добавлено очков " + label + ": " + amount + ". Всего свободно: " + after + "."
+        ), false);
+        return amount;
     }
 
     private static int showBoryaLevel(CommandSourceStack source) {
@@ -450,6 +542,114 @@ public final class BoryaCommands {
     }
 
 
+    private static int showCreateSkills(CommandSourceStack source) {
+        MinecraftServer server = source.getServer();
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Create не установлен. Ветка навыков останется сохранённой, но сейчас недоступна."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Навыки Бори в Create:"), false);
+        for (var skill : dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(IntegrationManager.CREATE)) {
+            var progress = IntegrationManager.getSkillProgress(server, IntegrationManager.CREATE, skill.id());
+            String line = skill.displayName() + " (" + skill.id() + "): уровень "
+                    + progress.level() + ", опыт " + progress.experience() + "/"
+                    + progress.experienceToNextLevel() + ". " + skill.description();
+            source.sendSuccess(() -> Component.literal(line), false);
+        }
+        source.sendSuccess(() -> Component.literal(
+                "Тестовая выдача опыта: /borya create xp add <skill> <amount>. Обычный опыт должен начисляться за реальные действия Бори."
+        ), false);
+        return 4;
+    }
+
+    private static int showCreateSkill(CommandSourceStack source, String skillId) {
+        var definition = dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(IntegrationManager.CREATE)
+                .stream().filter(skill -> skill.id().equals(skillId)).findFirst().orElse(null);
+        if (definition == null) {
+            source.sendFailure(Component.literal("Неизвестный навык Create: " + skillId));
+            return 0;
+        }
+        var progress = IntegrationManager.getSkillProgress(source.getServer(), IntegrationManager.CREATE, skillId);
+        source.sendSuccess(() -> Component.literal(definition.displayName() + ": уровень "
+                + progress.level() + ", опыт " + progress.experience() + "/"
+                + progress.experienceToNextLevel() + ". " + definition.description()), false);
+        return 1;
+    }
+
+    private static int addCreateSkillExperience(CommandSourceStack source, String skillId, int amount) {
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Нельзя выдать опыт Create: мод не установлен."));
+            return 0;
+        }
+        if (!dev.boryaplus.compat.IntegrationSkillCatalog.contains(IntegrationManager.CREATE, skillId)) {
+            source.sendFailure(Component.literal("Неизвестный навык Create: " + skillId));
+            return 0;
+        }
+        var progress = IntegrationManager.awardSkillExperience(
+                source.getServer(), IntegrationManager.CREATE, skillId, amount);
+        source.sendSuccess(() -> Component.literal("Боре добавлено " + amount + " опыта навыка "
+                + skillId + ". Теперь уровень " + progress.level() + ", опыт "
+                + progress.experience() + "/" + progress.experienceToNextLevel() + "."), false);
+        return 1;
+    }
+
+    private static int addCreateMaterialOrder(CommandSourceStack source, String itemId, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Для заказов материалов требуется установленный Create."));
+            return 0;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(itemId);
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
+            source.sendFailure(Component.literal("Такого предмета нет в реестре Minecraft: " + itemId));
+            return 0;
+        }
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        var order = data.addCreateMaterialOrder(player.getUUID(), player.getGameProfile().getName(),
+                id.toString(), amount, source.getServer().overworld().getGameTime());
+        if (order == null) {
+            source.sendFailure(Component.literal("Не удалось добавить заказ: очередь переполнена или параметры неверны."));
+            return 0;
+        }
+        String itemName = BuiltInRegistries.ITEM.get(id).getDescription().getString();
+        source.sendSuccess(() -> Component.literal("Заказ Create #" + order.id() + " записан: "
+                + amount + " × " + itemName + " (" + id + "). Пока он ожидает подключения реального исполнителя."), false);
+        return 1;
+    }
+
+    private static int cancelCreateMaterialOrder(CommandSourceStack source, long orderId) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.cancelCreateMaterialOrder(orderId, player.getUUID())) {
+            source.sendFailure(Component.literal(
+                    "Не удалось отменить заказ: он не найден, уже закрыт или у тебя нет прав. "
+                            + "Отменить заказ может его автор или владелец мира."
+            ));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Заказ Create #" + orderId + " отменён."), false);
+        return 1;
+    }
+
+    private static int listCreateMaterialOrders(CommandSourceStack source) {
+        var orders = BoryaWorldData.get(source.getServer()).getCreateMaterialOrders();
+        if (orders.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("Очередь материалов Create пуста."), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Заказы материалов Create:"), false);
+        for (var order : orders) {
+            String itemName = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(order.itemId()))
+                    .map(item -> item.getDescription().getString()).orElse(order.itemId());
+            source.sendSuccess(() -> Component.literal("#" + order.id() + " • "
+                    + order.amount() + " × " + itemName + " • " + order.statusLabel()
+                    + " • заказчик: " + order.requesterName()), false);
+        }
+        return orders.size();
+    }
+
     private static int showIntegrations(CommandSourceStack source) {
         MinecraftServer server = source.getServer();
         var definitions = IntegrationManager.definitions();
@@ -480,6 +680,41 @@ public final class BoryaCommands {
                 "Установка или удаление дополнительного мода не удаляет сохранённый прогресс."
         ), false);
         return definitions.size();
+    }
+
+    private static int boardBoryaTrain(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        var result = dev.boryaplus.compat.RailwayTransportAdapter.board(player);
+        if (result.success()) {
+            source.sendSuccess(() -> Component.literal(
+                    "Боря занял пассажирское место в транспорте."
+            ), false);
+            return 1;
+        }
+        source.sendFailure(Component.literal(result.message()));
+        return 0;
+    }
+
+    private static int leaveBoryaTrain(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        var result = dev.boryaplus.compat.RailwayTransportAdapter.leave(player);
+        if (result.success()) {
+            source.sendSuccess(() -> Component.literal(result.message()), false);
+            return 1;
+        }
+        source.sendFailure(Component.literal(result.message()));
+        return 0;
+    }
+
+    private static int showBoryaTrainStatus(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        source.sendSuccess(() -> Component.literal(
+                dev.boryaplus.compat.RailwayTransportAdapter.status(player)
+        ), false);
+        return 1;
     }
 
     private static int showSettings(CommandSourceStack source) {

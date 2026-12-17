@@ -69,6 +69,13 @@ versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
 
+[[dependencies.boryaplus]]
+modId="farmersdelight"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
 # The original Borya client and common mixins are required for its model,
 # rendering, screens and behavior.
 [[mixins]]

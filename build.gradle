@@ -145,6 +145,66 @@ tasks.register('prepareUpstreamMcFriend') {
             throw new GradleException('BoryaEntity.java was not found in the pinned upstream source.')
         }
         def boryaEntitySource = boryaEntityFile.getText('UTF-8')
+
+        // Discover optional integrations only when Borya actually receives or
+        // picks up one of their registered items. Namespace checks avoid linking
+        // optional-mod API classes and do not award experience by themselves.
+        // Borya discovers an integration block only when it is actually in
+        // his line of sight. A short server-side ray trace avoids scanning
+        // unrelated blocks or touching chunks around the entity.
+        def blockDiscoveryAnchor = '''    public void tick() {
+        super.tick();
+        if (!this.неВСвоёмМире()) {'''
+        def blockDiscoveryHook = '''    public void tick() {
+        super.tick();
+        if (!this.level().isClientSide && this.tickCount % 20 == 0
+            && this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel
+            && !this.неВСвоёмМире()) {
+            net.minecraft.world.phys.Vec3 eye = this.getEyePosition();
+            net.minecraft.world.phys.Vec3 end = eye.add(this.getLookAngle().scale(8.0));
+            net.minecraft.world.phys.BlockHitResult lookedAt = serverLevel.clip(
+                new net.minecraft.world.level.ClipContext(
+                    eye, end,
+                    net.minecraft.world.level.ClipContext.Block.OUTLINE,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE,
+                    this));
+            if (lookedAt.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                dev.boryaplus.compat.IntegrationManager.recordEncounterForBlock(
+                    serverLevel.getServer(), serverLevel.getBlockState(lookedAt.getBlockPos()));
+            }
+        }
+        if (!this.неВСвоёмМире()) {'''
+        if (!boryaEntitySource.contains(blockDiscoveryAnchor)) {
+            throw new GradleException('Borya tick method changed upstream; refusing to skip line-of-sight integration discovery.')
+        }
+        boryaEntitySource = boryaEntitySource.replace(blockDiscoveryAnchor, blockDiscoveryHook)
+        def givenAnchor = '''    protected void given(Player who, ItemStack what) {
+        super.given(who, what);
+        this.noteGift(what, who);
+    }'''
+        def givenWithDiscovery = '''    protected void given(Player who, ItemStack what) {
+        super.given(who, what);
+        this.noteGift(what, who);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            dev.boryaplus.compat.IntegrationManager.recordEncounterForItem(
+                serverLevel.getServer(), what);
+        }
+    }'''
+        def pickupAnchor = '''    private void взял(Drops.Taken taken) {
+        long когда = this.level().getGameTime();'''
+        def pickupWithDiscovery = '''    private void взял(Drops.Taken taken) {
+        if (this.level() instanceof ServerLevel serverLevel) {
+            dev.boryaplus.compat.IntegrationManager.recordEncounterForItem(
+                serverLevel.getServer(), taken.what());
+        }
+        long когда = this.level().getGameTime();'''
+        if (!boryaEntitySource.contains(givenAnchor) || !boryaEntitySource.contains(pickupAnchor)) {
+            throw new GradleException('Borya item-receipt hooks changed upstream; refusing to skip integration discovery.')
+        }
+        boryaEntitySource = boryaEntitySource
+            .replace(givenAnchor, givenWithDiscovery)
+            .replace(pickupAnchor, pickupWithDiscovery)
+        boryaEntityFile.setText(boryaEntitySource, 'UTF-8')
         def upstreamPlayerImmunity = '''    protected void actuallyHurt(DamageSource source, float amount) {
         if (!(source.getEntity() instanceof Player)) {
             float было = this.getHealth();
@@ -286,6 +346,24 @@ tasks.register('prepareUpstreamMcFriend') {
         данные.прожито = нужно(былоЗаработано + количество) + Math.max(0L, остатокПрогресса);
         данные.изменено();
         return очки();
+    }
+
+    public static synchronized int добавитьОчкиШахты(int количество) {
+        WorldSkills данные = WorldSkills.get();
+        if (количество > 0) {
+            данные.очкиШахты = Math.max(0, данные.очкиШахты + количество);
+            данные.изменено();
+        }
+        return данные.очкиШахты;
+    }
+
+    public static synchronized int добавитьОчкиБоя(int количество) {
+        WorldSkills данные = WorldSkills.get();
+        if (количество > 0) {
+            данные.очкиБоя = Math.max(0, данные.очкиБоя + количество);
+            данные.изменено();
+        }
+        return данные.очкиБоя;
     }'''
         if (!boryaProgressSource.contains(boryaPointsAnchor)) {
             throw new GradleException('BoryaProgress points method changed upstream; refusing to patch the wrong progression system.')
@@ -294,6 +372,40 @@ tasks.register('prepareUpstreamMcFriend') {
             boryaProgressSource.replace(boryaPointsAnchor, boryaPointsMethod),
             'UTF-8'
         )
+
+        // Award Create resource-gathering progress only when Borya's own mining
+        // task has actually broken and collected a block from Create's namespace.
+        // This is deliberately not triggered by player mining or nearby machinery.
+        def createMiningFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/task/Добывает.java')
+        if (!createMiningFile.isFile()) {
+            throw new GradleException('Borya mining task was not found; refusing to skip Create resource progression.')
+        }
+        def createMiningSource = createMiningFile.getText('UTF-8')
+        def createMiningAnchor = '''                    мир.destroyBlock(б, true, who);
+                    who.подобрать(б);
+                    жила.добыто++;'''
+        def createMiningHook = '''                    boolean блокУспешноСломан = мир.destroyBlock(б, true, who);
+                    who.подобрать(б);
+                    if (блокУспешноСломан) {
+                        ResourceLocation добытыйБлок = BuiltInRegistries.BLOCK.getKey(s.getBlock());
+                        if (добытыйБлок != null && "create".equals(добытыйБлок.getNamespace())) {
+                            dev.boryaplus.compat.IntegrationManager.awardSkillExperience(
+                                мир.getServer(), dev.boryaplus.compat.IntegrationManager.CREATE, "mechanisms", 3);
+                            if (who.getRandom().nextInt(5) == 0) {
+                                who.bubble().сказать("О, это уже материалы для Create. Записывай: я начинаю разбираться в этих механизмах.");
+                            }
+                        }
+                    }
+                    жила.добыто++;'''
+        if (!createMiningSource.contains(createMiningAnchor)) {
+            throw new GradleException('Borya mining completion code changed; refusing to award Create XP without a confirmed collected block.')
+        }
+        createMiningSource = createMiningSource
+            .replace('package net.donila.friend.task;\n',
+                'package net.donila.friend.task;\n\nimport dev.boryaplus.compat.IntegrationManager;\n')
+            .replace(createMiningAnchor, createMiningHook)
+        createMiningFile.setText(createMiningSource, 'UTF-8')
 
         println 'Prepared original Borya sources: common code + NeoForge 1.21.1 adapter + resources'
     }
