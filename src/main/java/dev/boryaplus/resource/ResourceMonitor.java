@@ -124,6 +124,7 @@ public final class ResourceMonitor {
      */
     public static Map<String, Integer> countAvailableResources(BoryaEntity borya) {
         Container boryaBag = borya.bag();
+        recordCarriedIntegrationItems(boryaBag, ((ServerLevel) borya.level()).getServer());
         Map<String, Integer> totals = countBag(boryaBag);
         if (!(borya.level() instanceof ServerLevel level)) {
             return totals;
@@ -159,6 +160,21 @@ public final class ResourceMonitor {
             }
         }
         return totals;
+    }
+
+    /**
+     * Records first-hand discovery when Borya carries an item from an optional
+     * integration. Home storage is deliberately excluded: merely owning a
+     * chest full of modded items must not make every integration appear known.
+     */
+    private static void recordCarriedIntegrationItems(Container bag, MinecraftServer server) {
+        if (bag == null || server == null) return;
+        for (int slot = 0; slot < bag.getContainerSize(); slot++) {
+            ItemStack stack = bag.getItem(slot);
+            if (!stack.isEmpty()) {
+                IntegrationManager.recordEncounterForItem(server, stack);
+            }
+        }
     }
 
     /**
