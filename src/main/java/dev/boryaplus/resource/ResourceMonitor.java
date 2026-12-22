@@ -1,6 +1,7 @@
 package dev.boryaplus.resource;
 
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.compat.ModCompat;
 import net.donila.friend.box.Box;
 import net.donila.friend.task.ДеревянныеВещи;
 import net.donila.friend.entity.BoryaEntity;
