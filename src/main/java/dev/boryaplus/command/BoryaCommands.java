@@ -211,6 +211,14 @@ public final class BoryaCommands {
                                 .executes(context -> leaveBoryaTrain(context.getSource())))
                         .then(Commands.literal("status")
                                 .executes(context -> showBoryaTrainStatus(context.getSource()))))
+                .then(Commands.literal("flight")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.literal("board")
+                                .executes(context -> boardBoryaAircraft(context.getSource())))
+                        .then(Commands.literal("leave")
+                                .executes(context -> leaveBoryaAircraft(context.getSource())))
+                        .then(Commands.literal("status")
+                                .executes(context -> showBoryaAircraftStatus(context.getSource()))))
                 .then(Commands.literal("create")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showCreateSkills(context.getSource()))
@@ -713,6 +721,39 @@ public final class BoryaCommands {
         if (player == null) return 0;
         source.sendSuccess(() -> Component.literal(
                 dev.boryaplus.compat.RailwayTransportAdapter.status(player)
+        ), false);
+        return 1;
+    }
+
+    private static int boardBoryaAircraft(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        var result = dev.boryaplus.compat.AeronauticsTransportAdapter.board(player);
+        if (result.success()) {
+            source.sendSuccess(() -> Component.literal(result.message()), false);
+            return 1;
+        }
+        source.sendFailure(Component.literal(result.message()));
+        return 0;
+    }
+
+    private static int leaveBoryaAircraft(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        var result = dev.boryaplus.compat.AeronauticsTransportAdapter.leave(player);
+        if (result.success()) {
+            source.sendSuccess(() -> Component.literal(result.message()), false);
+            return 1;
+        }
+        source.sendFailure(Component.literal(result.message()));
+        return 0;
+    }
+
+    private static int showBoryaAircraftStatus(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        source.sendSuccess(() -> Component.literal(
+                dev.boryaplus.compat.AeronauticsTransportAdapter.status(player)
         ), false);
         return 1;
     }
