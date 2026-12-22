@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -61,8 +62,12 @@ public final class RailwayTransportAdapter {
             if (!addPassengerToSeat(carriage, borya, seatIndex)) continue;
 
             IntegrationManager.recordUse(player.server, IntegrationManager.CREATE);
+            boolean steamNRails = isSteamNRailsCarriage(carriage);
+            if (steamNRails) {
+                IntegrationManager.recordUse(player.server, IntegrationManager.STEAM_N_RAILS);
+            }
             ACTIVE_RIDES.put(borya.getUUID(), new RideSession(
-                    borya.getUUID(), level.dimension(), IntegrationManager.CREATE, borya.position()
+                    borya.getUUID(), level.dimension(), IntegrationManager.CREATE, steamNRails, borya.position()
             ));
             return new ActionResult(true, "Боря занял пассажирское место в поезде Create.");
         }
@@ -127,6 +132,11 @@ public final class RailwayTransportAdapter {
                 IntegrationManager.awardSkillExperience(
                         server, ride.integrationId, "trains", Math.min(awards * 2, 20)
                 );
+                if (ride.steamNRails) {
+                    IntegrationManager.awardSkillExperience(
+                            server, IntegrationManager.STEAM_N_RAILS, "trains", Math.min(awards * 2, 20)
+                    );
+                }
             }
         }
     }
@@ -185,6 +195,40 @@ public final class RailwayTransportAdapter {
         }
     }
 
+    /**
+     * Detects Steam 'n' Rails rolling-stock blocks inside the moving carriage.
+     * The Create contraption API is accessed reflectively; no Railways class is
+     * referenced or loaded when the optional addon is absent.
+     */
+    private static boolean isSteamNRailsCarriage(Entity carriage) {
+        if (!ModCompat.isLoaded(ModCompat.STEAM_N_RAILS)) return false;
+        try {
+            Object contraption = invokeNoArgs(carriage, "getContraption");
+            if (contraption == null) return false;
+            Object blocksValue = invokeNoArgs(contraption, "getBlocks");
+            if (!(blocksValue instanceof Map<?, ?> blocks)) return false;
+
+            for (Object blockInfo : blocks.values()) {
+                if (blockInfo == null) continue;
+                Object rawState;
+                try {
+                    rawState = blockInfo.getClass().getMethod("state").invoke(blockInfo);
+                } catch (NoSuchMethodException ignored) {
+                    rawState = blockInfo.getClass().getMethod("getState").invoke(blockInfo);
+                }
+                if (rawState instanceof BlockState state) {
+                    var key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+                    if (key != null && ModCompat.STEAM_N_RAILS.equals(key.getNamespace())) {
+                        return true;
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // If the optional API shape differs, keep ordinary Create train support.
+        }
+        return false;
+    }
+
     private static boolean hasSeatMapping(Entity carriage, UUID passengerId) {
         if (carriage == null || passengerId == null) return false;
         try {
@@ -208,14 +252,16 @@ public final class RailwayTransportAdapter {
         private final UUID boryaId;
         private final ResourceKey<Level> dimension;
         private final String integrationId;
+        private final boolean steamNRails;
         private Vec3 lastPosition;
         private double distance;
 
         private RideSession(UUID boryaId, ResourceKey<Level> dimension,
-                            String integrationId, Vec3 lastPosition) {
+                            String integrationId, boolean steamNRails, Vec3 lastPosition) {
             this.boryaId = boryaId;
             this.dimension = dimension;
             this.integrationId = integrationId;
+            this.steamNRails = steamNRails;
             this.lastPosition = lastPosition;
         }
     }
