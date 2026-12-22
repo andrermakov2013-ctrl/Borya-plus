@@ -52,10 +52,10 @@ public final class BoryaTabletScreen extends Screen {
         ).bounds(left + 18, top + 218, 82, 20).build());
 
         this.addRenderableWidget(Button.builder(
-                Component.literal("Очередь"),
+                Component.literal(pageLabel((this.page + 1) % 5)),
                 button -> {
                     this.page = (this.page + 1) % 5;
-                    button.setMessage(Component.literal("Страницы"));
+                    button.setMessage(Component.literal(pageLabel((this.page + 1) % 5)));
                 }
         ).bounds(left + 104, top + 218, 78, 20).build());
 
@@ -289,7 +289,9 @@ public final class BoryaTabletScreen extends Screen {
             case 0 -> "Очередь";
             case 1 -> "Запасы";
             case 2 -> "Обзор";
-            default -> "Навыки";
+            case 3 -> "Интеграции";
+            case 4 -> "Производство";
+            default -> "Обзор";
         };
     }
 
@@ -303,8 +305,8 @@ public final class BoryaTabletScreen extends Screen {
             return;
         }
 
-        int y = top + 78;
-        for (int i = 0; i < Math.min(4, integrations.size()); i++) {
+        int y = top + 73;
+        for (int i = 0; i < Math.min(5, integrations.size()); i++) {
             BoryaTabletStatePayload.IntegrationView integration = integrations.get(i);
             String status;
             int color;
@@ -323,16 +325,16 @@ public final class BoryaTabletScreen extends Screen {
             }
 
             graphics.drawString(this.font, integration.displayName(), left + 25, y, 0xFFE2D8C8, false);
-            graphics.drawString(this.font, status, left + 25, y + 11, color, false);
+            graphics.drawString(this.font, status, left + 25, y + 9, color, false);
             graphics.drawString(
                     this.font,
                     "Уровень " + integration.level() + "  •  опыт " + integration.experience(),
                     left + 25,
-                    y + 22,
+                    y + 18,
                     0xFFB7B0A3,
                     false
             );
-            y += 31;
+            y += 26;
         }
 
         graphics.drawString(
