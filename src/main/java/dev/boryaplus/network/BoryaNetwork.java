@@ -168,7 +168,32 @@ public final class BoryaNetwork {
         net.minecraft.core.BlockPos createCenter = borya == null ? player.blockPosition() : borya.blockPosition();
         CreateRecipeCatalog.Snapshot createSnapshot =
                 CreateRecipeCatalog.inspect(createLevel, createCenter, 4);
-        List<BoryaTabletStatePayload.CreateRecipeView> createRows = createSnapshot.recipes().stream()
+        CreateRecipeCatalog.StorageSnapshot createStorage =
+                CreateRecipeCatalog.inspectNearbyVaults(createLevel, createCenter);
+        List<BoryaTabletStatePayload.CreateRecipeView> createRows = new ArrayList<>();
+        if (createStorage.available()) {
+            String storageContents = createStorage.items().stream()
+                    .limit(3)
+                    .map(item -> item.itemId() + " ×" + item.count()
+                            + (item.protectedRare() ? " [редкий]" : ""))
+                    .collect(java.util.stream.Collectors.joining(", "));
+            if (storageContents.isBlank()) {
+                storageContents = createStorage.message().isBlank()
+                        ? "Хранилища пусты или недоступны" : createStorage.message();
+            }
+            if (storageContents.length() > 100) {
+                storageContents = storageContents.substring(0, 99) + "…";
+            }
+            createRows.add(new BoryaTabletStatePayload.CreateRecipeView(
+                    "Хранилища",
+                    "Create Vault ×" + createStorage.vaults(),
+                    "Содержимое рядом",
+                    storageContents,
+                    "Только просмотр; редкие ресурсы отмечены"
+            ));
+        }
+        createRows.addAll(createSnapshot.recipes().stream()
+                .limit(3)
                 .map(recipe -> new BoryaTabletStatePayload.CreateRecipeView(
                         recipe.category(),
                         recipe.recipeId(),
@@ -176,7 +201,7 @@ public final class BoryaNetwork {
                         recipe.outputs(),
                         recipe.details()
                 ))
-                .toList();
+                .toList());
         List<BoryaTabletStatePayload.CreateStationView> createStationRows = createSnapshot.stations().stream()
                 .map(station -> new BoryaTabletStatePayload.CreateStationView(
                         station.name(),
