@@ -16,7 +16,8 @@ public final class IntegrationSkillCatalog {
                     new SkillDefinition("mechanisms", "Механизмы", "Работа с кинетическими механизмами и передачей вращения."),
                     new SkillDefinition("processing", "Обработка", "Работа с прессами, мельницами, миксерами и другими станциями."),
                     new SkillDefinition("automation", "Автоматизация", "Построение устойчивых производственных цепочек."),
-                    new SkillDefinition("engineering", "Инженерия", "Планирование и обслуживание сложных конструкций.")
+                    new SkillDefinition("engineering", "Инженерия", "Планирование и обслуживание сложных конструкций."),
+                    new SkillDefinition("trains", "Поезда", "Посадка в пассажирские места, поездки и безопасное использование поездов Create.")
             ),
             IntegrationManager.BACKPACKS, List.of(
                     new SkillDefinition("capacity", "Грузоподъёмность", "Рациональное использование доступного места."),
