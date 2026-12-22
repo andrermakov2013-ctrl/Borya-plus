@@ -160,6 +160,7 @@ public final class CreateRecipeCatalog {
             Class<?> typeEnum = Class.forName(ALL_TYPES, false, loader);
             Class<?> processingClass = Class.forName(PROCESSING_RECIPE, false, loader);
             Method getType = typeEnum.getMethod("getType");
+            Method getId = typeEnum.getMethod("getId");
             Method getAllRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class);
             Method getOutputs = processingClass.getMethod("getRollableResultsAsItemStacks");
             Method getDuration = processingClass.getMethod("getProcessingDuration");
@@ -187,7 +188,7 @@ public final class CreateRecipeCatalog {
                             .anyMatch(stack -> !stack.isEmpty()
                                     && BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(outputId));
                     if (!matchesOutput) continue;
-                    Object rawId = constant.getClass().getMethod("getId").invoke(constant);
+                    Object rawId = getId.invoke(constant);
                     int duration = ((Number) getDuration.invoke(recipe)).intValue();
                     Object heat = getHeat.invoke(recipe);
                     Object fluids = getFluids.invoke(recipe);
