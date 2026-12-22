@@ -1,6 +1,6 @@
 package dev.boryaplus.compat;
 
-import dev.boryaplus.entity.BoryaEntity;
+import net.donila.friend.entity.BoryaEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
