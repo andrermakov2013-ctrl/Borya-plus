@@ -580,8 +580,23 @@ public final class BoryaCommands {
                     station.name() + " [" + station.role() + "] • " + station.coordinates()
             ), false);
         }
+        CreateRecipeCatalog.StorageSnapshot storage = CreateRecipeCatalog.inspectNearbyVaults(level, center);
+        if (storage.available()) {
+            source.sendSuccess(() -> Component.literal(
+                    "Хранилища Create: " + storage.vaults() + " подключённых хранилищ рядом."
+            ), false);
+            for (CreateRecipeCatalog.StorageItem item : storage.items()) {
+                String line = (item.protectedRare() ? "Защищено от изъятия • " : "")
+                        + item.itemId() + " ×" + item.count();
+                source.sendSuccess(() -> Component.literal(line), false);
+            }
+            if (storage.items().isEmpty()) {
+                source.sendSuccess(() -> Component.literal(storage.message().isEmpty()
+                        ? "В найденных хранилищах предметов нет." : storage.message()), false);
+            }
+        }
         source.sendSuccess(() -> Component.literal(
-                "Каталог читает реальные рецепты и станции рядом с Борей. Автоматический запуск Create-механизмов будет отдельным этапом."
+                "Каталог, станции и хранилища только читаются. Боря пока не перемещает предметы и не запускает механизмы."
         ), false);
         return snapshot.totalRecipes() + snapshot.stationCount();
     }

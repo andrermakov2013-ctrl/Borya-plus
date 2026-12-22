@@ -11,6 +11,8 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -219,6 +221,94 @@ public final class CreateRecipeCatalog {
     public record RecipeLookup(boolean available, List<RecipeView> recipes, String message) {
         public RecipeLookup {
             recipes = recipes == null ? List.of() : List.copyOf(recipes);
+            message = message == null ? "" : message;
+        }
+    }
+
+
+    /**
+     * Reads nearby Create item vaults through NeoForge's generic item-handler
+     * capability. It never mutates inventories. Connected vault parts are
+     * de-duplicated by their controller position, and rare materials are
+     * reported separately as protected stock.
+     */
+    public static StorageSnapshot inspectNearbyVaults(ServerLevel level, BlockPos center) {
+        if (!ModCompat.isLoaded(ModCompat.CREATE)) {
+            return new StorageSnapshot(false, List.of(), 0, "Create не установлен.");
+        }
+        if (center == null) {
+            return new StorageSnapshot(true, List.of(), 0, "Нет точки для поиска.");
+        }
+        Map<String, Integer> common = new java.util.TreeMap<>();
+        Map<String, Integer> protectedRare = new java.util.TreeMap<>();
+        Set<BlockPos> controllers = new java.util.HashSet<>();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        int inspected = 0;
+        for (int x = center.getX() - STATION_RADIUS; x <= center.getX() + STATION_RADIUS; x++) {
+            for (int y = Math.max(level.getMinBuildHeight(), center.getY() - STATION_VERTICAL_RANGE);
+                 y <= Math.min(level.getMaxBuildHeight() - 1, center.getY() + STATION_VERTICAL_RANGE); y++) {
+                for (int z = center.getZ() - STATION_RADIUS; z <= center.getZ() + STATION_RADIUS; z++) {
+                    cursor.set(x, y, z);
+                    if (!level.isLoaded(cursor)) continue;
+                    ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(cursor).getBlock());
+                    if (blockId == null || !"create".equals(blockId.getNamespace())
+                            || !"item_vault".equals(blockId.getPath())) continue;
+                    BlockPos pos = cursor.immutable();
+                    var blockEntity = level.getBlockEntity(pos);
+                    if (blockEntity == null) continue;
+                    BlockPos controller = pos;
+                    try {
+                        Object rawController = blockEntity.getClass().getMethod("getController").invoke(blockEntity);
+                        if (rawController instanceof BlockPos controllerPos) controller = controllerPos;
+                    } catch (ReflectiveOperationException | LinkageError ignored) {
+                        // Older Create builds may expose only the local vault inventory.
+                    }
+                    if (!controllers.add(controller) || !level.isLoaded(controller)) continue;
+                    IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, controller, null);
+                    if (handler == null) continue;
+                    inspected++;
+                    for (int slot = 0; slot < handler.getSlots(); slot++) {
+                        ItemStack stack = handler.getStackInSlot(slot);
+                        if (stack.isEmpty()) continue;
+                        ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                        if (itemId == null) continue;
+                        String key = itemId.toString();
+                        Map<String, Integer> target = isProtectedRare(itemId.getPath()) ? protectedRare : common;
+                        target.merge(key, stack.getCount(), Integer::sum);
+                    }
+                }
+            }
+        }
+        List<StorageItem> rows = common.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry::getKey))
+                .limit(12).map(e -> new StorageItem(e.getKey(), e.getValue(), false)).toList();
+        List<StorageItem> rareRows = protectedRare.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry::getKey))
+                .limit(12).map(e -> new StorageItem(e.getKey(), e.getValue(), true)).toList();
+        List<StorageItem> all = new ArrayList<>(rows);
+        all.addAll(rareRows);
+        return new StorageSnapshot(true, all, inspected,
+                inspected == 0 ? "Рядом не найдено доступных хранилищ Create." : "");
+    }
+
+    private static boolean isProtectedRare(String path) {
+        return path.contains("diamond") || path.contains("emerald") || path.contains("netherite")
+                || path.contains("ancient_debris") || path.contains("echo_shard")
+                || path.contains("amethyst_shard") || path.contains("dragon_egg")
+                || path.contains("nether_star") || path.contains("elytra");
+    }
+
+    public record StorageItem(String itemId, int count, boolean protectedRare) {
+        public StorageItem {
+            itemId = itemId == null ? "" : itemId;
+            count = Math.max(0, count);
+        }
+    }
+
+    public record StorageSnapshot(boolean available, List<StorageItem> items, int vaults, String message) {
+        public StorageSnapshot {
+            items = items == null ? List.of() : List.copyOf(items);
+            vaults = Math.max(0, vaults);
             message = message == null ? "" : message;
         }
     }
