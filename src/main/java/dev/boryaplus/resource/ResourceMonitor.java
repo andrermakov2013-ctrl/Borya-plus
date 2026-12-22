@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -119,7 +120,9 @@ public final class ResourceMonitor {
      * can be returned by the home's chest scan.
      */
     public static Map<String, Integer> countAvailableResources(BoryaEntity borya) {
-        Map<String, Integer> totals = countBag(borya.bag());
+        Container boryaBag = borya.bag();
+        Map<String, Integer> totals = countBag(boryaBag);
+        countSophisticatedBackpackContents(boryaBag, totals);
         if (!(borya.level() instanceof ServerLevel level)) {
             return totals;
         }
@@ -153,6 +156,69 @@ public final class ResourceMonitor {
             }
         }
         return totals;
+    }
+
+    /**
+     * Includes contents of Sophisticated Backpacks carried in Borya's own bag.
+     * The optional API is accessed reflectively so the base mod has no linkage
+     * to Sophisticated Backpacks when that mod is absent.
+     */
+    private static void countSophisticatedBackpackContents(
+            Container source,
+            Map<String, Integer> totals
+    ) {
+        if (!ModCompat.isLoaded(ModCompat.SOPHISTICATED_BACKPACKS)) {
+            return;
+        }
+
+        try {
+            Class<?> wrapperClass = Class.forName(
+                    "net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper",
+                    false,
+                    ResourceMonitor.class.getClassLoader()
+            );
+            Method fromStack = wrapperClass.getMethod("fromStack", ItemStack.class);
+
+            for (int slot = 0; slot < source.getContainerSize(); slot++) {
+                ItemStack backpack = source.getItem(slot);
+                if (backpack.isEmpty()) continue;
+                var itemId = BuiltInRegistries.ITEM.getKey(backpack.getItem());
+                if (itemId == null || !ModCompat.SOPHISTICATED_BACKPACKS.equals(itemId.getNamespace())
+                        || !itemId.getPath().contains("backpack")) {
+                    continue;
+                }
+
+                Object wrapper = fromStack.invoke(null, backpack);
+                if (wrapper == null) continue;
+                Object handler = wrapperClass.getMethod("getInventoryHandler").invoke(wrapper);
+                if (handler == null) continue;
+
+                Method getSlots = handler.getClass().getMethod("getSlots");
+                Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
+                int slots = ((Number) getSlots.invoke(handler)).intValue();
+                for (int backpackSlot = 0; backpackSlot < slots; backpackSlot++) {
+                    Object value = getStackInSlot.invoke(handler, backpackSlot);
+                    if (value instanceof ItemStack stack && !stack.isEmpty()) {
+                        addStackCounts(totals, stack);
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // An unsupported optional API version is ignored without affecting base inventories.
+        }
+    }
+
+    private static void addStackCounts(Map<String, Integer> counts, ItemStack stack) {
+        int amount = stack.getCount();
+        String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+
+        if (stack.get(DataComponents.FOOD) != null) add(counts, "food", amount);
+        if (isWood(path)) add(counts, "wood", amount);
+        if (isStone(path)) add(counts, "stone", amount);
+        if (isMetal(path)) add(counts, "metals", amount);
+        if (isRare(path)) add(counts, "rare", amount);
+        if (isPlant(path) && stack.get(DataComponents.FOOD) == null) add(counts, "plants", amount);
+        if (isFuel(path)) add(counts, "fuel", amount);
     }
 
     private static boolean comesBefore(BlockPos left, BlockPos right) {
@@ -203,18 +269,7 @@ public final class ResourceMonitor {
 
         for (int slot = 0; slot < bag.getContainerSize(); slot++) {
             ItemStack stack = bag.getItem(slot);
-            if (stack.isEmpty()) continue;
-
-            int amount = stack.getCount();
-            String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-
-            if (stack.get(DataComponents.FOOD) != null) add(counts, "food", amount);
-            if (isWood(path)) add(counts, "wood", amount);
-            if (isStone(path)) add(counts, "stone", amount);
-            if (isMetal(path)) add(counts, "metals", amount);
-            if (isRare(path)) add(counts, "rare", amount);
-            if (isPlant(path) && stack.get(DataComponents.FOOD) == null) add(counts, "plants", amount);
-            if (isFuel(path)) add(counts, "fuel", amount);
+            if (!stack.isEmpty()) addStackCounts(counts, stack);
         }
         return counts;
     }
