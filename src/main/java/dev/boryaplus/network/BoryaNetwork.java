@@ -172,8 +172,11 @@ public final class BoryaNetwork {
                 CreateRecipeCatalog.inspectNearbyVaults(createLevel, createCenter);
         List<BoryaTabletStatePayload.CreateRecipeView> createRows = new ArrayList<>();
         if (createStorage.available()) {
-            String storageContents = createStorage.items().stream()
-                    .limit(3)
+            List<CreateRecipeCatalog.StorageItem> visibleStorageItems = java.util.stream.Stream.concat(
+                    createStorage.items().stream().filter(item -> !item.protectedRare()).limit(2),
+                    createStorage.items().stream().filter(CreateRecipeCatalog.StorageItem::protectedRare).limit(1)
+            ).toList();
+            String storageContents = visibleStorageItems.stream()
                     .map(item -> {
                         net.minecraft.resources.ResourceLocation itemId =
                                 net.minecraft.resources.ResourceLocation.tryParse(item.itemId());
@@ -181,7 +184,7 @@ public final class BoryaNetwork {
                                 ? item.itemId()
                                 : new ItemStack(BuiltInRegistries.ITEM.get(itemId)).getHoverName().getString();
                         return itemName + " ×" + item.count()
-                                + (item.protectedRare() ? " [редкий]" : "");
+                                + (item.protectedRare() ? " [редкий, не брать]" : "");
                     })
                     .collect(java.util.stream.Collectors.joining(", "));
             if (storageContents.isBlank()) {
