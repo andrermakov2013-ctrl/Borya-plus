@@ -12,7 +12,7 @@ import org.slf4j.Logger;
  */
 public final class ModCompat {
     public static final String CREATE = "create";
-    public static final String CREATE_AERONAUTICS = "create_aeronautics";
+    public static final String CREATE_AERONAUTICS = "aeronautics";
     public static final String SABLE = "sable";
     public static final String SOPHISTICATED_BACKPACKS = "sophisticatedbackpacks";
     public static final String SOPHISTICATED_CORE = "sophisticatedcore";

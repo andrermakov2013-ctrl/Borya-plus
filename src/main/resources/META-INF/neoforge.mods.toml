@@ -35,7 +35,7 @@ ordering="AFTER"
 side="BOTH"
 
 [[dependencies.boryaplus]]
-modId="create_aeronautics"
+modId="aeronautics"
 type="optional"
 versionRange="[0,)"
 ordering="AFTER"
