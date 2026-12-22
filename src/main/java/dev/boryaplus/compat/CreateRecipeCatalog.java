@@ -32,6 +32,9 @@ public final class CreateRecipeCatalog {
             "com.simibubi.create.content.processing.recipe.ProcessingRecipe";
     private static final int STATION_RADIUS = 12;
     private static final int STATION_VERTICAL_RANGE = 6;
+    private static final long VAULT_CACHE_TTL_TICKS = 20L;
+    private static final int MAX_VAULT_CACHE_ENTRIES = 64;
+    private static final Map<String, CachedStorage> VAULT_CACHE = new java.util.LinkedHashMap<>();
     private static final Map<String, StationDefinition> STATIONS = Map.ofEntries(
             Map.entry("millstone", new StationDefinition("Мельница", "Станция")),
             Map.entry("crushing_wheel_controller", new StationDefinition("Дробильные колёса", "Станция")),
@@ -240,6 +243,31 @@ public final class CreateRecipeCatalog {
         if (center == null) {
             return new StorageSnapshot(true, List.of(), 0, "Нет точки для поиска.");
         }
+        long gameTime = level.getGameTime();
+        String cacheKey = level.dimension().location() + "|" + center.getX() + "|"
+                + center.getY() + "|" + center.getZ();
+        synchronized (VAULT_CACHE) {
+            CachedStorage cached = VAULT_CACHE.get(cacheKey);
+            if (cached != null && gameTime >= cached.gameTime()
+                    && gameTime - cached.gameTime() < VAULT_CACHE_TTL_TICKS) {
+                return cached.snapshot();
+            }
+        }
+        StorageSnapshot snapshot = scanNearbyVaults(level, center);
+        synchronized (VAULT_CACHE) {
+            VAULT_CACHE.put(cacheKey, new CachedStorage(gameTime, snapshot));
+            if (VAULT_CACHE.size() > MAX_VAULT_CACHE_ENTRIES) {
+                var iterator = VAULT_CACHE.entrySet().iterator();
+                while (VAULT_CACHE.size() > MAX_VAULT_CACHE_ENTRIES && iterator.hasNext()) {
+                    iterator.next();
+                    iterator.remove();
+                }
+            }
+        }
+        return snapshot;
+    }
+
+    private static StorageSnapshot scanNearbyVaults(ServerLevel level, BlockPos center) {
         Map<String, Integer> common = new java.util.TreeMap<>();
         Map<String, Integer> protectedRare = new java.util.TreeMap<>();
         Set<BlockPos> controllers = new java.util.HashSet<>();
@@ -308,6 +336,9 @@ public final class CreateRecipeCatalog {
                 || path.contains("ancient_debris") || path.contains("echo_shard")
                 || path.contains("amethyst_shard") || path.contains("dragon_egg")
                 || path.contains("nether_star") || path.contains("elytra");
+    }
+
+    private record CachedStorage(long gameTime, StorageSnapshot snapshot) {
     }
 
     public record StorageItem(String itemId, int count, boolean protectedRare) {
