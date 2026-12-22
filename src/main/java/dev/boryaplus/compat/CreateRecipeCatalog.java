@@ -264,9 +264,15 @@ public final class CreateRecipeCatalog {
                     } catch (ReflectiveOperationException | LinkageError ignored) {
                         // Older Create builds may expose only the local vault inventory.
                     }
-                    if (!controllers.add(controller) || !level.isLoaded(controller)) continue;
+                    if (!level.isLoaded(controller)) continue;
                     IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, controller, null);
-                    if (handler == null) continue;
+                    // Some Create builds expose the combined handler on the controller,
+                    // while others expose it from the scanned vault part. Try the local
+                    // part before giving up, then de-duplicate only after a handler exists.
+                    if (handler == null && !controller.equals(pos)) {
+                        handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+                    }
+                    if (handler == null || !controllers.add(controller)) continue;
                     inspected++;
                     for (int slot = 0; slot < handler.getSlots(); slot++) {
                         ItemStack stack = handler.getStackInSlot(slot);
