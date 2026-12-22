@@ -2,6 +2,7 @@ package dev.boryaplus.resource;
 
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.ModCompat;
+import dev.boryaplus.compat.IntegrationManager;
 import net.donila.friend.box.Box;
 import net.donila.friend.task.ДеревянныеВещи;
 import net.donila.friend.entity.BoryaEntity;
@@ -33,7 +34,8 @@ import java.util.Set;
 /**
  * Server-authoritative monitor for Borya's bag and his known home chests.
  * It only reads loaded storage and reports shortages. It never gathers, crafts,
- * consumes, moves, or deletes items. Backpacks and unrelated chests are not counted.
+ * consumes, moves, or deletes items. Sophisticated Backpacks carried by Borya
+ * are inspected through their optional API; unrelated chests are not counted.
  */
 public final class ResourceMonitor {
     private static final int CHECK_INTERVAL_TICKS = 100;
@@ -123,10 +125,10 @@ public final class ResourceMonitor {
     public static Map<String, Integer> countAvailableResources(BoryaEntity borya) {
         Container boryaBag = borya.bag();
         Map<String, Integer> totals = countBag(boryaBag);
-        countSophisticatedBackpackContents(boryaBag, totals);
         if (!(borya.level() instanceof ServerLevel level)) {
             return totals;
         }
+        countSophisticatedBackpackContents(boryaBag, totals, level.getServer());
 
         Set<BlockPos> countedContainers = new HashSet<>();
         for (BlockPos chestPos : ДеревянныеВещи.сундукиДома(borya, level)) {
@@ -166,7 +168,8 @@ public final class ResourceMonitor {
      */
     private static void countSophisticatedBackpackContents(
             Container source,
-            Map<String, Integer> totals
+            Map<String, Integer> totals,
+            MinecraftServer server
     ) {
         if (!ModCompat.isLoaded(ModCompat.SOPHISTICATED_BACKPACKS)) {
             return;
@@ -193,6 +196,10 @@ public final class ResourceMonitor {
                 if (wrapper == null) continue;
                 Object handler = wrapperClass.getMethod("getInventoryHandler").invoke(wrapper);
                 if (handler == null) continue;
+
+                // Successfully reading a carried Sophisticated Backpack is a real
+                // encounter/use, so its branch becomes visible and its history persists.
+                IntegrationManager.recordUse(server, IntegrationManager.BACKPACKS);
 
                 Method getSlots = handler.getClass().getMethod("getSlots");
                 Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
