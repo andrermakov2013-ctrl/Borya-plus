@@ -288,6 +288,11 @@ public final class CreateRecipeCatalog {
                 .limit(12).map(e -> new StorageItem(e.getKey(), e.getValue(), true)).toList();
         List<StorageItem> all = new ArrayList<>(rows);
         all.addAll(rareRows);
+        // Reading a real Create vault is the first successful interaction with
+        // this integration. Do not mark it as used merely because Create is installed.
+        if (inspected > 0 && level.getServer() != null) {
+            IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
+        }
         return new StorageSnapshot(true, all, inspected,
                 inspected == 0 ? "Рядом не найдено доступных хранилищ Create." : "");
     }
