@@ -232,6 +232,12 @@ public final class BoryaCommands {
                                                 builder))
                                         .executes(context -> showCreateSkill(context.getSource(),
                                                 StringArgumentType.getString(context, "skill")))))
+                        .then(Commands.literal("recipe")
+                                .then(Commands.argument("item", StringArgumentType.word())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                BuiltInRegistries.ITEM.keySet().stream().map(ResourceLocation::toString), builder))
+                                        .executes(context -> showCreateRecipesForItem(
+                                                context.getSource(), StringArgumentType.getString(context, "item")))))
                         .then(Commands.literal("order")
                                 .then(Commands.literal("list")
                                         .executes(context -> listCreateMaterialOrders(context.getSource())))
@@ -504,6 +510,37 @@ public final class BoryaCommands {
                 "Теперь ты главный игрок Бори. Твои права и настройки сохранены в этом мире."
         ));
         return 1;
+    }
+
+    private static int showCreateRecipesForItem(CommandSourceStack source, String itemId) {
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Create не установлен. Остальные функции Borya Plus продолжают работать."));
+            return 0;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(itemId);
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
+            source.sendFailure(Component.literal("Неизвестный предмет: " + itemId));
+            return 0;
+        }
+        var lookup = CreateRecipeCatalog.findRecipesProducing(source.getLevel(), id, 12);
+        if (!lookup.available()) {
+            source.sendFailure(Component.literal(lookup.message()));
+            return 0;
+        }
+        String itemName = BuiltInRegistries.ITEM.get(id).getDescription().getString();
+        source.sendSuccess(() -> Component.literal("Рецепты Create, производящие " + itemName + " (" + id + "):"), false);
+        for (CreateRecipeCatalog.RecipeView recipe : lookup.recipes()) {
+            source.sendSuccess(() -> Component.literal(recipe.category() + " • " + recipe.recipeId()
+                    + " | вход: " + recipe.inputs() + " | выход: " + recipe.outputs()
+                    + " | " + recipe.details()), false);
+        }
+        if (lookup.recipes().isEmpty()) {
+            source.sendSuccess(() -> Component.literal(lookup.message()), false);
+        } else {
+            source.sendSuccess(() -> Component.literal(
+                    "Это проверка каталога, не запуск механизма: предметы и блоки мира не изменялись."), false);
+        }
+        return lookup.recipes().size();
     }
 
     private static int showCreateProduction(CommandSourceStack source) {

@@ -144,6 +144,84 @@ public final class CreateRecipeCatalog {
         }
     }
 
+
+    /**
+     * Looks up Create processing recipes by their actual registered output item.
+     * This is a read-only query: it never inserts items into machines or changes
+     * the world. The returned rows can be used to plan a later production order.
+     */
+    public static RecipeLookup findRecipesProducing(ServerLevel level, ResourceLocation outputId, int requestedLimit) {
+        if (!ModCompat.isLoaded(ModCompat.CREATE)) {
+            return new RecipeLookup(false, List.of(), "Create не установлен.");
+        }
+        int limit = Math.max(1, Math.min(12, requestedLimit));
+        try {
+            ClassLoader loader = CreateRecipeCatalog.class.getClassLoader();
+            Class<?> typeEnum = Class.forName(ALL_TYPES, false, loader);
+            Class<?> processingClass = Class.forName(PROCESSING_RECIPE, false, loader);
+            Method getType = typeEnum.getMethod("getType");
+            Method getAllRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class);
+            Method getOutputs = processingClass.getMethod("getRollableResultsAsItemStacks");
+            Method getDuration = processingClass.getMethod("getProcessingDuration");
+            Method getHeat = processingClass.getMethod("getRequiredHeat");
+            Method getFluids = processingClass.getMethod("getFluidIngredients");
+            List<RecipeView> matches = new ArrayList<>();
+            Object[] constants = typeEnum.getEnumConstants();
+            if (constants == null) {
+                return new RecipeLookup(false, List.of(), "Не удалось прочитать типы рецептов Create.");
+            }
+            for (Object constant : constants) {
+                Object rawType = getType.invoke(constant);
+                if (!(rawType instanceof RecipeType<?> recipeType)) continue;
+                Object rawRecipes = getAllRecipes.invoke(level.getRecipeManager(), recipeType);
+                if (!(rawRecipes instanceof List<?> recipes)) continue;
+                for (Object rawHolder : recipes) {
+                    if (!(rawHolder instanceof RecipeHolder<?> holder)) continue;
+                    Object recipe = holder.value();
+                    if (!processingClass.isInstance(recipe)) continue;
+                    Object rawOutputs = getOutputs.invoke(recipe);
+                    if (!(rawOutputs instanceof List<?> outputs)) continue;
+                    boolean matchesOutput = outputs.stream()
+                            .filter(ItemStack.class::isInstance)
+                            .map(ItemStack.class::cast)
+                            .anyMatch(stack -> !stack.isEmpty()
+                                    && BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(outputId));
+                    if (!matchesOutput) continue;
+                    Object rawId = constant.getClass().getMethod("getId").invoke(constant);
+                    int duration = ((Number) getDuration.invoke(recipe)).intValue();
+                    Object heat = getHeat.invoke(recipe);
+                    Object fluids = getFluids.invoke(recipe);
+                    int fluidCount = fluids instanceof List<?> list ? list.size() : 0;
+                    matches.add(new RecipeView(
+                            categoryLabel(String.valueOf(rawId)),
+                            holder.id().toString(),
+                            describeInputs(recipe),
+                            describeOutputs(rawOutputs),
+                            duration + " тиков; нагрев: " + String.valueOf(heat)
+                                    + "; жидкостных входов: " + fluidCount
+                    ));
+                    if (matches.size() >= limit) {
+                        matches.sort(Comparator.comparing(RecipeView::recipeId));
+                        return new RecipeLookup(true, matches, "");
+                    }
+                }
+            }
+            matches.sort(Comparator.comparing(RecipeView::recipeId));
+            return new RecipeLookup(true, matches,
+                    matches.isEmpty() ? "Рецептов Create с таким выходом не найдено." : "");
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return new RecipeLookup(false, List.of(),
+                    "Не удалось прочитать рецепты Create (" + error.getClass().getSimpleName() + ").");
+        }
+    }
+
+    public record RecipeLookup(boolean available, List<RecipeView> recipes, String message) {
+        public RecipeLookup {
+            recipes = recipes == null ? List.of() : List.copyOf(recipes);
+            message = message == null ? "" : message;
+        }
+    }
+
     private static String describeInputs(Object recipe) {
         if (!(recipe instanceof Recipe<?> vanillaRecipe)) {
             return "Входы недоступны";
