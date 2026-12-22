@@ -124,11 +124,11 @@ public final class ResourceMonitor {
      */
     public static Map<String, Integer> countAvailableResources(BoryaEntity borya) {
         Container boryaBag = borya.bag();
-        recordCarriedIntegrationItems(boryaBag, ((ServerLevel) borya.level()).getServer());
         Map<String, Integer> totals = countBag(boryaBag);
         if (!(borya.level() instanceof ServerLevel level)) {
             return totals;
         }
+        recordCarriedIntegrationItems(boryaBag, level.getServer());
         countSophisticatedBackpackContents(boryaBag, totals, level.getServer());
 
         Set<BlockPos> countedContainers = new HashSet<>();
