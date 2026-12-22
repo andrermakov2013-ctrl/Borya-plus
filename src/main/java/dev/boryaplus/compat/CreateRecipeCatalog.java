@@ -33,8 +33,11 @@ public final class CreateRecipeCatalog {
     private static final int STATION_RADIUS = 12;
     private static final int STATION_VERTICAL_RANGE = 6;
     private static final long VAULT_CACHE_TTL_TICKS = 20L;
+    private static final long CATALOG_CACHE_TTL_TICKS = 100L;
     private static final int MAX_VAULT_CACHE_ENTRIES = 64;
+    private static final int MAX_CATALOG_CACHE_ENTRIES = 64;
     private static final Map<String, CachedStorage> VAULT_CACHE = new java.util.LinkedHashMap<>();
+    private static final Map<String, CachedSnapshot> CATALOG_CACHE = new java.util.LinkedHashMap<>();
     private static final Map<String, StationDefinition> STATIONS = Map.ofEntries(
             Map.entry("millstone", new StationDefinition("Мельница", "Станция")),
             Map.entry("crushing_wheel_controller", new StationDefinition("Дробильные колёса", "Станция")),
@@ -57,13 +60,39 @@ public final class CreateRecipeCatalog {
     }
 
     public static Snapshot inspect(ServerLevel level, BlockPos center, int requestedLimit) {
+        int limit = Math.max(1, Math.min(8, requestedLimit));
+        BlockPos actualCenter = center == null ? level.getSharedSpawnPos() : center;
+        long gameTime = level.getGameTime();
+        String cacheKey = level.dimension().location() + "|" + actualCenter.getX() + "|"
+                + actualCenter.getY() + "|" + actualCenter.getZ() + "|" + limit;
+        synchronized (CATALOG_CACHE) {
+            CachedSnapshot cached = CATALOG_CACHE.get(cacheKey);
+            if (cached != null && gameTime >= cached.gameTime()
+                    && gameTime - cached.gameTime() < CATALOG_CACHE_TTL_TICKS) {
+                return cached.snapshot();
+            }
+        }
+        Snapshot snapshot = inspectUncached(level, actualCenter, limit);
+        synchronized (CATALOG_CACHE) {
+            CATALOG_CACHE.put(cacheKey, new CachedSnapshot(gameTime, snapshot));
+            if (CATALOG_CACHE.size() > MAX_CATALOG_CACHE_ENTRIES) {
+                var iterator = CATALOG_CACHE.entrySet().iterator();
+                while (CATALOG_CACHE.size() > MAX_CATALOG_CACHE_ENTRIES && iterator.hasNext()) {
+                    iterator.next();
+                    iterator.remove();
+                }
+            }
+        }
+        return snapshot;
+    }
+
+    private static Snapshot inspectUncached(ServerLevel level, BlockPos center, int requestedLimit) {
         StationScan stationScan = scanStations(level, center);
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new Snapshot(false, false, 0, 0, List.of(), "Create не установлен.",
                     stationScan.total(), stationScan.stations());
         }
 
-        int limit = Math.max(1, Math.min(8, requestedLimit));
         try {
             ClassLoader loader = CreateRecipeCatalog.class.getClassLoader();
             Class<?> typeEnum = Class.forName(ALL_TYPES, false, loader);
@@ -339,6 +368,9 @@ public final class CreateRecipeCatalog {
     }
 
     private record CachedStorage(long gameTime, StorageSnapshot snapshot) {
+    }
+
+    private record CachedSnapshot(long gameTime, Snapshot snapshot) {
     }
 
     public record StorageItem(String itemId, int count, boolean protectedRare) {
