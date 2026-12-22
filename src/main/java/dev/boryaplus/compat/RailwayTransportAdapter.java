@@ -123,10 +123,22 @@ public final class RailwayTransportAdapter {
     }
 
     private static boolean isSupportedSeat(Entity entity) {
-        if (entity == null) return false;
+        if (entity == null || !entity.isAlive()) return false;
+        var key = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        if (key == null) return false;
+
+        // Do not mistake an unrelated mod's chair, saddle or decorative seat
+        // for Create-family transport. Only inspect seat-like entities owned
+        // by integrations for which this adapter has an explicit mapping.
+        String namespace = key.getNamespace().toLowerCase(java.util.Locale.ROOT);
+        boolean supportedNamespace = namespace.equals("create")
+                || namespace.equals("create_aeronautics")
+                || namespace.equals("sable")
+                || namespace.equals("railways");
+        if (!supportedNamespace) return false;
+
         String simple = entity.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
-        String path = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath()
-                .toLowerCase(java.util.Locale.ROOT);
+        String path = key.getPath().toLowerCase(java.util.Locale.ROOT);
         return simple.contains("seatentity") || simple.endsWith("seat") || path.contains("seat");
     }
 
