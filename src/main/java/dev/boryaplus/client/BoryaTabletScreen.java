@@ -276,7 +276,7 @@ public final class BoryaTabletScreen extends Screen {
 
         graphics.drawString(
                 this.font,
-                "Сумка + сундуки дома в загруженных чанках. Рюкзаки пока не подключены.",
+                "Сумка + домашние сундуки; вложенные рюкзаки не учитываются.",
                 left + 25,
                 top + 205,
                 0xFFB7B0A3,
