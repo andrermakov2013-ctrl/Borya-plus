@@ -174,8 +174,15 @@ public final class BoryaNetwork {
         if (createStorage.available()) {
             String storageContents = createStorage.items().stream()
                     .limit(3)
-                    .map(item -> item.itemId() + " ×" + item.count()
-                            + (item.protectedRare() ? " [редкий]" : ""))
+                    .map(item -> {
+                        net.minecraft.resources.ResourceLocation itemId =
+                                net.minecraft.resources.ResourceLocation.tryParse(item.itemId());
+                        String itemName = itemId == null
+                                ? item.itemId()
+                                : new ItemStack(BuiltInRegistries.ITEM.get(itemId)).getHoverName().getString();
+                        return itemName + " ×" + item.count()
+                                + (item.protectedRare() ? " [редкий]" : "");
+                    })
                     .collect(java.util.stream.Collectors.joining(", "));
             if (storageContents.isBlank()) {
                 storageContents = createStorage.message().isBlank()
