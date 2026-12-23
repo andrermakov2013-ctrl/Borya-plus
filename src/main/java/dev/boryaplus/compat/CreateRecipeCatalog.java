@@ -87,6 +87,7 @@ public final class CreateRecipeCatalog {
     }
 
     private static Snapshot inspectUncached(ServerLevel level, BlockPos center, int requestedLimit) {
+        int limit = Math.max(1, Math.min(8, requestedLimit));
         StationScan stationScan = scanStations(level, center);
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new Snapshot(false, false, 0, 0, List.of(), "Create не установлен.",
