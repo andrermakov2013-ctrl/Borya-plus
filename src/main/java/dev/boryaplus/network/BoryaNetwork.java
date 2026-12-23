@@ -183,8 +183,11 @@ public final class BoryaNetwork {
                         String itemName = itemId == null
                                 ? item.itemId()
                                 : new ItemStack(BuiltInRegistries.ITEM.get(itemId)).getHoverName().getString();
+                        if (itemName.length() > 14) {
+                            itemName = itemName.substring(0, 13) + "…";
+                        }
                         return itemName + " ×" + item.count()
-                                + (item.protectedRare() ? " [редкий, не брать]" : "");
+                                + (item.protectedRare() ? " [РЕДКИЙ]" : "");
                     })
                     .collect(java.util.stream.Collectors.joining(", "));
             if (storageContents.isBlank()) {
