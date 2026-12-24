@@ -142,7 +142,7 @@ public final class OrderExecutionMonitor {
             int slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
             if (slot < 0) {
                 String notice = "Жду " + plan.inputAmount() + " × " + plan.inputItemId()
-                        + " в мешке Бори перед подачей в пресс.";
+                        + " в мешке Бори перед подачей в " + ("MILLSTONE".equals(plan.stationType()) ? "мельницу." : "пресс.");
                 if (data.updateCreateProductionPlanNotice(plan.id(), notice) && !explainedBlocker) {
                     borya.bubble().сказать("План Create #" + plan.id() + ": пока не хватает материалов в моём мешке.");
                     explainedBlocker = true;
@@ -150,27 +150,47 @@ public final class OrderExecutionMonitor {
                 continue;
             }
 
-            CreatePressAdapter.FeedResult result = CreatePressAdapter.feedNearestPress(
-                    level, requester, borya, slot, plan.inputAmount(), plan.outputItemId());
-            if (!result.success()) {
-                if (data.updateCreateProductionPlanNotice(plan.id(), result.message()) && !explainedBlocker) {
-                    borya.bubble().сказать("План Create #" + plan.id() + " пока ждёт. " + result.message());
+            boolean handedOff;
+            long jobId;
+            String handoffMessage;
+            String stationLabel;
+            boolean linked;
+            if ("MILLSTONE".equals(plan.stationType())) {
+                CreateMillstoneAdapter.FeedResult result = CreateMillstoneAdapter.feedNearestMillstone(
+                        level, requester, borya, slot, plan.inputAmount(), plan.outputItemId());
+                handedOff = result.success();
+                jobId = result.jobId();
+                handoffMessage = result.message();
+                stationLabel = "мельницу";
+                linked = handedOff && data.markCreateProductionPlanMilling(plan.id(), jobId);
+            } else {
+                CreatePressAdapter.FeedResult result = CreatePressAdapter.feedNearestPress(
+                        level, requester, borya, slot, plan.inputAmount(), plan.outputItemId());
+                handedOff = result.success();
+                jobId = result.jobId();
+                handoffMessage = result.message();
+                stationLabel = "механический пресс";
+                linked = handedOff && data.markCreateProductionPlanPressing(plan.id(), jobId);
+            }
+            if (!handedOff) {
+                if (data.updateCreateProductionPlanNotice(plan.id(), handoffMessage) && !explainedBlocker) {
+                    borya.bubble().сказать("План Create #" + plan.id() + " пока ждёт. " + handoffMessage);
                     explainedBlocker = true;
                 }
                 continue;
             }
 
-            if (!data.markCreateProductionPlanPressing(plan.id(), result.jobId())) {
+            if (!linked) {
                 data.flagCreateProductionPlanNeedsAttention(plan.id(),
-                        "Материалы уже переданы прессу, но план не смог связать задание обработки. Проверь пресс вручную.");
+                        "Материалы уже переданы в станок, но план не смог связать задание обработки. Проверь станок вручную.");
                 requester.sendSystemMessage(Component.literal(
-                        "План Create #" + plan.id() + ": пресс получил предметы, но связь задания требует проверки."));
+                        "План Create #" + plan.id() + ": станок получил предметы, но связь задания требует проверки."));
                 continue;
             }
             borya.bubble().сказать("Подал ингредиенты плана Create #" + plan.id()
-                    + " в пресс. Теперь дождусь и заберу результат.");
+                    + " в " + stationLabel + ". Теперь дождусь и заберу результат.");
             requester.sendSystemMessage(Component.literal(
-                    "План Create #" + plan.id() + ": ингредиенты поданы в механический пресс."));
+                    "План Create #" + plan.id() + ": ингредиенты поданы в " + stationLabel + "."));
         }
     }
 
