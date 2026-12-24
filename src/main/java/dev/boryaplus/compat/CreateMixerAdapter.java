@@ -719,12 +719,12 @@ public final class CreateMixerAdapter {
                     && ItemStack.isSameItemSameComponents(remaining, offered)
                     ? remaining.getCount() : 0;
             if (stillInBasin > 0) {
-                ItemStack original = bag.getItem(findBagSlotForIngredient(bag, offered));
-                if (!original.isEmpty() && ItemStack.isSameItemSameComponents(original, offered)) {
+                int bagSlot = findBagSlotForIngredient(bag, offered);
+                if (bagSlot >= 0) {
+                    ItemStack original = bag.getItem(bagSlot).copy();
                     int accounted = Math.min(stillInBasin, original.getCount());
                     original.shrink(accounted);
-                    bag.setItem(findBagSlotForIngredient(bag, offered),
-                            original.isEmpty() ? ItemStack.EMPTY : original);
+                    bag.setItem(bagSlot, original.isEmpty() ? ItemStack.EMPTY : original);
                     if (accounted != stillInBasin) fullyRestored = false;
                 } else {
                     fullyRestored = false;
