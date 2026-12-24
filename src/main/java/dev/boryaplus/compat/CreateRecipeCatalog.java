@@ -13,6 +13,10 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.entity.item.ItemEntity;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -295,6 +299,179 @@ public final class CreateRecipeCatalog {
             }
         }
         return snapshot;
+    }
+
+    /**
+     * Transfers a requested common material from nearby Create Vaults directly
+     * into the requester's inventory. Both the source extraction and destination
+     * insertion are simulated first, so an incomplete order never consumes stock.
+     * Only loaded vaults are inspected and connected vault parts are de-duplicated.
+     */
+    public static TransferResult deliverFromNearbyVaults(ServerLevel level, BlockPos center,
+                                                           ServerPlayer recipient, String rawItemId,
+                                                           int amount) {
+        if (!ModCompat.isLoaded(ModCompat.CREATE)) {
+            return new TransferResult(false, 0, "Create не установлен.");
+        }
+        if (level == null || center == null || recipient == null || amount < 1
+                || recipient.serverLevel() != level) {
+            return new TransferResult(false, 0, "Некорректный запрос на доставку.");
+        }
+        ResourceLocation itemId = ResourceLocation.tryParse(rawItemId);
+        if (itemId == null || !BuiltInRegistries.ITEM.containsKey(itemId)
+                || isProtectedRare(itemId.getPath())) {
+            return new TransferResult(false, 0, "Этот предмет нельзя заказывать через автоматическую доставку Create.");
+        }
+        Item requestedItem = BuiltInRegistries.ITEM.get(itemId);
+        List<VaultInventory> vaults = findNearbyVaults(level, center);
+        if (vaults.isEmpty()) {
+            return new TransferResult(false, 0, "Рядом нет доступных хранилищ Create.");
+        }
+
+        List<Extraction> plan = new ArrayList<>();
+        int remaining = amount;
+        for (VaultInventory vault : vaults) {
+            IItemHandler source = vault.handler();
+            for (int slot = 0; slot < source.getSlots() && remaining > 0; slot++) {
+                ItemStack present = source.getStackInSlot(slot);
+                if (present.isEmpty() || !present.is(requestedItem)) continue;
+                ItemStack simulated = source.extractItem(slot, remaining, true);
+                if (simulated.isEmpty()) continue;
+                int take = Math.min(remaining, simulated.getCount());
+                plan.add(new Extraction(source, slot, take));
+                remaining -= take;
+            }
+            if (remaining == 0) break;
+        }
+        if (remaining > 0) {
+            return new TransferResult(false, 0, "В хранилищах Create недостаточно "
+                    + BuiltInRegistries.ITEM.get(itemId).getDescription().getString() + ".");
+        }
+
+        InvWrapper destination = new InvWrapper(recipient.getInventory());
+        List<ItemStack> simulatedStacks = new ArrayList<>();
+        for (Extraction extraction : plan) {
+            ItemStack simulated = extraction.handler().extractItem(extraction.slot(), extraction.amount(), true);
+            if (simulated.isEmpty() || simulated.getCount() != extraction.amount()) {
+                return new TransferResult(false, 0, "Содержимое хранилища изменилось. Повтори заказ.");
+            }
+            simulatedStacks.add(simulated);
+        }
+        for (ItemStack stack : simulatedStacks) {
+            ItemStack remainderStack = stack.copy();
+            for (int slot = 0; slot < destination.getSlots() && !remainderStack.isEmpty(); slot++) {
+                remainderStack = destination.insertItem(slot, remainderStack, true);
+            }
+            if (!remainderStack.isEmpty()) {
+                return new TransferResult(false, 0, "Освободи место в своём инвентаре, чтобы Боря мог передать материалы.");
+            }
+        }
+
+        List<ExtractedItem> extractedItems = new ArrayList<>();
+        for (Extraction extraction : plan) {
+            ItemStack extracted = extraction.handler().extractItem(
+                    extraction.slot(), extraction.amount(), false);
+            if (extracted.isEmpty() || extracted.getCount() != extraction.amount()) {
+                rollbackExtracted(level, center, extractedItems);
+                if (!extracted.isEmpty()) {
+                    ItemStack remainderStack = extraction.handler().insertItem(extraction.slot(), extracted, false);
+                    if (!remainderStack.isEmpty()) {
+                        level.addFreshEntity(new ItemEntity(level, center.getX() + 0.5,
+                                center.getY() + 0.5, center.getZ() + 0.5, remainderStack));
+                    }
+                }
+                return new TransferResult(false, 0, "Хранилище изменилось во время передачи. Заказ не завершён.");
+            }
+            extractedItems.add(new ExtractedItem(extraction.handler(), extraction.slot(), extracted));
+        }
+
+        int delivered = 0;
+        for (ExtractedItem entry : extractedItems) {
+            ItemStack remainderStack = entry.stack().copy();
+            for (int slot = 0; slot < destination.getSlots() && !remainderStack.isEmpty(); slot++) {
+                remainderStack = destination.insertItem(slot, remainderStack, false);
+            }
+            if (!remainderStack.isEmpty()) {
+                level.addFreshEntity(new ItemEntity(level, recipient.getX(), recipient.getY() + 0.5,
+                        recipient.getZ(), remainderStack));
+            }
+            delivered += entry.stack().getCount() - remainderStack.getCount();
+        }
+
+        synchronized (VAULT_CACHE) {
+            VAULT_CACHE.clear();
+        }
+        IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
+        return new TransferResult(true, delivered, "");
+    }
+
+    private static List<VaultInventory> findNearbyVaults(ServerLevel level, BlockPos center) {
+        List<VaultInventory> result = new ArrayList<>();
+        Set<BlockPos> controllers = new java.util.HashSet<>();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int x = center.getX() - STATION_RADIUS; x <= center.getX() + STATION_RADIUS; x++) {
+            for (int y = Math.max(level.getMinBuildHeight(), center.getY() - STATION_VERTICAL_RANGE);
+                 y <= Math.min(level.getMaxBuildHeight() - 1, center.getY() + STATION_VERTICAL_RANGE); y++) {
+                for (int z = center.getZ() - STATION_RADIUS; z <= center.getZ() + STATION_RADIUS; z++) {
+                    cursor.set(x, y, z);
+                    if (!level.isLoaded(cursor)) continue;
+                    ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(cursor).getBlock());
+                    if (blockId == null || !"create".equals(blockId.getNamespace())
+                            || !"item_vault".equals(blockId.getPath())) continue;
+                    BlockPos pos = cursor.immutable();
+                    var blockEntity = level.getBlockEntity(pos);
+                    if (blockEntity == null) continue;
+                    BlockPos controller = pos;
+                    try {
+                        Object rawController = blockEntity.getClass().getMethod("getController").invoke(blockEntity);
+                        if (rawController instanceof BlockPos controllerPos) controller = controllerPos;
+                    } catch (ReflectiveOperationException | LinkageError ignored) {
+                        // Fall back to the local vault part on Create versions without a controller accessor.
+                    }
+                    if (!level.isLoaded(controller) || controllers.contains(controller)) continue;
+                    IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, controller, null);
+                    if (handler == null && !controller.equals(pos)) {
+                        handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+                    }
+                    if (handler != null) {
+                        controllers.add(controller);
+                        result.add(new VaultInventory(controller, handler));
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private static void rollbackExtracted(ServerLevel level, BlockPos fallback, List<ExtractedItem> extracted) {
+        for (ExtractedItem entry : extracted) {
+            ItemStack remainderStack = entry.handler().insertItem(entry.slot(), entry.stack().copy(), false);
+            if (!remainderStack.isEmpty()) {
+                level.addFreshEntity(new ItemEntity(level, fallback.getX() + 0.5,
+                        fallback.getY() + 0.5, fallback.getZ() + 0.5, remainderStack));
+            }
+        }
+    }
+
+    public static boolean isProtectedRareItem(String rawItemId) {
+        ResourceLocation id = ResourceLocation.tryParse(rawItemId);
+        return id == null || isProtectedRare(id.getPath());
+    }
+
+    public record TransferResult(boolean success, int delivered, String message) {
+        public TransferResult {
+            delivered = Math.max(0, delivered);
+            message = message == null ? "" : message;
+        }
+    }
+
+    private record VaultInventory(BlockPos controller, IItemHandler handler) {
+    }
+
+    private record Extraction(IItemHandler handler, int slot, int amount) {
+    }
+
+    private record ExtractedItem(IItemHandler handler, int slot, ItemStack stack) {
     }
 
     private static StorageSnapshot scanNearbyVaults(ServerLevel level, BlockPos center) {

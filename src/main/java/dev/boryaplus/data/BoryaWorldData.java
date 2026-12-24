@@ -507,6 +507,17 @@ public final class BoryaWorldData extends SavedData {
         return List.copyOf(createMaterialOrders);
     }
 
+    /** Marks a material order complete only after its items were transferred. */
+    public boolean completeCreateMaterialOrder(long orderId) {
+        CreateMaterialOrder order = createMaterialOrders.stream()
+                .filter(candidate -> candidate.id() == orderId)
+                .findFirst().orElse(null);
+        if (order == null || !order.isOpen()) return false;
+        order.status = "COMPLETED";
+        setDirty();
+        return true;
+    }
+
     /**
      * Cancels an unstarted Create material request. Only its requester or the
      * world owner may cancel it; an order already being executed cannot be
@@ -543,7 +554,8 @@ public final class BoryaWorldData extends SavedData {
             this.itemId = itemId;
             this.amount = Math.max(1, Math.min(100000, amount));
             this.createdAt = Math.max(0L, createdAt);
-            this.status = "CANCELLED".equals(status) ? "CANCELLED" : "PENDING";
+            this.status = "CANCELLED".equals(status) || "COMPLETED".equals(status)
+                    ? status : "PENDING";
         }
 
         private static CreateMaterialOrder load(CompoundTag tag) {
@@ -576,7 +588,11 @@ public final class BoryaWorldData extends SavedData {
         public long createdAt() { return createdAt; }
         public String status() { return status; }
         public String statusLabel() {
-            return "CANCELLED".equals(status) ? "отменён" : "ожидает выполнения";
+            return switch (status) {
+                case "CANCELLED" -> "отменён";
+                case "COMPLETED" -> "выполнен";
+                default -> "ожидает выполнения";
+            };
         }
         public boolean isOpen() { return "PENDING".equals(status); }
     }

@@ -665,6 +665,10 @@ public final class BoryaCommands {
             source.sendFailure(Component.literal("Такого предмета нет в реестре Minecraft: " + itemId));
             return 0;
         }
+        if (CreateRecipeCatalog.isProtectedRareItem(id.toString())) {
+            source.sendFailure(Component.literal("Редкие ресурсы нельзя заказывать через автоматическую доставку Create."));
+            return 0;
+        }
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
         if (!data.canSubmitOrders(player.getUUID())) {
             source.sendFailure(Component.literal(
@@ -681,7 +685,7 @@ public final class BoryaCommands {
         }
         String itemName = BuiltInRegistries.ITEM.get(id).getDescription().getString();
         source.sendSuccess(() -> Component.literal("Заказ Create #" + order.id() + " записан: "
-                + amount + " × " + itemName + " (" + id + "). Пока он ожидает подключения реального исполнителя."), false);
+                + amount + " × " + itemName + ". Боря доставит материалы, когда будет рядом с тобой и найдёт весь заказ в доступном хранилище Create."), false);
         return 1;
     }
 

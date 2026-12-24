@@ -1,6 +1,7 @@
 package dev.boryaplus.order;
 
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.wood.Request;
@@ -48,6 +49,8 @@ public final class OrderExecutionMonitor {
             return;
         }
 
+        executeCreateMaterialOrders(server, data, borya);
+
         Request request = borya.дрова();
         long gameTime = server.overworld().getGameTime();
 
@@ -94,6 +97,44 @@ public final class OrderExecutionMonitor {
                 boolean delivered = data.finishFoodExecution(order.id(), executorId, foodAfter);
                 notifyPlayers(server, order, delivered);
             }
+        }
+    }
+
+    /**
+     * Create material orders are fulfilled only when Borya is beside their
+     * requester, a loaded nearby vault contains the full amount, and the
+     * requester has enough inventory space. No rare materials are withdrawn.
+     */
+    private static void executeCreateMaterialOrders(
+            MinecraftServer server,
+            BoryaWorldData data,
+            BoryaEntity borya
+    ) {
+        if (!(borya.level() instanceof net.minecraft.server.level.ServerLevel level)
+                || !borya.isAlive() || borya.isSleeping() || borya.вОбмороке()) {
+            return;
+        }
+
+        for (BoryaWorldData.CreateMaterialOrder order : data.getCreateMaterialOrders()) {
+            if (!order.isOpen()) continue;
+            ServerPlayer requester = server.getPlayerList().getPlayer(order.requesterId());
+            if (requester == null || requester.serverLevel() != level
+                    || borya.distanceToSqr(requester) > 36.0) {
+                continue;
+            }
+
+            CreateRecipeCatalog.TransferResult result = CreateRecipeCatalog.deliverFromNearbyVaults(
+                    level, borya.blockPosition(), requester, order.itemId(), order.amount());
+            if (!result.success()) continue;
+            if (!data.completeCreateMaterialOrder(order.id())) continue;
+
+            String itemName = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getOptional(net.minecraft.resources.ResourceLocation.tryParse(order.itemId()))
+                    .map(item -> item.getDescription().getString()).orElse(order.itemId());
+            borya.bubble().сказать("Нашёл в хранилище Create " + result.delivered()
+                    + " × " + itemName + " и передал тебе.");
+            requester.sendSystemMessage(Component.literal("Боря доставил заказ Create #"
+                    + order.id() + ": " + result.delivered() + " × " + itemName + "."));
         }
     }
 
