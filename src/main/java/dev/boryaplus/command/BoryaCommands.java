@@ -1232,7 +1232,7 @@ public final class BoryaCommands {
     }
 
     private static int showSupplies(CommandSourceStack source) {
-        var counts = ResourceMonitor.getCurrentSupplyCounts(source.getServer());
+        var counts = ResourceMonitor.getCurrentSupplyCounts(source.getServer(), source.getPlayer());
         if (counts == null) {
             source.sendFailure(Component.literal("Не удалось проверить запасы: Боря сейчас не найден в загруженных измерениях."));
             return 0;
