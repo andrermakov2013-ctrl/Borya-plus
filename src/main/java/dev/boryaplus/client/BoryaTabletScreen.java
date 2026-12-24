@@ -368,53 +368,69 @@ public final class BoryaTabletScreen extends Screen {
             return;
         }
 
-        graphics.drawString(
-                this.font,
+        List<BoryaTabletStatePayload.CreatePlanView> plans = this.state.createPlans();
+        graphics.drawString(this.font,
                 "Рецептов: " + this.state.createRecipeCount()
-                        + "  •  Станций рядом: " + this.state.createStationCount(),
-                left + 25,
-                top + 55,
-                0xFFB7B0A3,
-                false
-        );
+                        + " • Станций: " + this.state.createStationCount()
+                        + " • Планов: " + plans.size(),
+                left + 25, top + 55, 0xFFB7B0A3, false);
+
+        graphics.drawString(this.font, "ПЛАНЫ ПРОИЗВОДСТВА", left + 25, top + 72, 0xFFFFFF, false);
+        int recipeY;
+        if (plans.isEmpty()) {
+            graphics.drawString(this.font, "Активных планов нет.", left + 25, top + 85, 0xFFB7B0A3, false);
+            recipeY = top + 104;
+        } else {
+            int shownPlans = Math.min(2, plans.size());
+            for (int i = 0; i < shownPlans; i++) {
+                BoryaTabletStatePayload.CreatePlanView plan = plans.get(i);
+                int y = top + 84 + i * 22;
+                int statusColor = switch (plan.status()) {
+                    case "В прессе", "Готово" -> 0xFF9BCC91;
+                    case "Нужна проверка" -> 0xFFE6A06C;
+                    case "Отменён" -> 0xFFB7B0A3;
+                    default -> 0xFFE7C36E;
+                };
+                graphics.drawString(this.font,
+                        "#" + plan.id() + " • " + plan.status() + " • " + plan.progress() + "%",
+                        left + 25, y, statusColor, false);
+                String route = plan.input() + " → " + plan.output();
+                if (route.length() > 48) route = route.substring(0, 47) + "…";
+                graphics.drawString(this.font, route, left + 25, y + 10, 0xFFE2D8C8, false);
+            }
+            recipeY = top + 84 + shownPlans * 22 + 4;
+        }
 
         List<BoryaTabletStatePayload.CreateRecipeView> recipes = this.state.createRecipes();
+        graphics.drawString(this.font, "РЕЦЕПТЫ И ХРАНИЛИЩА", left + 25, recipeY, 0xFFFFFF, false);
         if (recipes.isEmpty()) {
-            graphics.drawString(this.font, "Производственные рецепты не найдены.", left + 25, top + 76, 0xFFE2D8C8, false);
+            graphics.drawString(this.font, "Рецепты и доступные хранилища не найдены.",
+                    left + 25, recipeY + 12, 0xFFB7B0A3, false);
         } else {
-            int y = top + 73;
-            for (int i = 0; i < Math.min(2, recipes.size()); i++) {
-                BoryaTabletStatePayload.CreateRecipeView recipe = recipes.get(i);
-                graphics.drawString(this.font, recipe.category() + " • " + recipe.recipeId(),
-                        left + 25, y, 0xFFE7C36E, false);
-                graphics.drawString(this.font, "Вход: " + recipe.inputs(),
-                        left + 25, y + 10, 0xFFE2D8C8, false);
-                graphics.drawString(this.font, "Выход: " + recipe.outputs(),
-                        left + 25, y + 20, 0xFF9BCC91, false);
-                graphics.drawString(this.font, recipe.details(),
-                        left + 25, y + 30, 0xFFB7B0A3, false);
-                y += 33;
-            }
+            BoryaTabletStatePayload.CreateRecipeView recipe = recipes.getFirst();
+            String heading = recipe.category() + " • " + recipe.recipeId();
+            if (heading.length() > 48) heading = heading.substring(0, 47) + "…";
+            graphics.drawString(this.font, heading, left + 25, recipeY + 12, 0xFFE7C36E, false);
+            String route = recipe.inputs() + " → " + recipe.outputs();
+            if (route.length() > 54) route = route.substring(0, 53) + "…";
+            graphics.drawString(this.font, route, left + 25, recipeY + 22, 0xFFE2D8C8, false);
         }
 
+        int stationY = Math.min(top + 169, recipeY + 36);
+        graphics.drawString(this.font, "БЛИЖАЙШАЯ СТАНЦИЯ", left + 25, stationY, 0xFFFFFF, false);
         List<BoryaTabletStatePayload.CreateStationView> stations = this.state.createStations();
-        int stationY = top + 145;
-        graphics.drawString(this.font, "НАЙДЕННЫЕ СТАНЦИИ", left + 25, stationY, 0xFFFFFF, false);
         if (stations.isEmpty()) {
-            graphics.drawString(this.font, "В радиусе 12 блоков станции не найдены.",
+            graphics.drawString(this.font, "Станции в радиусе поиска не найдены.",
                     left + 25, stationY + 12, 0xFFB7B0A3, false);
         } else {
-            int shown = Math.min(2, stations.size());
-            for (int i = 0; i < shown; i++) {
-                BoryaTabletStatePayload.CreateStationView station = stations.get(i);
-                graphics.drawString(this.font,
-                        station.name() + " • " + station.coordinates(),
-                        left + 25, stationY + 12 + i * 20, 0xFFE2D8C8, false);
-                graphics.drawString(this.font, station.status(),
-                        left + 25, stationY + 22 + i * 20, 0xFFB7B0A3, false);
-            }
+            BoryaTabletStatePayload.CreateStationView station = stations.getFirst();
+            graphics.drawString(this.font,
+                    station.name() + " • " + station.coordinates(),
+                    left + 25, stationY + 12, 0xFFE2D8C8, false);
+            graphics.drawString(this.font, station.status(),
+                    left + 25, stationY + 22, 0xFFB7B0A3, false);
         }
-        graphics.drawString(this.font, "Диагностика вращения; рецепты автоматически не запускаются.",
+        graphics.drawString(this.font, "Автоподача доступна для простых рецептов пресса.",
                 left + 25, top + 199, 0xFFB7B0A3, false);
     }
 
