@@ -166,9 +166,9 @@ Borya Plus проверяет наличие известных дополнит
   - Задание сохраняется в SavedData; Боря проверяет штатный таймер мельницы и постепенно забирает только ожидаемый результат. Если он далеко или мешок заполнен, предметы остаются в выходных слотах мельницы.
   - GitHub Actions подтверждает компиляцию; фактическое поведение требует тестирования в Minecraft.
 - [x] Create: ручная подача в механический миксер и отслеживание результата через Basin.
-  - Команда: `/borya create mix <slot> <amount>`; `/borya create gather <output> <batches>` также создаёт автоматический план миксера для однозначного рецепта с одним предметным ингредиентом.
+  - Команда: `/borya create mix <slot> <amount>`; `/borya create gather <output> <batches>` создаёт автоматический план миксера и для рецептов с несколькими твёрдыми ингредиентами, если у них один гарантированный предметный выход и нет жидкостей.
   - Проверяются права доступа, вращение миксера, пустой Basin, пустые жидкостные резервуары и направление выхода вниз. После подачи вызывается штатная проверка `BasinRecipe.match`; сам рецепт выполняет MechanicalMixerBlockEntity.
-  - Поддерживаются только рецепты без жидкостных входов/выходов и с одним гарантированным предметным результатом. Многоингредиентные, случайные и жидкостные рецепты отклоняются.
+  - Поддерживаются рецепты с одним или несколькими твёрдыми ингредиентами, без жидкостных входов/выходов и с одним гарантированным предметным результатом. Случайные и жидкостные рецепты отклоняются.
   - Задание сохраняется в SavedData; Боря ждёт завершения штатного цикла и постепенно забирает только ожидаемый результат из выходных слотов Basin.
   - GitHub Actions подтверждает компиляцию; фактическое поведение требует тестирования в Minecraft.
 - [ ] Create: связать несколько станков и Basin в полноценные многоэтапные производственные цепочки с подтверждением каждого промежуточного результата.
@@ -367,9 +367,9 @@ Adapters must safely disable themselves when a mod is absent. References to depe
   - The job is persisted in SavedData; Borya observes the native millstone timer and incrementally collects only the expected result. If he is away or his bag is full, items remain in the millstone output slots.
   - GitHub Actions confirms compilation; in-game behavior still needs validation.
 - [x] Create: manual mechanical-mixer input and output tracking through the Basin.
-  - Command: `/borya create mix <slot> <amount>`; `/borya create gather <output> <batches>` also creates an automatic mixer plan for an unambiguous recipe with one item ingredient.
+  - Command: `/borya create mix <slot> <amount>`; `/borya create gather <output> <batches>` also creates an automatic mixer plan for recipes with multiple solid ingredients, provided they have one guaranteed item output and no fluids.
   - The adapter checks access permissions, mixer rotation, an empty Basin, empty fluid tanks, and downward output. After insertion it invokes Create's native `BasinRecipe.match`; MechanicalMixerBlockEntity performs the actual recipe.
-  - Only recipes without fluid inputs/outputs and with one guaranteed item result are supported. Multi-ingredient, random-output, and fluid recipes are rejected.
+  - Recipes with one or multiple solid ingredients are supported when they have no fluid inputs/outputs and one guaranteed item result. Random-output and fluid recipes are rejected.
   - The job is persisted in SavedData; Borya waits for the native cycle to finish and incrementally collects only the expected result from Basin output slots.
   - GitHub Actions confirms compilation; in-game behavior still needs validation.
 - [ ] Create: connect multiple machines and Basin into complete multi-stage production chains, verifying every intermediate result.
