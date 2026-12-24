@@ -487,6 +487,9 @@ public final class CreateMixerAdapter {
                     && outputCount + job.collectedOutputCount() < job.expectedOutputCount()
                     && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya, "Вход Basin исчез, но ожидаемый результат не найден полностью.");
+            } else if (!inputEmpty && !state.speedRequirement()
+                    && level.getGameTime() - job.createdAt() >= 600L) {
+                flagJob(server, data, job, borya, "Механический миксер потерял требуемую скорость. Проверь привод.");
             } else if (!inputEmpty && !state.running() && "PENDING".equals(job.status())
                     && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya, "Механический миксер не начал штатную обработку. Проверь нагрев и фильтр Basin.");
@@ -497,13 +500,15 @@ public final class CreateMixerAdapter {
     }
 
     private static MixerState readMixerState(Object mixer) {
-        if (mixer == null) return new MixerState(false, false, 0);
+        if (mixer == null) return new MixerState(false, false, 0, false);
         try {
             boolean running = mixer.getClass().getField("running").getBoolean(mixer);
             int runningTicks = mixer.getClass().getField("runningTicks").getInt(mixer);
-            return new MixerState(true, running, runningTicks);
+            boolean speedRequirement = Boolean.TRUE.equals(
+                    mixer.getClass().getMethod("isSpeedRequirementFulfilled").invoke(mixer));
+            return new MixerState(true, running, runningTicks, speedRequirement);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
-            return new MixerState(false, false, 0);
+            return new MixerState(false, false, 0, false);
         }
     }
 
@@ -545,7 +550,7 @@ public final class CreateMixerAdapter {
     }
 
     private record MillingOutput(String itemId, int count, int maxStackSize) { }
-    private record MixerState(boolean valid, boolean running, int runningTicks) { }
+    private record MixerState(boolean valid, boolean running, int runningTicks, boolean speedRequirement) { }
 
     public record FeedResult(boolean success, int inserted, BlockPos basinPos, String message, long jobId) {
         public FeedResult(boolean success, int inserted, BlockPos basinPos, String message) {
