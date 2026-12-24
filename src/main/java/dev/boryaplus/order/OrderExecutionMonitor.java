@@ -139,6 +139,7 @@ public final class OrderExecutionMonitor {
             if (requester == null || requester.serverLevel() != level
                     || !data.canSubmitOrders(plan.requesterId())
                     || borya.distanceToSqr(requester) > 36.0) continue;
+            if (!data.markCreateProductionPlanAttempted(plan.id(), level.getGameTime())) continue;
 
             CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, plan.inputItemId(), plan.inputAmount());
             int slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
