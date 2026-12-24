@@ -159,16 +159,16 @@ Borya Plus проверяет наличие известных дополнит
   - [x] Постоянный мониторинг штатного цикла пресса и постепенный сбор подтверждённого результата в мешок Бори. Задание сохраняется в SavedData и отслеживает исходный ItemEntity, ожидаемый item ID и фактически собранное количество.
   - Автосбор ограничен рецептами с одним однозначным типом результата, отличным от входного предмета и не принимаемым прессом повторно. Неоднозначные, много-выходные и цепные рецепты отклоняются. Если Боря далеко или мешок заполнен, результат остаётся у пресса с задержкой подбора до возвращения Бори/освобождения места.
   - GitHub Actions подтверждает компиляцию этой логики; фактическое поведение ещё нужно проверить в Minecraft.
-- [x] Create: ручная подача предметов в мельницу и отслеживание результата через штатный ItemHandler capability.
-  - Команда: `/borya create mill <slot> <amount>` (слот мешка нумеруется с нуля).
+- [x] Create: ручная подача в мельницу, отслеживание выхода и автоматические планы для детерминированных рецептов.
+  - Команда: `/borya create mill <slot> <amount>` (слот мешка нумеруется с нуля); `/borya create gather <output> <batches>` автоматически создаёт план мельницы, если найден однозначный рецепт с одним предметным ингредиентом.
   - Проверяются права доступа, вращение мельницы, пустой входной слот и пустые выходные слоты; сначала выполняется `simulate=true`, затем проверяется фактически принятый остаток.
-  - Для безопасного отслеживания принимаются только рецепты с одним гарантированным предметным выходом (chance = 1), без побочного предмета и с выходом, отличным от входа. Рецепты со случайными/несколькими выходами отклоняются.
+  - Для безопасной автоматизации принимаются только рецепты с одним гарантированным предметным выходом (chance = 1), без побочного предмета и с выходом, отличным от входа. Рецепты со случайными/несколькими выходами отклоняются.
   - Задание сохраняется в SavedData; Боря проверяет штатный таймер мельницы и постепенно забирает только ожидаемый результат. Если он далеко или мешок заполнен, предметы остаются в выходных слотах мельницы.
   - GitHub Actions подтверждает компиляцию; фактическое поведение требует тестирования в Minecraft.
-- [ ] Create: связывать сбор ингредиентов, подачу в несколько механизмов, подтверждение выхода и переход к следующему этапу производственной цепочки.
+- [ ] Create: связать несколько станков и Basin в полноценные многоэтапные производственные цепочки с подтверждением каждого промежуточного результата.
   - Пресс обрабатывает ItemEntity через tryProcessInWorld(itemEntity, simulate): сначала обязательная симуляция рецепта, затем штатная обработка Create. Это отдельный путь от обработки через Basin.
   - Миксер и пресс используют BasinOperatingBlockEntity: рецепты выбираются по фактическому содержимому Basin и применяются штатным механизмом Create. Нельзя подменять это ручным запуском анимации или менять внутренние поля.
-  - Следующий этап реализации: подключить мельницу и Basin, затем связать сбор ингредиентов, подачу в станки, проверенный выход и переход к следующему шагу производственной цепочки. Пресс уже поддерживает отслеживание простых однозначных рецептов; для Basin отдельно учитывать жидкости и все ингредиенты.
+  - Следующий этап реализации: подключить Basin и связать уже работающие адаптеры пресса/мельницы в последовательные цепочки. Для Basin отдельно учитывать жидкости и все ингредиенты.
   - Источник API: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
 - [ ] Sophisticated Backpacks: завершить поддержку API, вместимости, уровней и улучшений во всех задачах Бори.
 - [ ] Aeronautics: исследовать и завершить публичные API для конструкций, сидений и транспорта.
@@ -354,16 +354,16 @@ Adapters must safely disable themselves when a mod is absent. References to depe
   - [x] Persistent monitoring of the native press cycle and incremental collection of verified output into Borya's bag. The job is stored in SavedData and tracks the source ItemEntity, expected output item ID, and the amount actually collected.
   - Automatic collection is limited to recipes with one unambiguous output item type, different from the input and not accepted for another cycle by the same press. Ambiguous, multi-output, and chained recipes are rejected. If Borya is away or his bag is full, the output stays beside the press with pickup disabled until he returns/space is available.
   - GitHub Actions confirms compilation of this logic; in-game behavior still needs validation.
-- [x] Create: manual millstone input and output tracking through the native ItemHandler capability.
-  - Command: `/borya create mill <slot> <amount>` (bag slots are zero-based).
+- [x] Create: manual millstone input, output tracking, and automatic plans for deterministic recipes.
+  - Command: `/borya create mill <slot> <amount>` (bag slots are zero-based); `/borya create gather <output> <batches>` also creates a millstone plan when one unambiguous recipe has a single item ingredient.
   - The adapter checks access permissions, kinetic rotation, an empty input slot, and empty output slots; it simulates insertion first, then verifies the actual remainder.
-  - For safe tracking, only recipes with one guaranteed item output (chance = 1), no crafting remainder, and an output different from the input are accepted. Random and multi-output recipes are rejected.
+  - For safe automation, only recipes with one guaranteed item output (chance = 1), no crafting remainder, and an output different from the input are accepted. Random and multi-output recipes are rejected.
   - The job is persisted in SavedData; Borya observes the native millstone timer and incrementally collects only the expected result. If he is away or his bag is full, items remain in the millstone output slots.
   - GitHub Actions confirms compilation; in-game behavior still needs validation.
-- [ ] Create: connect ingredient gathering, multiple machine inputs, verified output collection, and progression to the next production-chain stage.
+- [ ] Create: connect multiple machines and Basin into complete multi-stage production chains, verifying every intermediate result.
   - The press processes ItemEntity inputs through tryProcessInWorld(itemEntity, simulate): recipe simulation is mandatory before invoking Create's native processing path. This is separate from Basin processing.
   - The mixer and press use BasinOperatingBlockEntity: recipes are selected from the Basin's actual contents and applied through Create's native processing flow. Do not fake the animation or mutate internal fields to start a job.
-  - Next implementation stage: connect the millstone and Basin, then link ingredient gathering, machine input, verified output collection, and progression to the next production-chain stage. The press now tracks simple unambiguous recipes; Basin processing must additionally account for fluids and every recipe ingredient.
+  - Next implementation stage: connect Basin processing and link the existing press/millstone adapters into sequential chains. Basin processing must account for fluids and every recipe ingredient.
   - API source: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
 - [ ] Sophisticated Backpacks: finish API, capacity, level, and upgrade support across Borya's tasks.
 - [ ] Aeronautics: investigate and complete public APIs for structures, seats, and transport.
