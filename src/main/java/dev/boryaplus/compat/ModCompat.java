@@ -12,11 +12,12 @@ import org.slf4j.Logger;
  */
 public final class ModCompat {
     public static final String CREATE = "create";
-    public static final String CREATE_AERONAUTICS = "create_aeronautics";
+    public static final String CREATE_AERONAUTICS = "aeronautics";
     public static final String SABLE = "sable";
     public static final String SOPHISTICATED_BACKPACKS = "sophisticatedbackpacks";
     public static final String SOPHISTICATED_CORE = "sophisticatedcore";
     public static final String STEAM_N_RAILS = "railways";
+    public static final String FARMERS_DELIGHT = "farmersdelight";
 
     private ModCompat() {
     }
@@ -32,6 +33,7 @@ public final class ModCompat {
         log(logger, "Sophisticated Backpacks", SOPHISTICATED_BACKPACKS);
         log(logger, "Sophisticated Core", SOPHISTICATED_CORE);
         log(logger, "Create: Steam 'n' Rails", STEAM_N_RAILS);
+        log(logger, "Farmers Delight", FARMERS_DELIGHT);
     }
 
     private static void log(Logger logger, String displayName, String modId) {

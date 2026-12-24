@@ -6,6 +6,8 @@ import dev.boryaplus.client.BoryaClient;
 import dev.boryaplus.command.BoryaCommands;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.compat.ModCompat;
+import dev.boryaplus.compat.RailwayTransportAdapter;
+import dev.boryaplus.compat.AeronauticsTransportAdapter;
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.network.BoryaNetwork;
 import dev.boryaplus.order.OrderExecutionMonitor;
@@ -44,6 +46,8 @@ public final class BoryaPlus {
         new McFriendNeoForge(modBus);
 
         NeoForge.EVENT_BUS.addListener(IntegrationManager::onServerStarted);
+        NeoForge.EVENT_BUS.addListener(RailwayTransportAdapter::onServerTick);
+        NeoForge.EVENT_BUS.addListener(AeronauticsTransportAdapter::onServerTick);
         NeoForge.EVENT_BUS.addListener(BoryaWorldData::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(BoryaCommands::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(BoryaChatManager::onServerChat);

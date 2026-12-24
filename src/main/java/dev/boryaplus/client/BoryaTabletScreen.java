@@ -52,10 +52,10 @@ public final class BoryaTabletScreen extends Screen {
         ).bounds(left + 18, top + 218, 82, 20).build());
 
         this.addRenderableWidget(Button.builder(
-                Component.literal("Очередь"),
+                Component.literal(pageLabel((this.page + 1) % 5)),
                 button -> {
                     this.page = (this.page + 1) % 5;
-                    button.setMessage(Component.literal("Страницы"));
+                    button.setMessage(Component.literal(pageLabel((this.page + 1) % 5)));
                 }
         ).bounds(left + 104, top + 218, 78, 20).build());
 
@@ -276,9 +276,17 @@ public final class BoryaTabletScreen extends Screen {
 
         graphics.drawString(
                 this.font,
-                "Сумка + сундуки дома в загруженных чанках. Рюкзаки пока не подключены.",
+                "Учитываются сумка, вложенные рюкзаки и домашние сундуки.",
                 left + 25,
-                top + 205,
+                top + 199,
+                0xFFB7B0A3,
+                false
+        );
+        graphics.drawString(
+                this.font,
+                "Обычные ресурсы из доступных хранилищ Create тоже включены.",
+                left + 25,
+                top + 209,
                 0xFFB7B0A3,
                 false
         );
@@ -289,7 +297,9 @@ public final class BoryaTabletScreen extends Screen {
             case 0 -> "Очередь";
             case 1 -> "Запасы";
             case 2 -> "Обзор";
-            default -> "Навыки";
+            case 3 -> "Интеграции";
+            case 4 -> "Производство";
+            default -> "Обзор";
         };
     }
 
@@ -303,8 +313,8 @@ public final class BoryaTabletScreen extends Screen {
             return;
         }
 
-        int y = top + 78;
-        for (int i = 0; i < Math.min(4, integrations.size()); i++) {
+        int y = top + 73;
+        for (int i = 0; i < Math.min(5, integrations.size()); i++) {
             BoryaTabletStatePayload.IntegrationView integration = integrations.get(i);
             String status;
             int color;
@@ -323,16 +333,16 @@ public final class BoryaTabletScreen extends Screen {
             }
 
             graphics.drawString(this.font, integration.displayName(), left + 25, y, 0xFFE2D8C8, false);
-            graphics.drawString(this.font, status, left + 25, y + 11, color, false);
+            graphics.drawString(this.font, status, left + 25, y + 9, color, false);
             graphics.drawString(
                     this.font,
                     "Уровень " + integration.level() + "  •  опыт " + integration.experience(),
                     left + 25,
-                    y + 22,
+                    y + 18,
                     0xFFB7B0A3,
                     false
             );
-            y += 31;
+            y += 26;
         }
 
         graphics.drawString(
@@ -372,7 +382,7 @@ public final class BoryaTabletScreen extends Screen {
             graphics.drawString(this.font, "Производственные рецепты не найдены.", left + 25, top + 76, 0xFFE2D8C8, false);
         } else {
             int y = top + 73;
-            for (int i = 0; i < Math.min(3, recipes.size()); i++) {
+            for (int i = 0; i < Math.min(2, recipes.size()); i++) {
                 BoryaTabletStatePayload.CreateRecipeView recipe = recipes.get(i);
                 graphics.drawString(this.font, recipe.category() + " • " + recipe.recipeId(),
                         left + 25, y, 0xFFE7C36E, false);
@@ -387,7 +397,7 @@ public final class BoryaTabletScreen extends Screen {
         }
 
         List<BoryaTabletStatePayload.CreateStationView> stations = this.state.createStations();
-        int stationY = top + 176;
+        int stationY = top + 145;
         graphics.drawString(this.font, "НАЙДЕННЫЕ СТАНЦИИ", left + 25, stationY, 0xFFFFFF, false);
         if (stations.isEmpty()) {
             graphics.drawString(this.font, "В радиусе 12 блоков станции не найдены.",
@@ -398,11 +408,13 @@ public final class BoryaTabletScreen extends Screen {
                 BoryaTabletStatePayload.CreateStationView station = stations.get(i);
                 graphics.drawString(this.font,
                         station.name() + " • " + station.coordinates(),
-                        left + 25, stationY + 12 + i * 11, 0xFFE2D8C8, false);
+                        left + 25, stationY + 12 + i * 20, 0xFFE2D8C8, false);
+                graphics.drawString(this.font, station.status(),
+                        left + 25, stationY + 22 + i * 20, 0xFFB7B0A3, false);
             }
         }
-        graphics.drawString(this.font, "Только загруженные позиции; механизмы пока не запускаются.",
-                left + 25, top + 211, 0xFFB7B0A3, false);
+        graphics.drawString(this.font, "Диагностика вращения; рецепты автоматически не запускаются.",
+                left + 25, top + 199, 0xFFB7B0A3, false);
     }
 
     private void drawActivity(GuiGraphics graphics, int left, int top) {

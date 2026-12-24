@@ -50,8 +50,10 @@ public final class BoryaWorldData extends SavedData {
     private final Set<String> lowResourceAlerts = new LinkedHashSet<>();
     private final Map<String, Integer> resourceThresholds = new LinkedHashMap<>(defaultResourceThresholds());
     private final List<OrderRecord> orders = new ArrayList<>();
+    private final List<CreateMaterialOrder> createMaterialOrders = new ArrayList<>();
     private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
     private long nextOrderId = 1L;
+    private long nextCreateMaterialOrderId = 1L;
 
     public static BoryaWorldData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
@@ -137,6 +139,17 @@ public final class BoryaWorldData extends SavedData {
                 // Ignore malformed helper permission entries.
             }
         }
+        data.nextCreateMaterialOrderId = Math.max(1L, tag.getLong("NextCreateMaterialOrderId"));
+        ListTag createMaterialList = tag.getList("CreateMaterialOrders", Tag.TAG_COMPOUND);
+        for (int i = 0; i < createMaterialList.size() && data.createMaterialOrders.size() < MAX_STORED_ORDERS; i++) {
+            try {
+                CreateMaterialOrder order = CreateMaterialOrder.load(createMaterialList.getCompound(i));
+                data.createMaterialOrders.add(order);
+                data.nextCreateMaterialOrderId = Math.max(data.nextCreateMaterialOrderId, order.id() + 1L);
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed material orders without preventing world load.
+            }
+        }
         ListTag orderList = tag.getList("Orders", Tag.TAG_COMPOUND);
         for (int i = 0; i < orderList.size() && data.orders.size() < MAX_STORED_ORDERS; i++) {
             try {
@@ -178,6 +191,10 @@ public final class BoryaWorldData extends SavedData {
         resourceThresholds.forEach(thresholdTag::putInt);
         tag.put("ResourceThresholds", thresholdTag);
         tag.putLong("NextOrderId", nextOrderId);
+        tag.putLong("NextCreateMaterialOrderId", nextCreateMaterialOrderId);
+        ListTag createMaterialList = new ListTag();
+        createMaterialOrders.forEach(order -> createMaterialList.add(order.save()));
+        tag.put("CreateMaterialOrders", createMaterialList);
         ListTag orderList = new ListTag();
         orders.forEach(order -> orderList.add(order.save()));
         tag.put("Orders", orderList);
@@ -465,6 +482,144 @@ public final class BoryaWorldData extends SavedData {
         orders.add(order);
         setDirty();
         return order;
+    }
+
+    /** Adds a typed, world-persistent request for a real Create-related material. */
+    public CreateMaterialOrder addCreateMaterialOrder(UUID requesterId, String requesterName,
+                                                       String itemId, int amount, long createdAt) {
+        if (requesterId == null || itemId == null || itemId.isBlank()
+                || amount < 1 || amount > 100000) return null;
+        long openCount = createMaterialOrders.stream().filter(CreateMaterialOrder::isOpen).count();
+        if (openCount >= MAX_OPEN_ORDERS) return null;
+        if (createMaterialOrders.size() >= MAX_STORED_ORDERS) {
+            createMaterialOrders.removeIf(order -> !order.isOpen());
+        }
+        if (createMaterialOrders.size() >= MAX_STORED_ORDERS) return null;
+        CreateMaterialOrder order = new CreateMaterialOrder(nextCreateMaterialOrderId++, requesterId,
+                requesterName == null ? "" : requesterName, itemId, amount,
+                Math.max(0L, createdAt), "PENDING");
+        createMaterialOrders.add(order);
+        setDirty();
+        return order;
+    }
+
+    public List<CreateMaterialOrder> getCreateMaterialOrders() {
+        return List.copyOf(createMaterialOrders);
+    }
+
+    /** Stores a concise explanation for a pending order without dirtying the save every tick. */
+    public boolean updateCreateMaterialOrderNotice(long orderId, String notice) {
+        CreateMaterialOrder order = createMaterialOrders.stream()
+                .filter(candidate -> candidate.id() == orderId)
+                .findFirst().orElse(null);
+        if (order == null || !order.isOpen()) return false;
+        String safeNotice = safeCreateOrderNotice(notice);
+        if (order.lastNotice.equals(safeNotice)) return false;
+        order.lastNotice = safeNotice;
+        setDirty();
+        return true;
+    }
+
+    private static String safeCreateOrderNotice(String notice) {
+        if (notice == null || notice.isBlank()) return "";
+        String normalized = notice.replaceAll("[\\r\\n\\t]+", " ").trim();
+        return normalized.length() <= 120 ? normalized : normalized.substring(0, 119) + "…";
+    }
+
+    /** Marks a material order complete only after its items were transferred. */
+    public boolean completeCreateMaterialOrder(long orderId) {
+        CreateMaterialOrder order = createMaterialOrders.stream()
+                .filter(candidate -> candidate.id() == orderId)
+                .findFirst().orElse(null);
+        if (order == null || !order.isOpen()) return false;
+        order.status = "COMPLETED";
+        order.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
+    /**
+     * Cancels an unstarted Create material request. Only its requester or the
+     * world owner may cancel it; an order already being executed cannot be
+     * silently withdrawn.
+     */
+    public boolean cancelCreateMaterialOrder(long orderId, UUID actorId) {
+        if (actorId == null) return false;
+        CreateMaterialOrder order = createMaterialOrders.stream()
+                .filter(candidate -> candidate.id() == orderId)
+                .findFirst().orElse(null);
+        if (order == null || !order.isOpen()
+                || (!isOwner(actorId) && !actorId.equals(order.requesterId()))) {
+            return false;
+        }
+        order.status = "CANCELLED";
+        setDirty();
+        return true;
+    }
+
+    public static final class CreateMaterialOrder {
+        private final long id;
+        private final UUID requesterId;
+        private final String requesterName;
+        private final String itemId;
+        private final int amount;
+        private final long createdAt;
+        private String status;
+        private String lastNotice = "";
+
+        private CreateMaterialOrder(long id, UUID requesterId, String requesterName,
+                                    String itemId, int amount, long createdAt, String status) {
+            this.id = Math.max(1L, id);
+            this.requesterId = requesterId;
+            this.requesterName = requesterName == null ? "" : requesterName;
+            this.itemId = itemId;
+            this.amount = Math.max(1, Math.min(100000, amount));
+            this.createdAt = Math.max(0L, createdAt);
+            this.status = "CANCELLED".equals(status) || "COMPLETED".equals(status)
+                    ? status : "PENDING";
+        }
+
+        private static CreateMaterialOrder load(CompoundTag tag) {
+            UUID requester = UUID.fromString(tag.getString("Requester"));
+            String item = tag.getString("Item");
+            int amount = tag.getInt("Amount");
+            if (item.isBlank() || item.length() > 128 || amount < 1 || amount > 100000)
+                throw new IllegalArgumentException("Invalid Create material order");
+            CreateMaterialOrder order = new CreateMaterialOrder(tag.getLong("Id"), requester,
+                    tag.getString("RequesterName"), item, amount, tag.getLong("CreatedAt"), tag.getString("Status"));
+            order.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
+            return order;
+        }
+
+        private CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Id", id);
+            tag.putString("Requester", requesterId.toString());
+            tag.putString("RequesterName", requesterName);
+            tag.putString("Item", itemId);
+            tag.putInt("Amount", amount);
+            tag.putLong("CreatedAt", createdAt);
+            tag.putString("Status", status);
+            tag.putString("Notice", lastNotice);
+            return tag;
+        }
+
+        public long id() { return id; }
+        public UUID requesterId() { return requesterId; }
+        public String requesterName() { return requesterName; }
+        public String itemId() { return itemId; }
+        public int amount() { return amount; }
+        public long createdAt() { return createdAt; }
+        public String status() { return status; }
+        public String lastNotice() { return lastNotice; }
+        public String statusLabel() {
+            return switch (status) {
+                case "CANCELLED" -> "отменён";
+                case "COMPLETED" -> "выполнен";
+                default -> "ожидает выполнения";
+            };
+        }
+        public boolean isOpen() { return "PENDING".equals(status); }
     }
 
     /** Returns an immutable snapshot of all stored orders, including cancelled history. */

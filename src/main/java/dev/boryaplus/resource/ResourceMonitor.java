@@ -1,6 +1,9 @@
 package dev.boryaplus.resource;
 
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.compat.ModCompat;
+import dev.boryaplus.compat.CreateRecipeCatalog;
+import dev.boryaplus.compat.IntegrationManager;
 import net.donila.friend.box.Box;
 import net.donila.friend.task.ДеревянныеВещи;
 import net.donila.friend.entity.BoryaEntity;
@@ -21,17 +24,20 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Server-authoritative monitor for Borya's bag and his known home chests.
  * It only reads loaded storage and reports shortages. It never gathers, crafts,
- * consumes, moves, or deletes items. Backpacks and unrelated chests are not counted.
+ * consumes, moves, or deletes items. Sophisticated Backpacks carried by Borya
+ * are inspected through their optional API; unrelated chests are not counted.
  */
 public final class ResourceMonitor {
     private static final int CHECK_INTERVAL_TICKS = 100;
@@ -109,7 +115,15 @@ public final class ResourceMonitor {
     /** Returns null when no Borya entity currently exists in the vanilla dimensions. */
     public static Map<String, Integer> getCurrentSupplyCounts(MinecraftServer server) {
         BoryaEntity borya = findBorya(server);
-        return borya == null ? null : countAvailableResources(borya);
+        if (borya == null) return null;
+        UUID ownerId = BoryaWorldData.get(server).getOwnerId();
+        ServerPlayer viewer = ownerId == null ? null : server.getPlayerList().getPlayer(ownerId);
+        return countAvailableResources(borya, viewer);
+    }
+
+    public static Map<String, Integer> getCurrentSupplyCounts(MinecraftServer server, ServerPlayer viewer) {
+        BoryaEntity borya = findBorya(server);
+        return borya == null ? null : countAvailableResources(borya, viewer);
     }
 
     /**
@@ -119,10 +133,22 @@ public final class ResourceMonitor {
      * can be returned by the home's chest scan.
      */
     public static Map<String, Integer> countAvailableResources(BoryaEntity borya) {
-        Map<String, Integer> totals = countBag(borya.bag());
+        ServerPlayer viewer = null;
+        if (borya.level() instanceof ServerLevel level) {
+            UUID ownerId = BoryaWorldData.get(level.getServer()).getOwnerId();
+            viewer = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
+        }
+        return countAvailableResources(borya, viewer);
+    }
+
+    public static Map<String, Integer> countAvailableResources(BoryaEntity borya, ServerPlayer viewer) {
+        Container boryaBag = borya.bag();
+        Map<String, Integer> totals = countBag(boryaBag);
         if (!(borya.level() instanceof ServerLevel level)) {
             return totals;
         }
+        recordCarriedIntegrationItems(boryaBag, level.getServer());
+        countSophisticatedBackpackContents(boryaBag, totals, level.getServer());
 
         Set<BlockPos> countedContainers = new HashSet<>();
         for (BlockPos chestPos : ДеревянныеВещи.сундукиДома(borya, level)) {
@@ -152,7 +178,169 @@ public final class ResourceMonitor {
                 mergeCounts(totals, countBag(chest));
             }
         }
+
+        // Common materials in nearby Create Vaults are part of Borya's
+        // available stock. Protected rare resources remain excluded until
+        // the player explicitly permits their use.
+        // Vault contents are permission-filtered for the world owner. If the
+        // owner is offline or in another dimension, do not inspect or count
+        // Create storage on behalf of an unrelated player.
+        CreateRecipeCatalog.StorageSnapshot createStorage = viewer != null && viewer.serverLevel() == level
+                ? CreateRecipeCatalog.inspectNearbyVaults(level, borya.blockPosition(), viewer)
+                : new CreateRecipeCatalog.StorageSnapshot(false, List.of(), 0, "Владелец мира не в сети");
+        for (CreateRecipeCatalog.StorageItem stored : createStorage.items()) {
+            if (stored.protectedRare() || stored.count() <= 0) {
+                continue;
+            }
+            net.minecraft.resources.ResourceLocation itemId =
+                    net.minecraft.resources.ResourceLocation.tryParse(stored.itemId());
+            if (itemId == null) {
+                continue;
+            }
+            net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.get(itemId);
+            if (item == net.minecraft.world.item.Items.AIR) {
+                continue;
+            }
+            int remaining = stored.count();
+            int stackLimit = Math.max(1, item.getDefaultMaxStackSize());
+            while (remaining > 0) {
+                int amount = Math.min(remaining, stackLimit);
+                addStackCounts(totals, new ItemStack(item, amount));
+                remaining -= amount;
+            }
+        }
         return totals;
+    }
+
+    /**
+     * Records first-hand discovery when Borya carries an item from an optional
+     * integration. Home storage is deliberately excluded: merely owning a
+     * chest full of modded items must not make every integration appear known.
+     */
+    private static void recordCarriedIntegrationItems(Container bag, MinecraftServer server) {
+        if (bag == null || server == null) return;
+        for (int slot = 0; slot < bag.getContainerSize(); slot++) {
+            ItemStack stack = bag.getItem(slot);
+            if (!stack.isEmpty()) {
+                IntegrationManager.recordEncounterForItem(server, stack);
+            }
+        }
+    }
+
+    /**
+     * Includes contents of Sophisticated Backpacks carried in Borya's own bag.
+     * The optional API is accessed reflectively so the base mod has no linkage
+     * to Sophisticated Backpacks when that mod is absent.
+     */
+    private static void countSophisticatedBackpackContents(
+            Container source,
+            Map<String, Integer> totals,
+            MinecraftServer server
+    ) {
+        if (!ModCompat.isLoaded(ModCompat.SOPHISTICATED_BACKPACKS)) {
+            return;
+        }
+
+        try {
+            Class<?> wrapperClass = Class.forName(
+                    "net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper",
+                    false,
+                    ResourceMonitor.class.getClassLoader()
+            );
+            Method fromStack = wrapperClass.getMethod("fromStack", ItemStack.class);
+            java.util.Set<java.util.UUID> visited = new java.util.HashSet<>();
+
+            for (int slot = 0; slot < source.getContainerSize(); slot++) {
+                ItemStack stack = source.getItem(slot);
+                if (isSophisticatedBackpack(stack)) {
+                    countNestedBackpackContents(stack, wrapperClass, fromStack, totals, server, visited, 0);
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // An unsupported optional API version is ignored without affecting base inventories.
+        }
+    }
+
+    /**
+     * Reads nested backpacks as well as the first carried backpack. A UUID set
+     * prevents counting the same linked storage twice, and a small depth limit
+     * protects against malformed or cyclic nested-backpack data.
+     */
+    private static void countNestedBackpackContents(
+            ItemStack backpack,
+            Class<?> wrapperClass,
+            Method fromStack,
+            Map<String, Integer> totals,
+            MinecraftServer server,
+            java.util.Set<java.util.UUID> visited,
+            int depth
+    ) throws ReflectiveOperationException {
+        final int maxDepth = 4;
+        if (depth >= maxDepth || backpack.isEmpty()) {
+            return;
+        }
+
+        Object wrapper = fromStack.invoke(null, backpack);
+        if (wrapper == null) {
+            return;
+        }
+
+        try {
+            Object uuidValue = wrapperClass.getMethod("getContentsUuid").invoke(wrapper);
+            if (uuidValue instanceof java.util.Optional<?> optional
+                    && optional.orElse(null) instanceof java.util.UUID uuid
+                    && !visited.add(uuid)) {
+                return;
+            }
+        } catch (NoSuchMethodException ignored) {
+            // Older versions may not expose a storage UUID; the depth cap still applies.
+        }
+
+        Object handler = wrapperClass.getMethod("getInventoryHandler").invoke(wrapper);
+        if (handler == null) {
+            return;
+        }
+
+        IntegrationManager.recordUse(server, IntegrationManager.BACKPACKS);
+        Method getSlots = handler.getClass().getMethod("getSlots");
+        Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
+        int slots = ((Number) getSlots.invoke(handler)).intValue();
+        for (int slot = 0; slot < slots; slot++) {
+            Object value = getStackInSlot.invoke(handler, slot);
+            if (!(value instanceof ItemStack stack) || stack.isEmpty()) {
+                continue;
+            }
+            if (isSophisticatedBackpack(stack)) {
+                countNestedBackpackContents(
+                        stack, wrapperClass, fromStack, totals, server, visited, depth + 1
+                );
+            } else {
+                addStackCounts(totals, stack);
+            }
+        }
+    }
+
+    private static boolean isSophisticatedBackpack(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        var itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return itemId != null
+                && ModCompat.SOPHISTICATED_BACKPACKS.equals(itemId.getNamespace())
+                && itemId.getPath().contains("backpack");
+    }
+
+    private static void addStackCounts(Map<String, Integer> counts, ItemStack stack) {
+        int amount = stack.getCount();
+        String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+
+        if (stack.get(DataComponents.FOOD) != null) add(counts, "food", amount);
+        if (isWood(path)) add(counts, "wood", amount);
+        if (isStone(path)) add(counts, "stone", amount);
+        if (isMetal(path)) add(counts, "metals", amount);
+        if (isRare(path)) add(counts, "rare", amount);
+        if (isPlant(path) && stack.get(DataComponents.FOOD) == null) add(counts, "plants", amount);
+        if (isFuel(path)) add(counts, "fuel", amount);
     }
 
     private static boolean comesBefore(BlockPos left, BlockPos right) {
@@ -203,18 +391,7 @@ public final class ResourceMonitor {
 
         for (int slot = 0; slot < bag.getContainerSize(); slot++) {
             ItemStack stack = bag.getItem(slot);
-            if (stack.isEmpty()) continue;
-
-            int amount = stack.getCount();
-            String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-
-            if (stack.get(DataComponents.FOOD) != null) add(counts, "food", amount);
-            if (isWood(path)) add(counts, "wood", amount);
-            if (isStone(path)) add(counts, "stone", amount);
-            if (isMetal(path)) add(counts, "metals", amount);
-            if (isRare(path)) add(counts, "rare", amount);
-            if (isPlant(path) && stack.get(DataComponents.FOOD) == null) add(counts, "plants", amount);
-            if (isFuel(path)) add(counts, "fuel", amount);
+            if (!stack.isEmpty()) addStackCounts(counts, stack);
         }
         return counts;
     }

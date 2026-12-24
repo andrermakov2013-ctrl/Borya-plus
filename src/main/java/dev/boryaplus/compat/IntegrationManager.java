@@ -1,6 +1,9 @@
 package dev.boryaplus.compat;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
 import java.util.List;
@@ -18,33 +21,58 @@ public final class IntegrationManager {
     public static final String AERONAUTICS = "aeronautics";
     public static final String BACKPACKS = "backpacks";
     public static final String STEAM_N_RAILS = "steam_n_rails";
+    public static final String FARMERS_DELIGHT = "farmers_delight";
 
     private static final List<IntegrationDefinition> DEFINITIONS = List.of(
             new IntegrationDefinition(CREATE, "Create", ModCompat.CREATE),
             new IntegrationDefinition(AERONAUTICS, "Create: Aeronautics", ModCompat.CREATE_AERONAUTICS),
             new IntegrationDefinition(BACKPACKS, "Sophisticated Backpacks", ModCompat.SOPHISTICATED_BACKPACKS),
-            new IntegrationDefinition(STEAM_N_RAILS, "Create: Steam 'n' Rails", ModCompat.STEAM_N_RAILS)
+            new IntegrationDefinition(STEAM_N_RAILS, "Create: Steam 'n' Rails", ModCompat.STEAM_N_RAILS),
+            new IntegrationDefinition(FARMERS_DELIGHT, "Farmers Delight", ModCompat.FARMERS_DELIGHT)
     );
 
     private IntegrationManager() {
     }
 
     /**
-     * First world start with a companion mod records that Borya has seen it.
-     * This is intentionally separate from actual use and skill progression.
+     * Server startup does not count as discovery. An integration becomes
+     * visible only after a Borya adapter records a real encounter or use.
      */
     public static void onServerStarted(ServerStartedEvent event) {
-        MinecraftServer server = event.getServer();
-        IntegrationSaveData data = IntegrationSaveData.get(server);
-        for (IntegrationDefinition definition : DEFINITIONS) {
-            if (ModCompat.isLoaded(definition.modId())) {
-                data.markSeen(definition.id());
-            }
-        }
+        // Intentionally do not create history entries from mod presence alone.
     }
 
     public static List<IntegrationDefinition> definitions() {
         return DEFINITIONS;
+    }
+
+    /**
+     * Refreshes availability for integrations Borya has already discovered.
+     * This deliberately creates no records for mods he has never encountered.
+     */
+    public static void refreshAvailability(MinecraftServer server) {
+        IntegrationSaveData data = IntegrationSaveData.get(server);
+        for (IntegrationDefinition definition : DEFINITIONS) {
+            if (data.hasBeenSeen(definition.id())) {
+                data.refreshAvailability(definition.id(), isInstalled(definition.id()));
+            }
+        }
+    }
+
+    /**
+     * Delivers queued notices only when a nearby Borya can actually speak.
+     * Notices are persisted, so being away from Borya does not lose them.
+     */
+    public static Optional<AvailabilityNotice> consumeNextPendingNotice(MinecraftServer server) {
+        IntegrationSaveData data = IntegrationSaveData.get(server);
+        for (IntegrationDefinition definition : DEFINITIONS) {
+            String state = data.consumePendingNotice(definition.id());
+            if (!state.isBlank()) {
+                return Optional.of(new AvailabilityNotice(
+                        definition.id(), definition.displayName(), state));
+            }
+        }
+        return Optional.empty();
     }
 
     public static Optional<IntegrationDefinition> find(String integrationId) {
@@ -72,11 +100,61 @@ public final class IntegrationManager {
     }
 
     /**
-     * Records successful use. Adapters should call this after the actual
+     * Records first-hand discovery without granting experience or claiming
+     * that Borya has successfully used the integration.
+     *
+     * Adapters should call this only after Borya has genuinely encountered
+     * an integration feature in the world (for example, inspected a machine
+     * or recognized a supported workstation).
+     */
+    public static void recordEncounter(MinecraftServer server, String integrationId) {
+        if (isInstalled(integrationId) && isKnown(integrationId)) {
+            IntegrationSaveData.get(server).markSeen(integrationId);
+        }
+    }
+
+    /**
+     * Records discovery when Borya actually receives or picks up an item
+     * registered by an optional integration. Registry namespaces are used
+     * instead of optional-mod classes, so absent mods are never linked.
+     */
+    public static void recordEncounterForItem(MinecraftServer server, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return;
+        var key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (key == null) return;
+        String namespace = key.getNamespace();
+        for (IntegrationDefinition definition : DEFINITIONS) {
+            if (definition.modId().equals(namespace)) {
+                recordEncounter(server, definition.id());
+                return;
+            }
+        }
+    }
+
+    /**
+     * Records discovery when Borya comes close enough to inspect a block
+     * supplied by an optional integration. This is discovery only, not use.
+     */
+    public static void recordEncounterForBlock(MinecraftServer server, BlockState state) {
+        if (state == null || state.isAir()) return;
+        var key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if (key == null) return;
+        String namespace = key.getNamespace();
+        for (IntegrationDefinition definition : DEFINITIONS) {
+            if (definition.modId().equals(namespace)) {
+                recordEncounter(server, definition.id());
+                return;
+            }
+        }
+    }
+
+    /**
+     * Records successful use. Adapters must call this only after the actual
      * interaction succeeds, never merely when a screen or block is opened.
+     * Successful use also implies discovery.
      */
     public static void recordUse(MinecraftServer server, String integrationId) {
-        if (isInstalled(integrationId)) {
+        if (isInstalled(integrationId) && isKnown(integrationId)) {
             IntegrationSaveData.get(server).markUsed(integrationId);
         }
     }
@@ -86,7 +164,7 @@ public final class IntegrationManager {
             String integrationId
     ) {
         if (!isKnown(integrationId)) {
-            return new IntegrationSaveData.IntegrationProgress(false, false, 0, 0L, java.util.Set.of());
+            return new IntegrationSaveData.IntegrationProgress(false, false, 0, 0L, java.util.Set.of(), "", "");
         }
         return IntegrationSaveData.get(server).getProgress(integrationId);
     }
@@ -112,10 +190,37 @@ public final class IntegrationManager {
         }
     }
 
+    /**
+     * Adds experience to one named branch skill. Only server-side adapters
+     * should call this after Borya completes a real action successfully.
+     */
+    public static IntegrationSaveData.SkillProgress awardSkillExperience(
+            MinecraftServer server, String integrationId, String skillId, int amount
+    ) {
+        if (!isInstalled(integrationId) || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            return IntegrationSaveData.get(server).getSkillProgress(integrationId, skillId);
+        }
+        IntegrationSaveData data = IntegrationSaveData.get(server);
+        data.markUsed(integrationId);
+        return data.awardSkillExperience(integrationId, skillId, amount);
+    }
+
+    public static IntegrationSaveData.SkillProgress getSkillProgress(
+            MinecraftServer server, String integrationId, String skillId
+    ) {
+        if (!isKnown(integrationId) || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            return new IntegrationSaveData.SkillProgress(0, 0L, 0L);
+        }
+        return IntegrationSaveData.get(server).getSkillProgress(integrationId, skillId);
+    }
+
     private static boolean isKnown(String integrationId) {
         return find(integrationId).isPresent();
     }
 
     public record IntegrationDefinition(String id, String displayName, String modId) {
+    }
+
+    public record AvailabilityNotice(String integrationId, String displayName, String state) {
     }
 }

@@ -11,12 +11,19 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.item.ItemEntity;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Optional, reflection-only bridge to Create 6 processing recipes.
@@ -29,6 +36,12 @@ public final class CreateRecipeCatalog {
             "com.simibubi.create.content.processing.recipe.ProcessingRecipe";
     private static final int STATION_RADIUS = 12;
     private static final int STATION_VERTICAL_RANGE = 6;
+    private static final long VAULT_CACHE_TTL_TICKS = 20L;
+    private static final long CATALOG_CACHE_TTL_TICKS = 100L;
+    private static final int MAX_VAULT_CACHE_ENTRIES = 64;
+    private static final int MAX_CATALOG_CACHE_ENTRIES = 64;
+    private static final Map<String, CachedStorage> VAULT_CACHE = new java.util.LinkedHashMap<>();
+    private static final Map<String, CachedSnapshot> CATALOG_CACHE = new java.util.LinkedHashMap<>();
     private static final Map<String, StationDefinition> STATIONS = Map.ofEntries(
             Map.entry("millstone", new StationDefinition("Мельница", "Станция")),
             Map.entry("crushing_wheel_controller", new StationDefinition("Дробильные колёса", "Станция")),
@@ -51,13 +64,40 @@ public final class CreateRecipeCatalog {
     }
 
     public static Snapshot inspect(ServerLevel level, BlockPos center, int requestedLimit) {
+        int limit = Math.max(1, Math.min(8, requestedLimit));
+        BlockPos actualCenter = center == null ? level.getSharedSpawnPos() : center;
+        long gameTime = level.getGameTime();
+        String cacheKey = System.identityHashCode(level.getServer()) + "|" + level.dimension().location() + "|" + actualCenter.getX() + "|"
+                + actualCenter.getY() + "|" + actualCenter.getZ() + "|" + limit;
+        synchronized (CATALOG_CACHE) {
+            CachedSnapshot cached = CATALOG_CACHE.get(cacheKey);
+            if (cached != null && gameTime >= cached.gameTime()
+                    && gameTime - cached.gameTime() < CATALOG_CACHE_TTL_TICKS) {
+                return cached.snapshot();
+            }
+        }
+        Snapshot snapshot = inspectUncached(level, actualCenter, limit);
+        synchronized (CATALOG_CACHE) {
+            CATALOG_CACHE.put(cacheKey, new CachedSnapshot(gameTime, snapshot));
+            if (CATALOG_CACHE.size() > MAX_CATALOG_CACHE_ENTRIES) {
+                var iterator = CATALOG_CACHE.entrySet().iterator();
+                while (CATALOG_CACHE.size() > MAX_CATALOG_CACHE_ENTRIES && iterator.hasNext()) {
+                    iterator.next();
+                    iterator.remove();
+                }
+            }
+        }
+        return snapshot;
+    }
+
+    private static Snapshot inspectUncached(ServerLevel level, BlockPos center, int requestedLimit) {
+        int limit = Math.max(1, Math.min(8, requestedLimit));
         StationScan stationScan = scanStations(level, center);
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new Snapshot(false, false, 0, 0, List.of(), "Create не установлен.",
                     stationScan.total(), stationScan.stations());
         }
 
-        int limit = Math.max(1, Math.min(8, requestedLimit));
         try {
             ClassLoader loader = CreateRecipeCatalog.class.getClassLoader();
             Class<?> typeEnum = Class.forName(ALL_TYPES, false, loader);
@@ -141,6 +181,590 @@ public final class CreateRecipeCatalog {
             return new Snapshot(true, false, 0, 0, List.of(),
                     "Не удалось прочитать API Create (" + reason + ").",
                     stationScan.total(), stationScan.stations());
+        }
+    }
+
+
+    /**
+     * Looks up Create processing recipes by their actual registered output item.
+     * This is a read-only query: it never inserts items into machines or changes
+     * the world. The returned rows can be used to plan a later production order.
+     */
+    public static RecipeLookup findRecipesProducing(ServerLevel level, ResourceLocation outputId, int requestedLimit) {
+        if (!ModCompat.isLoaded(ModCompat.CREATE)) {
+            return new RecipeLookup(false, List.of(), "Create не установлен.");
+        }
+        int limit = Math.max(1, Math.min(12, requestedLimit));
+        try {
+            ClassLoader loader = CreateRecipeCatalog.class.getClassLoader();
+            Class<?> typeEnum = Class.forName(ALL_TYPES, false, loader);
+            Class<?> processingClass = Class.forName(PROCESSING_RECIPE, false, loader);
+            Method getType = typeEnum.getMethod("getType");
+            Method getId = typeEnum.getMethod("getId");
+            Method getAllRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class);
+            Method getOutputs = processingClass.getMethod("getRollableResultsAsItemStacks");
+            Method getDuration = processingClass.getMethod("getProcessingDuration");
+            Method getHeat = processingClass.getMethod("getRequiredHeat");
+            Method getFluids = processingClass.getMethod("getFluidIngredients");
+            List<RecipeView> matches = new ArrayList<>();
+            Object[] constants = typeEnum.getEnumConstants();
+            if (constants == null) {
+                return new RecipeLookup(false, List.of(), "Не удалось прочитать типы рецептов Create.");
+            }
+            for (Object constant : constants) {
+                Object rawType = getType.invoke(constant);
+                if (!(rawType instanceof RecipeType<?> recipeType)) continue;
+                Object rawRecipes = getAllRecipes.invoke(level.getRecipeManager(), recipeType);
+                if (!(rawRecipes instanceof List<?> recipes)) continue;
+                for (Object rawHolder : recipes) {
+                    if (!(rawHolder instanceof RecipeHolder<?> holder)) continue;
+                    Object recipe = holder.value();
+                    if (!processingClass.isInstance(recipe)) continue;
+                    Object rawOutputs = getOutputs.invoke(recipe);
+                    if (!(rawOutputs instanceof List<?> outputs)) continue;
+                    boolean matchesOutput = outputs.stream()
+                            .filter(ItemStack.class::isInstance)
+                            .map(ItemStack.class::cast)
+                            .anyMatch(stack -> !stack.isEmpty()
+                                    && BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(outputId));
+                    if (!matchesOutput) continue;
+                    Object rawId = getId.invoke(constant);
+                    int duration = ((Number) getDuration.invoke(recipe)).intValue();
+                    Object heat = getHeat.invoke(recipe);
+                    Object fluids = getFluids.invoke(recipe);
+                    int fluidCount = fluids instanceof List<?> list ? list.size() : 0;
+                    matches.add(new RecipeView(
+                            categoryLabel(String.valueOf(rawId)),
+                            holder.id().toString(),
+                            describeInputs(recipe),
+                            describeOutputs(rawOutputs),
+                            duration + " тиков; нагрев: " + String.valueOf(heat)
+                                    + "; жидкостных входов: " + fluidCount
+                    ));
+                    if (matches.size() >= limit) {
+                        matches.sort(Comparator.comparing(RecipeView::recipeId));
+                        return new RecipeLookup(true, matches, "");
+                    }
+                }
+            }
+            matches.sort(Comparator.comparing(RecipeView::recipeId));
+            return new RecipeLookup(true, matches,
+                    matches.isEmpty() ? "Рецептов Create с таким выходом не найдено." : "");
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return new RecipeLookup(false, List.of(),
+                    "Не удалось прочитать рецепты Create (" + error.getClass().getSimpleName() + ").");
+        }
+    }
+
+    public record RecipeLookup(boolean available, List<RecipeView> recipes, String message) {
+        public RecipeLookup {
+            recipes = recipes == null ? List.of() : List.copyOf(recipes);
+            message = message == null ? "" : message;
+        }
+    }
+
+
+    /**
+     * Reads nearby Create item vaults through NeoForge's generic item-handler
+     * capability. It never mutates inventories. Connected vault parts are
+     * de-duplicated by their controller position, and rare materials are
+     * reported separately as protected stock.
+     */
+    public static StorageSnapshot inspectNearbyVaults(ServerLevel level, BlockPos center, ServerPlayer viewer) {
+        if (!ModCompat.isLoaded(ModCompat.CREATE)) {
+            return new StorageSnapshot(false, List.of(), 0, "Create не установлен.");
+        }
+        if (center == null || viewer == null || viewer.serverLevel() != level) {
+            return new StorageSnapshot(true, List.of(), 0, "Нет доступного игрока для проверки прав на хранилища.");
+        }
+        long gameTime = level.getGameTime();
+        String cacheKey = System.identityHashCode(level.getServer()) + "|" + viewer.getUUID() + "|" + level.dimension().location() + "|" + center.getX() + "|"
+                + center.getY() + "|" + center.getZ();
+        synchronized (VAULT_CACHE) {
+            CachedStorage cached = VAULT_CACHE.get(cacheKey);
+            if (cached != null && gameTime >= cached.gameTime()
+                    && gameTime - cached.gameTime() < VAULT_CACHE_TTL_TICKS) {
+                return cached.snapshot();
+            }
+        }
+        StorageSnapshot snapshot = scanNearbyVaults(level, center, viewer);
+        synchronized (VAULT_CACHE) {
+            VAULT_CACHE.put(cacheKey, new CachedStorage(gameTime, snapshot));
+            if (VAULT_CACHE.size() > MAX_VAULT_CACHE_ENTRIES) {
+                var iterator = VAULT_CACHE.entrySet().iterator();
+                while (VAULT_CACHE.size() > MAX_VAULT_CACHE_ENTRIES && iterator.hasNext()) {
+                    iterator.next();
+                    iterator.remove();
+                }
+            }
+        }
+        return snapshot;
+    }
+
+    /**
+     * Transfers a requested common material from nearby Create Vaults directly
+     * into the requester's inventory. Both the source extraction and destination
+     * insertion are simulated first, so an incomplete order never consumes stock.
+     * Only loaded vaults are inspected and connected vault parts are de-duplicated.
+     */
+    public static TransferResult deliverFromNearbyVaults(ServerLevel level, BlockPos center,
+                                                           ServerPlayer requester, net.donila.friend.entity.BoryaEntity borya,
+                                                           String rawItemId, int amount) {
+        if (!ModCompat.isLoaded(ModCompat.CREATE)) {
+            return new TransferResult(false, 0, "Create не установлен.");
+        }
+        if (level == null || center == null || requester == null || borya == null || amount < 1
+                || requester.serverLevel() != level || borya.level() != level) {
+            return new TransferResult(false, 0, "Некорректный запрос на доставку.");
+        }
+        ResourceLocation itemId = ResourceLocation.tryParse(rawItemId);
+        if (itemId == null || !BuiltInRegistries.ITEM.containsKey(itemId)
+                || isProtectedRare(itemId.getPath())) {
+            return new TransferResult(false, 0, "Этот предмет нельзя заказывать через автоматическую доставку Create.");
+        }
+        Item requestedItem = BuiltInRegistries.ITEM.get(itemId);
+        List<DeliveryDestination> destinations = createBagDestinations(borya);
+        int alreadyAvailable = countItems(destinations, requestedItem);
+        if (alreadyAvailable >= amount) {
+            return new TransferResult(true, 0, amount, "");
+        }
+
+        int amountToFetch = amount - alreadyAvailable;
+        List<VaultInventory> vaults = findNearbyVaults(level, center, requester);
+        if (vaults.isEmpty()) {
+            String prefix = alreadyAvailable > 0
+                    ? "У меня уже есть " + alreadyAvailable + ", но " : "";
+            return new TransferResult(false, 0, alreadyAvailable,
+                    prefix + "рядом нет доступных хранилищ Create.");
+        }
+
+        List<Extraction> plan = new ArrayList<>();
+        int remaining = amountToFetch;
+        for (VaultInventory vault : vaults) {
+            IItemHandler source = vault.handler();
+            for (int slot = 0; slot < source.getSlots() && remaining > 0; slot++) {
+                ItemStack present = source.getStackInSlot(slot);
+                if (present.isEmpty() || !present.is(requestedItem)) continue;
+                ItemStack simulated = source.extractItem(slot, remaining, true);
+                if (simulated.isEmpty()) continue;
+                int take = Math.min(remaining, simulated.getCount());
+                plan.add(new Extraction(source, slot, take));
+                remaining -= take;
+            }
+            if (remaining == 0) break;
+        }
+        if (remaining > 0) {
+            String prefix = alreadyAvailable > 0
+                    ? "У меня уже есть " + alreadyAvailable + ", но " : "";
+            return new TransferResult(false, 0, alreadyAvailable,
+                    prefix + "в хранилищах Create недостаточно "
+                            + BuiltInRegistries.ITEM.get(itemId).getDescription().getString() + ".");
+
+        }
+
+        // Create materials belong to Borya first: his original finite bag is
+        // the primary destination, followed by any Sophisticated Backpacks he carries.
+        for (Extraction extraction : plan) {
+            ItemStack simulated = extraction.handler().extractItem(extraction.slot(), extraction.amount(), true);
+            if (simulated.isEmpty() || simulated.getCount() != extraction.amount()) {
+                return new TransferResult(false, 0, "Содержимое хранилища изменилось. Повтори заказ.");
+            }
+        }
+        // Simulate the complete requested quantity as one stack across every
+        // destination. This accounts for capacity shared across source fragments.
+        ItemStack destinationProbe = new ItemStack(requestedItem, amountToFetch);
+        for (DeliveryDestination destination : destinations) {
+            IItemHandler handler = destination.handler();
+            for (int slot = 0; slot < handler.getSlots() && !destinationProbe.isEmpty(); slot++) {
+                destinationProbe = handler.insertItem(slot, destinationProbe, true);
+            }
+            if (destinationProbe.isEmpty()) break;
+        }
+        if (!destinationProbe.isEmpty()) {
+            return new TransferResult(false, 0, alreadyAvailable,
+                    "Мой мешок и рюкзаки заполнены. Освободи место или улучши вместимость.");
+        }
+
+        List<ExtractedItem> extractedItems = new ArrayList<>();
+        for (Extraction extraction : plan) {
+            ItemStack extracted = extraction.handler().extractItem(
+                    extraction.slot(), extraction.amount(), false);
+            if (extracted.isEmpty() || extracted.getCount() != extraction.amount()) {
+                rollbackExtracted(level, center, extractedItems);
+                if (!extracted.isEmpty()) {
+                    ItemStack remainderStack = extraction.handler().insertItem(extraction.slot(), extracted, false);
+                    if (!remainderStack.isEmpty()) {
+                        level.addFreshEntity(new ItemEntity(level, center.getX() + 0.5,
+                                center.getY() + 0.5, center.getZ() + 0.5, remainderStack));
+                    }
+                }
+                return new TransferResult(false, 0, "Хранилище изменилось во время передачи. Заказ не завершён.");
+            }
+            extractedItems.add(new ExtractedItem(extraction.handler(), extraction.slot(), extracted));
+        }
+
+        int delivered = 0;
+        boolean usedSophisticatedBackpack = false;
+        for (ExtractedItem entry : extractedItems) {
+            ItemStack remainderStack = entry.stack().copy();
+            for (DeliveryDestination destination : destinations) {
+                IItemHandler handler = destination.handler();
+                for (int slot = 0; slot < handler.getSlots() && !remainderStack.isEmpty(); slot++) {
+                    int before = remainderStack.getCount();
+                    remainderStack = handler.insertItem(slot, remainderStack, false);
+                    if (destination.backpack() && remainderStack.getCount() < before) {
+                        usedSophisticatedBackpack = true;
+                    }
+                }
+                if (remainderStack.isEmpty()) break;
+            }
+            if (!remainderStack.isEmpty()) {
+                level.addFreshEntity(new ItemEntity(level, borya.getX(), borya.getY() + 0.5,
+                        borya.getZ(), remainderStack));
+            }
+            delivered += entry.stack().getCount() - remainderStack.getCount();
+        }
+        if (usedSophisticatedBackpack) {
+            IntegrationManager.recordUse(level.getServer(), IntegrationManager.BACKPACKS);
+            IntegrationManager.awardSkillExperience(
+                    level.getServer(), IntegrationManager.BACKPACKS, "capacity", 2);
+            IntegrationManager.awardSkillExperience(
+                    level.getServer(), IntegrationManager.BACKPACKS, "logistics", 5);
+        }
+
+        synchronized (VAULT_CACHE) {
+            VAULT_CACHE.clear();
+        }
+        if (delivered > 0) {
+            IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
+        }
+        return new TransferResult(true, delivered, alreadyAvailable, "");
+    }
+
+    private static List<VaultInventory> findNearbyVaults(
+            ServerLevel level, BlockPos center, ServerPlayer recipient) {
+        List<VaultInventory> result = new ArrayList<>();
+        Set<BlockPos> controllers = new java.util.HashSet<>();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int x = center.getX() - STATION_RADIUS; x <= center.getX() + STATION_RADIUS; x++) {
+            for (int y = Math.max(level.getMinBuildHeight(), center.getY() - STATION_VERTICAL_RANGE);
+                 y <= Math.min(level.getMaxBuildHeight() - 1, center.getY() + STATION_VERTICAL_RANGE); y++) {
+                for (int z = center.getZ() - STATION_RADIUS; z <= center.getZ() + STATION_RADIUS; z++) {
+                    cursor.set(x, y, z);
+                    if (!level.isLoaded(cursor)) continue;
+                    ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(cursor).getBlock());
+                    if (blockId == null || !"create".equals(blockId.getNamespace())
+                            || !"item_vault".equals(blockId.getPath())) continue;
+                    BlockPos pos = cursor.immutable();
+                    // Respect the requester's normal block-interaction permissions.
+                    // This lets claim/protection integrations veto access before
+                    // the item-handler capability is queried or mutated.
+                    if (!recipient.mayInteract(level, pos)) continue;
+                    var blockEntity = level.getBlockEntity(pos);
+                    if (blockEntity == null) continue;
+                    BlockPos controller = pos;
+                    try {
+                        Object rawController = blockEntity.getClass().getMethod("getController").invoke(blockEntity);
+                        if (rawController instanceof BlockPos controllerPos) controller = controllerPos;
+                    } catch (ReflectiveOperationException | LinkageError ignored) {
+                        // Fall back to the local vault part on Create versions without a controller accessor.
+                    }
+                    if (!level.isLoaded(controller) || controllers.contains(controller)
+                            || !recipient.mayInteract(level, controller)) continue;
+                    IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, controller, null);
+                    if (handler == null && !controller.equals(pos)) {
+                        handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+                    }
+                    if (handler != null) {
+                        controllers.add(controller);
+                        result.add(new VaultInventory(controller, handler));
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private static void rollbackExtracted(ServerLevel level, BlockPos fallback, List<ExtractedItem> extracted) {
+        for (ExtractedItem entry : extracted) {
+            ItemStack remainderStack = entry.handler().insertItem(entry.slot(), entry.stack().copy(), false);
+            if (!remainderStack.isEmpty()) {
+                level.addFreshEntity(new ItemEntity(level, fallback.getX() + 0.5,
+                        fallback.getY() + 0.5, fallback.getZ() + 0.5, remainderStack));
+            }
+        }
+    }
+
+    public static boolean isProtectedRareItem(String rawItemId) {
+        ResourceLocation id = ResourceLocation.tryParse(rawItemId);
+        return id == null || isProtectedRare(id.getPath());
+    }
+
+    public record TransferResult(boolean success, int delivered, int alreadyAvailable, String message) {
+        public TransferResult(boolean success, int delivered, String message) {
+            this(success, delivered, 0, message);
+        }
+
+        public TransferResult {
+            delivered = Math.max(0, delivered);
+            alreadyAvailable = Math.max(0, alreadyAvailable);
+            message = message == null ? "" : message;
+        }
+    }
+
+    private record VaultInventory(BlockPos controller, IItemHandler handler) {
+    }
+
+    private record DeliveryDestination(IItemHandler handler, boolean backpack) {
+    }
+
+    private static List<DeliveryDestination> createBagDestinations(
+            net.donila.friend.entity.BoryaEntity borya) {
+        List<DeliveryDestination> destinations = new ArrayList<>();
+        destinations.add(new DeliveryDestination(new ContainerItemHandler(borya.bag()), false));
+        if (!ModCompat.isLoaded(ModCompat.SOPHISTICATED_BACKPACKS)) return destinations;
+
+        try {
+            Class<?> wrapperClass = Class.forName(
+                    "net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper",
+                    false, CreateRecipeCatalog.class.getClassLoader());
+            Method fromStack = wrapperClass.getMethod("fromStack", ItemStack.class);
+            Set<java.util.UUID> visited = new java.util.HashSet<>();
+            Container bag = borya.bag();
+            for (int slot = 0; slot < bag.getContainerSize(); slot++) {
+                ItemStack stack = bag.getItem(slot);
+                if (isSophisticatedBackpack(stack)) {
+                    addBackpackDestinations(stack, wrapperClass, fromStack, destinations, visited, 0);
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // Unsupported optional API versions leave the original Borya bag fully usable.
+        }
+        return destinations;
+    }
+
+    private static int countItems(List<DeliveryDestination> destinations, Item requestedItem) {
+        long total = 0L;
+        for (DeliveryDestination destination : destinations) {
+            IItemHandler handler = destination.handler();
+            for (int slot = 0; slot < handler.getSlots(); slot++) {
+                ItemStack stack = handler.getStackInSlot(slot);
+                if (!stack.isEmpty() && stack.is(requestedItem)) {
+                    total += stack.getCount();
+                    if (total >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+                }
+            }
+        }
+        return (int) total;
+    }
+
+    private static void addBackpackDestinations(
+            ItemStack backpack,
+            Class<?> wrapperClass,
+            Method fromStack,
+            List<DeliveryDestination> destinations,
+            Set<java.util.UUID> visited,
+            int depth
+    ) throws ReflectiveOperationException {
+        if (backpack.isEmpty() || depth >= 4) return;
+        Object wrapper = fromStack.invoke(null, backpack);
+        if (wrapper == null) return;
+
+        try {
+            Object uuidValue = wrapperClass.getMethod("getContentsUuid").invoke(wrapper);
+            if (uuidValue instanceof java.util.Optional<?> optional
+                    && optional.orElse(null) instanceof java.util.UUID uuid
+                    && !visited.add(uuid)) return;
+        } catch (NoSuchMethodException ignored) {
+            // Older versions may not expose storage UUIDs; the depth cap remains.
+        }
+
+        Object rawHandler = wrapperClass.getMethod("getInventoryHandler").invoke(wrapper);
+        if (!(rawHandler instanceof IItemHandler handler)) return;
+        destinations.add(new DeliveryDestination(handler, true));
+
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            ItemStack nested = handler.getStackInSlot(slot);
+            if (isSophisticatedBackpack(nested)) {
+                addBackpackDestinations(nested, wrapperClass, fromStack, destinations, visited, depth + 1);
+            }
+        }
+    }
+
+    private static boolean isSophisticatedBackpack(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return itemId != null
+                && ModCompat.SOPHISTICATED_BACKPACKS.equals(itemId.getNamespace())
+                && itemId.getPath().contains("backpack");
+    }
+
+    private record Extraction(IItemHandler handler, int slot, int amount) {
+    }
+
+    private record ExtractedItem(IItemHandler handler, int slot, ItemStack stack) {
+    }
+
+    /**
+     * Adapts the original McFriend Container bag to NeoForge's item-handler
+     * contract. Simulation is side-effect free; extraction is disabled because
+     * this adapter is used only as a destination for Create deliveries.
+     */
+    private static final class ContainerItemHandler implements IItemHandler {
+        private final Container container;
+
+        private ContainerItemHandler(Container container) {
+            this.container = container;
+        }
+
+        @Override
+        public int getSlots() {
+            return container.getContainerSize();
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            return slot >= 0 && slot < getSlots() ? container.getItem(slot) : ItemStack.EMPTY;
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            if (stack.isEmpty() || slot < 0 || slot >= getSlots() || !container.canPlaceItem(slot, stack)) {
+                return stack;
+            }
+
+            ItemStack existing = container.getItem(slot);
+            if (!existing.isEmpty() && !ItemStack.isSameItemSameComponents(existing, stack)) {
+                return stack;
+            }
+
+            int limit = Math.min(container.getMaxStackSize(), stack.getMaxStackSize());
+            int current = existing.isEmpty() ? 0 : existing.getCount();
+            int accepted = Math.min(stack.getCount(), Math.max(0, limit - current));
+            if (accepted <= 0) return stack;
+
+            if (!simulate) {
+                ItemStack updated = existing.isEmpty() ? stack.copy() : existing.copy();
+                if (existing.isEmpty()) updated.setCount(accepted);
+                else updated.grow(accepted);
+                container.setItem(slot, updated);
+                container.setChanged();
+            }
+
+            if (accepted == stack.getCount()) return ItemStack.EMPTY;
+            ItemStack remainder = stack.copy();
+            remainder.shrink(accepted);
+            return remainder;
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return ItemStack.EMPTY;
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return container.getMaxStackSize();
+        }
+
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return slot >= 0 && slot < getSlots() && container.canPlaceItem(slot, stack);
+        }
+    }
+
+    private static StorageSnapshot scanNearbyVaults(ServerLevel level, BlockPos center, ServerPlayer viewer) {
+        Map<String, Integer> common = new java.util.TreeMap<>();
+        Map<String, Integer> protectedRare = new java.util.TreeMap<>();
+        Set<BlockPos> controllers = new java.util.HashSet<>();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        int inspected = 0;
+        for (int x = center.getX() - STATION_RADIUS; x <= center.getX() + STATION_RADIUS; x++) {
+            for (int y = Math.max(level.getMinBuildHeight(), center.getY() - STATION_VERTICAL_RANGE);
+                 y <= Math.min(level.getMaxBuildHeight() - 1, center.getY() + STATION_VERTICAL_RANGE); y++) {
+                for (int z = center.getZ() - STATION_RADIUS; z <= center.getZ() + STATION_RADIUS; z++) {
+                    cursor.set(x, y, z);
+                    if (!level.isLoaded(cursor)) continue;
+                    ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(cursor).getBlock());
+                    if (blockId == null || !"create".equals(blockId.getNamespace())
+                            || !"item_vault".equals(blockId.getPath())) continue;
+                    BlockPos pos = cursor.immutable();
+                    // Do not reveal storage contents through the tablet or commands
+                    // unless the requesting player may interact with this vault.
+                    if (!viewer.mayInteract(level, pos)) continue;
+                    var blockEntity = level.getBlockEntity(pos);
+                    if (blockEntity == null) continue;
+                    BlockPos controller = pos;
+                    try {
+                        Object rawController = blockEntity.getClass().getMethod("getController").invoke(blockEntity);
+                        if (rawController instanceof BlockPos controllerPos) controller = controllerPos;
+                    } catch (ReflectiveOperationException | LinkageError ignored) {
+                        // Older Create builds may expose only the local vault inventory.
+                    }
+                    if (!level.isLoaded(controller) || !viewer.mayInteract(level, controller)) continue;
+                    IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, controller, null);
+                    // Some Create builds expose the combined handler on the controller,
+                    // while others expose it from the scanned vault part. Try the local
+                    // part before giving up, then de-duplicate only after a handler exists.
+                    if (handler == null && !controller.equals(pos)) {
+                        handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+                    }
+                    if (handler == null || !controllers.add(controller)) continue;
+                    inspected++;
+                    for (int slot = 0; slot < handler.getSlots(); slot++) {
+                        ItemStack stack = handler.getStackInSlot(slot);
+                        if (stack.isEmpty()) continue;
+                        ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                        if (itemId == null) continue;
+                        String key = itemId.toString();
+                        Map<String, Integer> target = isProtectedRare(itemId.getPath()) ? protectedRare : common;
+                        target.merge(key, stack.getCount(), Integer::sum);
+                    }
+                }
+            }
+        }
+        List<StorageItem> rows = common.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry::getKey))
+                .limit(12).map(e -> new StorageItem(e.getKey(), e.getValue(), false)).toList();
+        List<StorageItem> rareRows = protectedRare.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry::getKey))
+                .limit(12).map(e -> new StorageItem(e.getKey(), e.getValue(), true)).toList();
+        List<StorageItem> all = new ArrayList<>(rows);
+        all.addAll(rareRows);
+        // Reading a real Create vault is the first successful interaction with
+        // this integration. Do not mark it as used merely because Create is installed.
+        if (inspected > 0 && level.getServer() != null) {
+            IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
+        }
+        return new StorageSnapshot(true, all, inspected,
+                inspected == 0 ? "Рядом не найдено доступных хранилищ Create." : "");
+    }
+
+    private static boolean isProtectedRare(String path) {
+        return path.contains("diamond") || path.contains("emerald") || path.contains("netherite")
+                || path.contains("ancient_debris") || path.contains("echo_shard")
+                || path.contains("amethyst_shard") || path.contains("dragon_egg")
+                || path.contains("nether_star") || path.contains("elytra");
+    }
+
+    private record CachedStorage(long gameTime, StorageSnapshot snapshot) {
+    }
+
+    private record CachedSnapshot(long gameTime, Snapshot snapshot) {
+    }
+
+    public record StorageItem(String itemId, int count, boolean protectedRare) {
+        public StorageItem {
+            itemId = itemId == null ? "" : itemId;
+            count = Math.max(0, count);
+        }
+    }
+
+    public record StorageSnapshot(boolean available, List<StorageItem> items, int vaults, String message) {
+        public StorageSnapshot {
+            items = items == null ? List.of() : List.copyOf(items);
+            vaults = Math.max(0, vaults);
+            message = message == null ? "" : message;
         }
     }
 
@@ -282,10 +906,78 @@ public final class CreateRecipeCatalog {
                         hit.role(),
                         hit.x(),
                         hit.y(),
-                        hit.z()
+                        hit.z(),
+                        stationStatus(level, new BlockPos(hit.x(), hit.y(), hit.z()))
                 ))
                 .toList();
         return new StationScan(hits.size(), rows);
+    }
+
+    /**
+     * Reports real processing state for Create's press, mixer and millstone.
+     * Other kinetic stations report rotation only. Reflection keeps Create
+     * optional for users who install the base mod without it.
+     */
+    private static String stationStatus(ServerLevel level, BlockPos pos) {
+        var blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) return "Нет блока-объекта";
+        try {
+            ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
+            String path = blockId == null ? "" : blockId.getPath();
+            boolean createBlock = blockId != null && "create".equals(blockId.getNamespace());
+            if (createBlock && "crushing_wheel_controller".equals(path)) {
+                Object occupied = blockEntity.getClass().getMethod("hasEntity").invoke(blockEntity);
+                if (Boolean.TRUE.equals(occupied)) return "Дробилка обрабатывает предмет";
+            }
+
+            Method getSpeed = blockEntity.getClass().getMethod("getSpeed");
+            Object rawSpeed = getSpeed.invoke(blockEntity);
+            if (!(rawSpeed instanceof Number speed)) return "Состояние не определяется";
+            boolean rotating = Math.abs(speed.doubleValue()) > 0.001;
+
+            if (createBlock && "mechanical_press".equals(path)) {
+                Object behaviour = blockEntity.getClass().getField("pressingBehaviour").get(blockEntity);
+                boolean running = behaviour != null
+                        && behaviour.getClass().getField("running").getBoolean(behaviour);
+                if (running) return rotating
+                        ? "Пресс выполняет операцию" : "Пресс остановлен во время операции";
+            } else if (createBlock && "mechanical_mixer".equals(path)) {
+                boolean running = blockEntity.getClass().getField("running").getBoolean(blockEntity);
+                if (running) return rotating
+                        ? "Миксер выполняет операцию" : "Миксер остановлен во время операции";
+            } else if (createBlock && "millstone".equals(path)) {
+                int timer = blockEntity.getClass().getField("timer").getInt(blockEntity);
+                Object input = blockEntity.getClass().getField("inputInv").get(blockEntity);
+                Object output = blockEntity.getClass().getField("outputInv").get(blockEntity);
+                int inputCount = countItemsInHandler(input);
+                int outputCount = countItemsInHandler(output);
+                if (timer > 0) return rotating
+                        ? "Мельница обрабатывает предметы (вход: " + inputCount + ", выход: " + outputCount + ")"
+                        : "Мельница ожидает вращения (вход: " + inputCount + ")";
+                if (outputCount > 0) return "Готовый результат ожидает выгрузки: " + outputCount + " предметов";
+                if (inputCount > 0) return rotating
+                        ? "Мельница готовит обработку: " + inputCount + " предметов"
+                        : "Предметы ожидают запуска мельницы: " + inputCount;
+            }
+            return rotating ? "Есть вращение" : "Нет вращения";
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // Non-kinetic components and incompatible Create versions fall back safely.
+        }
+        return "Состояние не определяется";
+    }
+
+    private static int countItemsInHandler(Object handler) throws ReflectiveOperationException {
+        if (handler == null) return 0;
+        Method getSlots = handler.getClass().getMethod("getSlots");
+        Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
+        Object rawSlots = getSlots.invoke(handler);
+        if (!(rawSlots instanceof Number slots)) return 0;
+        int total = 0;
+        for (int slot = 0; slot < slots.intValue(); slot++) {
+            Object stack = getStackInSlot.invoke(handler, slot);
+            if (stack instanceof ItemStack item && !item.isEmpty()) total += item.getCount();
+        }
+        return total;
     }
 
     private static String trim(String value, int maxLength) {
@@ -311,10 +1003,11 @@ public final class CreateRecipeCatalog {
         }
     }
 
-    public record StationView(String name, String role, int x, int y, int z) {
+    public record StationView(String name, String role, int x, int y, int z, String status) {
         public StationView {
             name = name == null ? "" : name;
             role = role == null ? "" : role;
+            status = status == null ? "Состояние неизвестно" : status;
         }
 
         public String coordinates() {

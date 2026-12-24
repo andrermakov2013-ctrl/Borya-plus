@@ -1,6 +1,8 @@
 package dev.boryaplus.order;
 
 import dev.boryaplus.data.BoryaWorldData;
+import dev.boryaplus.compat.CreateRecipeCatalog;
+import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.wood.Request;
@@ -39,7 +41,9 @@ public final class OrderExecutionMonitor {
                 .filter(order -> "WOOD".equals(order.executionAction())
                         || "FOOD".equals(order.executionAction()))
                 .toList();
-        if (running.isEmpty()) {
+        boolean hasCreateMaterialOrders = data.getCreateMaterialOrders().stream()
+                .anyMatch(BoryaWorldData.CreateMaterialOrder::isOpen);
+        if (running.isEmpty() && !hasCreateMaterialOrders) {
             return;
         }
 
@@ -47,6 +51,8 @@ public final class OrderExecutionMonitor {
         if (borya == null) {
             return;
         }
+
+        executeCreateMaterialOrders(server, data, borya);
 
         Request request = borya.дрова();
         long gameTime = server.overworld().getGameTime();
@@ -94,6 +100,70 @@ public final class OrderExecutionMonitor {
                 boolean delivered = data.finishFoodExecution(order.id(), executorId, foodAfter);
                 notifyPlayers(server, order, delivered);
             }
+        }
+    }
+
+    /**
+     * Create material orders are fulfilled only when Borya is beside their
+     * requester, a loaded nearby vault contains the full amount, and his own
+     * finite bag has enough room. No rare materials are withdrawn.
+     */
+    private static void executeCreateMaterialOrders(
+            MinecraftServer server,
+            BoryaWorldData data,
+            BoryaEntity borya
+    ) {
+        if (!(borya.level() instanceof net.minecraft.server.level.ServerLevel level)
+                || !borya.isAlive() || borya.isSleeping() || borya.вОбмороке()) {
+            return;
+        }
+
+        boolean explainedBlocker = false;
+        for (BoryaWorldData.CreateMaterialOrder order : data.getCreateMaterialOrders()) {
+            if (!order.isOpen()) continue;
+            ServerPlayer requester = server.getPlayerList().getPlayer(order.requesterId());
+            if (requester == null || requester.serverLevel() != level
+                    || borya.distanceToSqr(requester) > 36.0) {
+                continue;
+            }
+
+            CreateRecipeCatalog.TransferResult result = CreateRecipeCatalog.deliverFromNearbyVaults(
+                    level, borya.blockPosition(), requester, borya, order.itemId(), order.amount());
+            if (!result.success()) {
+                boolean noticeChanged = data.updateCreateMaterialOrderNotice(order.id(), result.message());
+                if (noticeChanged && !explainedBlocker) {
+                    borya.bubble().сказать("Пока не могу выполнить заказ Create #" + order.id()
+                            + ". " + result.message());
+                    explainedBlocker = true;
+                }
+                continue;
+            }
+            if (!data.completeCreateMaterialOrder(order.id())) continue;
+
+            // Award progression only after the vault transfer has succeeded and
+            // the persistent order has been marked complete.
+            IntegrationManager.recordUse(server, IntegrationManager.CREATE);
+            IntegrationManager.awardSkillExperience(
+                    server, IntegrationManager.CREATE, "automation", 5
+            );
+
+            String itemName = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getOptional(net.minecraft.resources.ResourceLocation.tryParse(order.itemId()))
+                    .map(item -> item.getDescription().getString()).orElse(order.itemId());
+            int totalInBoryaInventory = result.alreadyAvailable() + result.delivered();
+            if (result.alreadyAvailable() > 0 && result.delivered() > 0) {
+                borya.bubble().сказать("У меня уже было " + result.alreadyAvailable() + " × " + itemName
+                        + ", а из Create я забрал ещё " + result.delivered() + " и положил в свой мешок.");
+            } else if (result.alreadyAvailable() > 0) {
+                borya.bubble().сказать("Все " + result.alreadyAvailable() + " × " + itemName
+                        + " уже были у меня в мешке и рюкзаках. Заказ выполнен.");
+            } else {
+                borya.bubble().сказать("Забрал из хранилища Create " + result.delivered()
+                        + " × " + itemName + " и положил к себе в мешок.");
+            }
+            requester.sendSystemMessage(Component.literal("Боря выполнил заказ Create #"
+                    + order.id() + ": у него теперь " + totalInBoryaInventory + " × " + itemName
+                    + " в собственном инвентаре."));
         }
     }
 

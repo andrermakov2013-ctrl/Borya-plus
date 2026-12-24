@@ -120,7 +120,7 @@ public record BoryaTabletStatePayload(
             buffer.writeVarInt(supply.amount());
             buffer.writeVarInt(supply.threshold());
         }
-        int integrationSize = Math.min(this.integrations.size(), 4);
+        int integrationSize = Math.min(this.integrations.size(), 5);
         buffer.writeVarInt(integrationSize);
         for (int i = 0; i < integrationSize; i++) {
             IntegrationView integration = this.integrations.get(i);
@@ -156,6 +156,7 @@ public record BoryaTabletStatePayload(
             buffer.writeVarInt(station.x());
             buffer.writeVarInt(station.y());
             buffer.writeVarInt(station.z());
+            buffer.writeUtf(station.status(), 48);
         }
     }
 
@@ -200,7 +201,7 @@ public record BoryaTabletStatePayload(
             int threshold = Math.max(0, buffer.readVarInt());
             supplies.add(new SupplyView(id, label, amount, threshold));
         }
-        int integrationSize = Math.max(0, Math.min(4, buffer.readVarInt()));
+        int integrationSize = Math.max(0, Math.min(5, buffer.readVarInt()));
         List<IntegrationView> integrations = new ArrayList<>(integrationSize);
         for (int i = 0; i < integrationSize; i++) {
             String id = buffer.readUtf(32);
@@ -236,7 +237,8 @@ public record BoryaTabletStatePayload(
                     buffer.readUtf(32),
                     buffer.readVarInt(),
                     buffer.readVarInt(),
-                    buffer.readVarInt()
+                    buffer.readVarInt(),
+                    buffer.readUtf(48)
             ));
         }
         return new BoryaTabletStatePayload(
@@ -299,10 +301,11 @@ public record BoryaTabletStatePayload(
         }
     }
 
-    public record CreateStationView(String name, String role, int x, int y, int z) {
+    public record CreateStationView(String name, String role, int x, int y, int z, String status) {
         public CreateStationView {
             name = name == null ? "" : name;
             role = role == null ? "" : role;
+            status = status == null ? "Состояние неизвестно" : status;
         }
 
         public String coordinates() {

@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="[4,)"
-license="All Rights Reserved"
+license="All Rights Reserved; non-commercial permission for modifications and ports, see LICENSE and docs/AUTHOR_PERMISSION.md"
 issueTrackerURL="https://github.com/andrermakov2013-ctrl/Borya-plus/issues"
 
 [[mods]]
@@ -35,7 +35,7 @@ ordering="AFTER"
 side="BOTH"
 
 [[dependencies.boryaplus]]
-modId="create_aeronautics"
+modId="aeronautics"
 type="optional"
 versionRange="[0,)"
 ordering="AFTER"
@@ -64,6 +64,13 @@ side="BOTH"
 
 [[dependencies.boryaplus]]
 modId="railways"
+type="optional"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.boryaplus]]
+modId="farmersdelight"
 type="optional"
 versionRange="[0,)"
 ordering="AFTER"

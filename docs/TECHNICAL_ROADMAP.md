@@ -1,14 +1,16 @@
-# Borya Plus — технический план
+# Borya Plus — технический план / Technical Roadmap
+
+## Русский
 
 Целевая платформа: Minecraft 1.21.1, NeoForge 21.1.x, Java 21.
 
-## 1. Цель проекта
+### 1. Цель проекта
 
 Borya Plus — единый самостоятельный мод с оригинальным Борей внутри. McFriend не должен устанавливаться отдельно. Главный принцип: расширять оригинального персонажа, сохраняя его характер, модель, анимации, мимику, диалоги, интерфейсы и существующие игровые системы.
 
 Разработка ведётся в пределах подтверждённого публичного разрешения автора. Авторство DoNila и история происхождения изменений должны сохраняться. Проект не монетизируется.
 
-## 2. Базовый мод и необязательные интеграции
+### 2. Базовый мод и необязательные интеграции
 
 Обязательны только Minecraft 1.21.1 и NeoForge подходящей версии. Дополнительные моды являются необязательными интеграциями: отсутствие любого из них не должно мешать запуску Borya Plus или базовым занятиям Бори.
 
@@ -17,18 +19,18 @@ Borya Plus — единый самостоятельный мод с ориги�
 - Create: Aeronautics — физические конструкции и воздушный транспорт.
 - Sable — библиотека/физическая основа, используемая соответствующей сборкой Aeronautics.
 - Sophisticated Backpacks и Sophisticated Core — рюкзаки и их улучшения.
-- Create: Steam 'n' Rails для целевой сборки 1.21.1 NeoForge — железнодорожные системы. Используем отдельный NeoForge-порт Porters-of-Railways; подтверждённый mod ID — railways. Совместимость с выбранной версией Create проверяется отдельно.
+- Create: Steam 'n' Rails для целевой сборки 1.21.1 NeoForge — железнодорожные системы. Используется отдельный NeoForge-порт Porters-of-Railways; подтверждённый mod ID — `railways`. Совместимость с выбранной версией Create проверяется отдельно.
 
 Наличие мода не означает, что его функции автоматически доступны Боре. Интеграция считается открытой в интерфейсе только после того, как Боря хотя бы один раз обнаружил и зарегистрировал её использование в сохранении мира.
 
-## 3. Обнаружение и постоянная память интеграций
+### 3. Обнаружение и постоянная память интеграций
 
 Borya Plus проверяет наличие известных дополнительных модов при запуске и во время инициализации соответствующих интеграций.
 
 Для каждого интеграционного модуля хранить собственные данные:
-- everSeen — мод хотя бы однажды был обнаружен в этом мире;
-- everUsed — Боря хотя бы однажды успешно воспользовался интеграцией;
-- firstSeenVersion и lastSeenVersion — диагностическая информация о версиях;
+- `everSeen` — мод хотя бы однажды был обнаружен в этом мире;
+- `everUsed` — Боря хотя бы однажды успешно воспользовался интеграцией;
+- `firstSeenVersion` и `lastSeenVersion` — диагностическая информация о версиях;
 - уровень ветки навыков и накопленный опыт;
 - открытые способности и достижения;
 - сохранённые настройки и доступные Боре производственные/логистические знания;
@@ -45,7 +47,7 @@ Borya Plus проверяет наличие известных дополнит
 
 Не удалять сохранённые данные интеграции только потому, что мод отсутствует. Не пытаться загружать классы или API отсутствующего мода.
 
-## 4. Реплики и визуальное состояние
+### 4. Реплики и визуальное состояние
 
 Реплики должны соответствовать характеру Бори, быть разнообразными и не повторяться при каждом запуске. Примеры направления:
 - Create: «Эй, куда исчез Create? Верни его обратно! Мне очень понравилось работать с этими механизмами!»
@@ -55,7 +57,7 @@ Borya Plus проверяет наличие известных дополнит
 
 При возвращении мода Боря может отреагировать отдельной положительной репликой. Выбор фраз должен учитывать, что Боря действительно встречал этот мод раньше. Не спамить сообщениями при каждом тике или повторном входе в мир: использовать cooldown или флаг уже показанной реакции на текущий эпизод отсутствия.
 
-## 5. Интерфейс и анимации
+### 5. Интерфейс и анимации
 
 Расширять существующее круговое меню навыков, не заменять его новым экраном и не удалять оригинальные иконки/анимации.
 
@@ -75,32 +77,32 @@ Borya Plus проверяет наличие известных дополнит
 - Отсутствующая интеграция отображается приглушённой; её прогресс остаётся читаемым, а действия недоступны.
 - Не менять оригинальную модель, глаза, мимику, движения, диалоги и существующие ветки навыков без отдельной необходимости и тестов.
 
-## 6. Архитектура кода
+### 6. Архитектура кода
 
 Предлагаемые пакеты:
-- dev.boryaplus.entity — оригинальный персонаж и его поведение.
-- dev.boryaplus.inventory — существующий инвентарь и экипировка.
-- dev.boryaplus.tasks — заказы, этапы, прогресс и восстановление.
-- dev.boryaplus.skills — навыки Бори.
-- dev.boryaplus.logistics — поиск хранилищ, перенос и разгрузка.
-- dev.boryaplus.compat — реестр интеграций, обнаружение, состояния и адаптеры.
-- dev.boryaplus.compat.create — рецепты и механизмы Create.
-- dev.boryaplus.compat.aeronautics — физические конструкции и транспорт.
-- dev.boryaplus.compat.backpacks — Sophisticated Backpacks.
-- dev.boryaplus.compat.railways — Steam 'n' Rails.
+- `dev.boryaplus.entity` — оригинальный персонаж и его поведение.
+- `dev.boryaplus.inventory` — существующий инвентарь и экипировка.
+- `dev.boryaplus.tasks` — заказы, этапы, прогресс и восстановление.
+- `dev.boryaplus.skills` — навыки Бори.
+- `dev.boryaplus.logistics` — поиск хранилищ, перенос и разгрузка.
+- `dev.boryaplus.compat` — реестр интеграций, обнаружение, состояния и адаптеры.
+- `dev.boryaplus.compat.create` — рецепты и механизмы Create.
+- `dev.boryaplus.compat.aeronautics` — физические конструкции и транспорт.
+- `dev.boryaplus.compat.backpacks` — Sophisticated Backpacks.
+- `dev.boryaplus.compat.railways` — Steam 'n' Rails.
 
 Ключевые компоненты:
-- IntegrationRegistry — описания известных интеграций и их mod IDs.
-- IntegrationManager — обнаружение наличия и жизненный цикл адаптеров.
-- IntegrationHistory — запись первого обнаружения/использования.
-- IntegrationProgressData — уровни, опыт, открытия и знания по каждой интеграции.
-- IntegrationAdapter — интерфейс адаптера; реализация каждого мода изолирована.
-- IntegrationSaveData — серверное сохранение мира с версией схемы.
+- `IntegrationRegistry` — описания известных интеграций и их mod IDs.
+- `IntegrationManager` — обнаружение наличия и жизненный цикл адаптеров.
+- `IntegrationHistory` — запись первого обнаружения/использования.
+- `IntegrationProgressData` — уровни, опыт, открытия и знания по каждой интеграции.
+- `IntegrationAdapter` — интерфейс адаптера; реализация каждого мода изолирована.
+- `IntegrationSaveData` — серверное сохранение мира с версией схемы.
 - Клиентское меню получает синхронизированное состояние от сервера и не обращается к API интеграций напрямую.
 
 Адаптеры должны безопасно отключаться, если мод отсутствует. Ссылки на классы зависимых модов не должны попадать в общие классы, загружаемые без этих модов; использовать изолированные адаптеры и безопасную проверку наличия.
 
-## 7. Игровые системы
+### 7. Игровые системы
 
 - Сохранить оригинальные шахту, крафт, инвентарь, экипировку и навыки.
 - Расширять существующий инвентарь, а не создавать параллельное хранилище без причины.
@@ -112,14 +114,14 @@ Borya Plus проверяет наличие известных дополнит
 - Не обходить защиту чужих хранилищ и блоков.
 - Развивать навыки добычи, сбора, крафта, инженерии, логистики и безопасности отдельно от прокачки предметов.
 
-## 8. Этапы разработки
+### 8. Этапы разработки
 
-### Этап 0 — разрешение и исходная основа
+#### Этап 0 — разрешение и исходная основа
 - [x] Сверено публичное разрешение автора и ограничения на монетизацию.
 - [x] Зафиксирован исходный commit McFriend: `d0dff7611fdbb5c24ed01ab1fc0f38c60f93d8c6`.
 - [x] Добавлено описание интеграции и сохранения авторских уведомлений.
 
-### Этап 1 — standalone-основа
+#### Этап 1 — standalone-основа
 - [x] Настроено получение общего кода, NeoForge 1.21.1-адаптера и ресурсов при сборке.
 - [x] Оригинальная точка входа запускается из единственной точки входа Borya Plus.
 - [x] В сборке внутреннее пространство имён перенесено с `mcfriend` на `boryaplus`.
@@ -127,31 +129,39 @@ Borya Plus проверяет наличие известных дополнит
 - [ ] Проверить в игре спавн Бори, модель, текстуры, анимации, диалоги, меню и сохранения.
 - [ ] Проверить запуск без отдельного McFriend и отсутствие регрессий в существующих мирах.
 
-### Этап 2 — необязательные интеграции и память
+#### Этап 2 — необязательные интеграции и память
 - Сделать дополнительные моды необязательными в metadata.
 - Реализовать реестр интеграций и безопасное обнаружение.
 - Реализовать постоянную серверную память мира и версионирование данных.
 - Проверить сценарии: впервые установленный мод, удаление, повторная установка, обновление версии.
 
-### Этап 3 — навыки и интерфейс
+#### Этап 3 — навыки и интерфейс
 - Добавить новые ветки в существующее круговое меню.
 - Сохранить все оригинальные ветки и анимации.
 - Реализовать новые hover-анимации, подсказки, приглушённое состояние и реплики Бори.
 
-### Этап 4 — игровые адаптеры
-- Sophisticated Backpacks: учитывать API, вместимость, уровни и улучшения.
-- Create: читать реальные рецепты и выполнять производственные этапы.
-- Aeronautics: исследовать публичные API для конструкций, сидений и транспорта.
-- Steam 'n' Rails: исследовать API поездов, станций и железнодорожной логистики.
+#### Этап 4 — игровые адаптеры
+- [x] Create: читать рецепты и сканировать ближайшие производственные станции.
+- [x] Create: показывать состояние реальной обработки на прессе, миксере, мельнице и дробилке; для мельницы дополнительно показывать количество предметов во входном и выходном инвентаре через её публичные поля. Для остальных кинетических станций отображать вращение. Это диагностика, а не автоматическое производство.
+- [x] Create: читать запасы Vault и переносить заказанные обычные материалы в собственный мешок Бори и вложенные Sophisticated Backpacks; проверять полное количество, вместимость и права доступа. GitHub Actions компилирует код, игровая проверка ещё не выполнена.
+- [ ] Create: выполнять реальные производственные этапы на прессах, мельницах, миксерах и других механизмах с проверкой входов и выходов.
+  - Исследованы реальные API Create 6 для 1.21.1: мельница принимает предметы через публичный ItemHandler capability (входной слот и отдельные выходные слоты), а сама запускает MillingRecipe по кинетическому тиканью; прямое изменение таймера не требуется и не допускается.
+  - Пресс обрабатывает ItemEntity через tryProcessInWorld(itemEntity, simulate): сначала обязательная симуляция рецепта, затем штатная обработка Create. Это отдельный путь от обработки через Basin.
+  - Миксер и пресс используют BasinOperatingBlockEntity: рецепты выбираются по фактическому содержимому Basin и применяются штатным механизмом Create. Нельзя подменять это ручным запуском анимации или менять внутренние поля.
+  - Следующий этап реализации: отдельные адаптеры для мельницы и пресса; каждый должен проверять разрешение игрока, загруженность чанка, фактический рецепт, вместимость выхода и точный возврат входов при отмене/ошибке. Для Basin дополнительно учитывать жидкости и все ингредиенты рецепта.
+  - Источник API: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
+- [ ] Sophisticated Backpacks: завершить поддержку API, вместимости, уровней и улучшений во всех задачах Бори.
+- [ ] Aeronautics: исследовать и завершить публичные API для конструкций, сидений и транспорта.
+- [ ] Steam 'n' Rails: завершить API поездов, станций и железнодорожной логистики.
 - Не объявлять интеграцию реализованной до тестов в игре.
 
-### Этап 5 — тестирование и выпуск
+#### Этап 5 — тестирование и выпуск
 - Проверить запуск без каждого дополнительного мода по отдельности.
 - Проверить, что история и прогресс сохраняются при удалении/повторной установке.
 - Проверить клиент/сервер, старые миры, обновление схемы сохранения и отсутствие регрессий оригинальных анимаций.
 - Выпускать только бесплатные сборки в рамках разрешения автора.
 
-## 9. Критерии готовности
+### 9. Критерии готовности
 
 - Borya Plus запускается без McFriend.
 - Без дополнительных модов доступны базовые функции Бори.
@@ -162,3 +172,178 @@ Borya Plus проверяет наличие известных дополнит
 - Новые ветки и анимации визуально согласованы с оригинальным меню.
 - Оригинальные модель, анимации, глаза, мимика, диалоги и механики не теряются.
 - Интеграции используют реальные API и рецепты зависимых модов.
+
+---
+
+## English
+
+Target platform: Minecraft 1.21.1, NeoForge 21.1.x, Java 21.
+
+### 1. Project goal
+
+Borya Plus is a single, standalone mod that includes the original Borya character. McFriend must not need to be installed separately. The core principle is to expand the original character while preserving his personality, model, animations, facial expressions, dialogue, interfaces, and existing gameplay systems.
+
+Development must remain within the author's confirmed public permission. DoNila's authorship and the history of the project's origins must be preserved. The project is non-commercial.
+
+### 2. Base mod and optional integrations
+
+Only Minecraft 1.21.1 and a compatible NeoForge version are required. Additional mods are optional integrations: the absence of any of them must not prevent Borya Plus from launching or Borya from performing his basic activities.
+
+Planned integrations:
+- Create — machinery, material processing, and production chains.
+- Create: Aeronautics — physics-based structures and air transport.
+- Sable — the library/physics foundation used by the relevant Aeronautics setup.
+- Sophisticated Backpacks and Sophisticated Core — backpacks and their upgrades.
+- Create: Steam 'n' Rails for the target Minecraft 1.21.1 NeoForge setup — railway systems. The separate Porters-of-Railways NeoForge port is used; its confirmed mod ID is `railways`. Compatibility with the selected Create version must be checked separately.
+
+The presence of a mod does not automatically mean its features are available to Borya. An integration is considered unlocked in the interface only after Borya has encountered it and its use has been recorded in the world save at least once.
+
+### 3. Integration detection and persistent memory
+
+Borya Plus checks for known optional mods at startup and while initializing the corresponding integrations.
+
+Store the following data for each integration:
+- `everSeen` — the mod has been detected in this world at least once;
+- `everUsed` — Borya has successfully used the integration at least once;
+- `firstSeenVersion` and `lastSeenVersion` — diagnostic version information;
+- skill-branch level and accumulated experience;
+- unlocked abilities and achievements;
+- saved settings and production/logistics knowledge available to Borya;
+- the last known session state, if needed to resume a task.
+
+Data must be stored in Borya Plus' own world/server storage (SavedData or an equivalent persistent NeoForge 1.21.1 mechanism), not in Create, Aeronautics, or Backpacks data. The save format must have a schema version and migration support for future updates.
+
+Display rules:
+1. If a mod is installed but has never been detected in this world, do not show its branch in the circular menu.
+2. If a mod has been detected but never used, do not create fake progression. The interface branch becomes visible according to the agreed first-encounter rule.
+3. If a previously detected or used mod is now absent, show its branch in a dimmed/grey state, disable its actions, preserve all progress, and let Borya comment on its absence.
+4. If the mod is installed again, restore the branch's active state and previous progression without resetting it.
+5. Do not create empty records or display empty branches for mods that are installed but have not been used in the world.
+
+Never delete saved integration data merely because the mod is absent. Never attempt to load classes or APIs belonging to a missing mod.
+
+### 4. Dialogue and visual state
+
+Dialogue must fit Borya's personality, be varied, and not repeat on every launch. Example directions:
+- Create: “Hey, where did Create go? Bring it back! I really liked working with those machines!”
+- Sophisticated Backpacks: “Hey, where are my backpacks? I had everything organized in there! Bring the mod back!”
+- Aeronautics: “Wait, where did my aircraft structures go? I wasn't finished with them!”
+- Steam 'n' Rails: “Where are the trains? I've gotten used to using the railway!”
+
+When a mod returns, Borya may respond with a separate positive line. Dialogue selection must account for whether Borya actually encountered that mod before. Avoid messages on every tick or every world join: use a cooldown or a flag indicating that the reaction for the current absence event has already been shown.
+
+### 5. Interface and animations
+
+Extend the existing circular skill menu. Do not replace it with a new screen or remove original icons/animations.
+
+New branches to add as implementation progresses:
+- Engineering (Create).
+- Aircraft engineering (Create: Aeronautics).
+- Logistics and backpacks (Sophisticated Backpacks).
+- Railways (Steam 'n' Rails).
+
+Visual requirements:
+- Create: a wrench over gears; on hover, the gears rotate smoothly and the wrench makes a small coordinated movement.
+- Aeronautics: a subtle propeller/aircraft-structure animation.
+- Backpacks: a small opening or movement animation.
+- Steam 'n' Rails: rotation of a wheel or train component.
+- Use the same visual language, timing, easing, tooltip dimensions, and animation principles as the original menu.
+- Do not place arbitrary GIFs over buttons. Animations must be part of the normal interface rendering.
+- A missing integration is shown dimmed; its progress remains readable while its actions are unavailable.
+- Do not change the original model, eyes, facial expressions, movement, dialogue, or existing skill branches without a separate reason and testing.
+
+### 6. Code architecture
+
+Proposed packages:
+- `dev.boryaplus.entity` — the original character and behavior.
+- `dev.boryaplus.inventory` — existing inventory and equipment.
+- `dev.boryaplus.tasks` — orders, stages, progress, and recovery.
+- `dev.boryaplus.skills` — Borya's skills.
+- `dev.boryaplus.logistics` — storage discovery, item transfer, and unloading.
+- `dev.boryaplus.compat` — integration registry, detection, states, and adapters.
+- `dev.boryaplus.compat.create` — Create recipes and machinery.
+- `dev.boryaplus.compat.aeronautics` — physics-based structures and transport.
+- `dev.boryaplus.compat.backpacks` — Sophisticated Backpacks.
+- `dev.boryaplus.compat.railways` — Steam 'n' Rails.
+
+Key components:
+- `IntegrationRegistry` — descriptions of known integrations and their mod IDs.
+- `IntegrationManager` — presence detection and adapter lifecycle.
+- `IntegrationHistory` — records first detection and first use.
+- `IntegrationProgressData` — levels, experience, unlocks, and knowledge for each integration.
+- `IntegrationAdapter` — adapter interface; each mod implementation is isolated.
+- `IntegrationSaveData` — server-side world data with a schema version.
+- The client menu receives synchronized state from the server and does not call integration APIs directly.
+
+Adapters must safely disable themselves when a mod is absent. References to dependent-mod classes must not enter common classes that load without those mods. Use isolated adapters and safe presence checks.
+
+### 7. Gameplay systems
+
+- Preserve the original mining, crafting, inventory, equipment, and skill systems.
+- Expand the existing inventory instead of creating a parallel storage system without a clear reason.
+- When the inventory is full, plan a return to accessible storage, unloading, and task continuation.
+- Account for tool durability and tool type.
+- Add an order tablet showing resources, quantities, progress, and cancellation.
+- Check available supplies first, then calculate missing resources.
+- Read registered recipes and perform actual production stages.
+- Never bypass protection on other players' storage or blocks.
+- Develop mining, gathering, crafting, engineering, logistics, and safety skills separately from item upgrades.
+
+### 8. Development stages
+
+#### Stage 0 — permission and upstream foundation
+- [x] Reviewed the author's public permission and non-monetization restriction.
+- [x] Pinned the McFriend source commit: `d0dff7611fdbb5c24ed01ab1fc0f38c60f93d8c6`.
+- [x] Added integration documentation and preserved the author notice.
+
+#### Stage 1 — standalone foundation
+- [x] Configured build-time retrieval of common code, the NeoForge 1.21.1 adapter, and resources.
+- [x] The original entry point is launched through the single Borya Plus entry point.
+- [x] Relocated the internal namespace from `mcfriend` to `boryaplus` in the generated build.
+- [x] CI successfully compiles and packages the standalone JAR.
+- [ ] Test Borya spawning, model, textures, animations, dialogue, menu, and saves in-game.
+- [ ] Verify launch without a separate McFriend installation and check existing worlds for regressions.
+
+#### Stage 2 — optional integrations and memory
+- Make additional mods optional in metadata.
+- Implement the integration registry and safe detection.
+- Implement persistent server-side world memory and data versioning.
+- Test first installation, removal, reinstallation, and version-update scenarios.
+
+#### Stage 3 — skills and interface
+- Add new branches to the existing circular menu.
+- Preserve all original branches and animations.
+- Implement new hover animations, tooltips, dimmed states, and Borya dialogue.
+
+#### Stage 4 — gameplay adapters
+- [x] Create: read recipes and scan nearby production stations.
+- [x] Create: report actual processing state on presses, mixers, millstones, and crushing wheels; the millstone also reports item counts in its input and output inventories using its public fields. Other kinetic stations report rotation only. This is diagnostics, not automated production.
+- [x] Create: read Vault stock and move requested common materials into Borya's own bag and nested Sophisticated Backpacks; validate full quantities, capacity, and access permissions. GitHub Actions compiles the code; in-game behavior is not yet verified.
+- [ ] Create: execute real production stages on presses, millstones, mixers, and other machines, with input/output verification.
+  - Investigated the actual Create 6 APIs for 1.21.1: the millstone accepts items through its public ItemHandler capability (separate input and output slots) and runs MillingRecipe processing through its normal kinetic tick; its timer must not be manipulated directly.
+  - The press processes ItemEntity inputs through tryProcessInWorld(itemEntity, simulate): recipe simulation is mandatory before invoking Create's native processing path. This is separate from Basin processing.
+  - The mixer and press use BasinOperatingBlockEntity: recipes are selected from the Basin's actual contents and applied through Create's native processing flow. Do not fake the animation or mutate internal fields to start a job.
+  - Next implementation stage: isolated millstone and press adapters. Each must validate player permissions, loaded chunks, the actual recipe, output capacity, and exact input recovery on cancellation/failure. Basin processing must additionally account for fluids and every recipe ingredient.
+  - API source: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
+- [ ] Sophisticated Backpacks: finish API, capacity, level, and upgrade support across Borya's tasks.
+- [ ] Aeronautics: investigate and complete public APIs for structures, seats, and transport.
+- [ ] Steam 'n' Rails: complete APIs for trains, stations, and railway logistics.
+- Do not claim an integration is implemented until it has been tested in-game.
+
+#### Stage 5 — testing and release
+- Test launching with each optional mod removed individually.
+- Verify that history and progress survive removal and reinstallation.
+- Test client/server behavior, old worlds, save-schema updates, and preservation of original animations.
+- Release only free builds within the author's permission.
+
+### 9. Acceptance criteria
+
+- Borya Plus launches without McFriend.
+- Basic Borya features work without optional mods.
+- Integrations that have never been used do not clutter the interface.
+- After Borya encounters an integration, its branch and progress are saved in Borya Plus data.
+- A removed integration is shown dimmed and does not cause a crash.
+- Reinstalling an integration restores its previous progression.
+- New branches and animations are visually consistent with the original menu.
+- The original model, animations, eyes, facial expressions, dialogue, and mechanics are preserved.
+- Integrations use the actual APIs and recipes of the dependent mods.

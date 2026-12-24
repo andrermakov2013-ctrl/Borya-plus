@@ -168,7 +168,81 @@ public final class BoryaNetwork {
         net.minecraft.core.BlockPos createCenter = borya == null ? player.blockPosition() : borya.blockPosition();
         CreateRecipeCatalog.Snapshot createSnapshot =
                 CreateRecipeCatalog.inspect(createLevel, createCenter, 4);
-        List<BoryaTabletStatePayload.CreateRecipeView> createRows = createSnapshot.recipes().stream()
+        CreateRecipeCatalog.StorageSnapshot createStorage =
+                CreateRecipeCatalog.inspectNearbyVaults(createLevel, createCenter, player);
+        List<BoryaTabletStatePayload.CreateRecipeView> createRows = new ArrayList<>();
+        if (createStorage.available()) {
+            List<CreateRecipeCatalog.StorageItem> visibleStorageItems = java.util.stream.Stream.concat(
+                    createStorage.items().stream().filter(item -> !item.protectedRare()).limit(2),
+                    createStorage.items().stream().filter(CreateRecipeCatalog.StorageItem::protectedRare).limit(1)
+            ).toList();
+            String storageContents = visibleStorageItems.stream()
+                    .map(item -> {
+                        net.minecraft.resources.ResourceLocation itemId =
+                                net.minecraft.resources.ResourceLocation.tryParse(item.itemId());
+                        String itemName = itemId == null
+                                ? item.itemId()
+                                : new ItemStack(BuiltInRegistries.ITEM.get(itemId)).getHoverName().getString();
+                        if (itemName.length() > 14) {
+                            itemName = itemName.substring(0, 13) + "…";
+                        }
+                        return itemName + " ×" + item.count()
+                                + (item.protectedRare() ? " [РЕДКИЙ]" : "");
+                    })
+                    .collect(java.util.stream.Collectors.joining(", "));
+            if (storageContents.isBlank()) {
+                storageContents = createStorage.vaults() == 0
+                        ? (createStorage.message().isBlank()
+                                ? "Рядом нет доступных хранилищ Create" : createStorage.message())
+                        : "Найденные хранилища пусты";
+            }
+            if (storageContents.length() > 100) {
+                storageContents = storageContents.substring(0, 99) + "…";
+            }
+            createRows.add(new BoryaTabletStatePayload.CreateRecipeView(
+                    "Хранилища",
+                    "Create Vault ×" + createStorage.vaults(),
+                    "Содержимое рядом",
+                    storageContents,
+                    "Только просмотр; редкие ресурсы отмечены"
+            ));
+        }
+        List<BoryaWorldData.CreateMaterialOrder> pendingCreateOrders = worldData.getCreateMaterialOrders()
+                .stream()
+                .filter(BoryaWorldData.CreateMaterialOrder::isOpen)
+                .limit(2)
+                .toList();
+        if (!pendingCreateOrders.isEmpty()) {
+            String orderSummary = pendingCreateOrders.stream()
+                    .map(order -> {
+                        net.minecraft.resources.ResourceLocation itemId =
+                                net.minecraft.resources.ResourceLocation.tryParse(order.itemId());
+                        String itemName = itemId == null ? order.itemId()
+                                : BuiltInRegistries.ITEM.getOptional(itemId)
+                                        .map(item -> item.getDescription().getString()).orElse(order.itemId());
+                        return "#" + order.id() + " • " + order.amount() + " × " + itemName
+                                + " • " + order.statusLabel();
+                    })
+                    .collect(java.util.stream.Collectors.joining("; "));
+            if (orderSummary.length() > 100) {
+                orderSummary = orderSummary.substring(0, 99) + "…";
+            }
+            String orderHint = pendingCreateOrders.stream()
+                    .map(BoryaWorldData.CreateMaterialOrder::lastNotice)
+                    .filter(notice -> !notice.isBlank())
+                    .findFirst()
+                    .orElse("Боря забирает материалы из хранилища Create в свой мешок и рюкзаки.");
+            createRows.add(new BoryaTabletStatePayload.CreateRecipeView(
+                    "Заказы",
+                    "Материалы Create",
+                    "Ожидают доставки",
+                    orderSummary,
+                    orderHint
+            ));
+        }
+        int recipeRowsLimit = Math.max(0, 4 - createRows.size());
+        createRows.addAll(createSnapshot.recipes().stream()
+                .limit(recipeRowsLimit)
                 .map(recipe -> new BoryaTabletStatePayload.CreateRecipeView(
                         recipe.category(),
                         recipe.recipeId(),
@@ -176,14 +250,15 @@ public final class BoryaNetwork {
                         recipe.outputs(),
                         recipe.details()
                 ))
-                .toList();
+                .toList());
         List<BoryaTabletStatePayload.CreateStationView> createStationRows = createSnapshot.stations().stream()
                 .map(station -> new BoryaTabletStatePayload.CreateStationView(
                         station.name(),
                         station.role(),
                         station.x(),
                         station.y(),
-                        station.z()
+                        station.z(),
+                        station.status()
                 ))
                 .toList();
 
