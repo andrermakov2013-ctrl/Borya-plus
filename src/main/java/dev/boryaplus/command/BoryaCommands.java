@@ -961,9 +961,11 @@ public final class BoryaCommands {
             String inputName = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(plan.inputItemId()))
                     .map(item -> item.getDescription().getString()).orElse(plan.inputItemId());
             String notice = plan.lastNotice().isBlank() ? "" : " • " + plan.lastNotice();
+            String stationName = "MILLSTONE".equals(plan.stationType()) ? "мельница" : "пресс";
             source.sendSuccess(() -> Component.literal("#" + plan.id() + " • " + plan.status()
-                    + " • " + plan.batches() + " циклов • " + plan.inputAmount() + " × " + inputName
-                    + " → " + outputName + " • " + plan.requesterName() + notice), false);
+                    + " • станок: " + stationName + " • " + plan.batches() + " циклов • "
+                    + plan.inputAmount() + " × " + inputName + " → " + outputName
+                    + " • " + plan.requesterName() + notice), false);
         }
         return plans.size();
     }
