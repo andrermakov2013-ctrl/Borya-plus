@@ -281,8 +281,10 @@ public final class CreateRecipeCatalog {
                         Object sequence = recipe.getClass().getMethod("getSequence").invoke(recipe);
                         int steps = sequence instanceof List<?> list ? list.size() : 0;
                         details = "Последовательная сборка: " + steps + " этап(ов) × " + loops + " циклов";
-                    } else {
+                    } else if (mechanicalCrafting) {
                         details = "Механический крафт на Mechanical Crafter";
+                    } else {
+                        details = "Специальный рецепт Create; результат зависит от фактических компонентов";
                     }
                     matches.add(new RecipeView(
                             categoryLabel(String.valueOf(rawId)),
