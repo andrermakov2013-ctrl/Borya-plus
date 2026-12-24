@@ -444,13 +444,17 @@ public final class CreateMixerAdapter {
                 continue;
             }
             boolean badInput = false;
-            ItemStack input = ItemStack.EMPTY;
+            boolean inputEmpty = true;
+            List<BoryaWorldData.CreateMixerIngredient> expectedIngredients = job.ingredients();
             for (int slot = 0; slot < INPUT_SLOTS; slot++) {
                 ItemStack stack = items.getStackInSlot(slot);
                 if (stack.isEmpty()) continue;
-                if (slot != 0 || !job.inputItemId().equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())
-                        || stack.getCount() > job.amount()) { badInput = true; break; }
-                input = stack;
+                inputEmpty = false;
+                if (slot >= expectedIngredients.size()) { badInput = true; break; }
+                BoryaWorldData.CreateMixerIngredient expectedIngredient = expectedIngredients.get(slot);
+                String actualId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                if (!expectedIngredient.itemId().equals(actualId)
+                        || stack.getCount() > expectedIngredient.amount()) { badInput = true; break; }
             }
             if (badInput) {
                 flagJob(server, data, job, borya, "Входные слоты Basin изменились посторонними предметами.");
@@ -514,8 +518,6 @@ public final class CreateMixerAdapter {
                 }
             }
 
-            boolean inputEmpty = true;
-            for (int slot = 0; slot < INPUT_SLOTS; slot++) if (!items.getStackInSlot(slot).isEmpty()) inputEmpty = false;
             if (inputEmpty && !state.running() && state.runningTicks() == 0
                     && job.collectedOutputCount() >= job.expectedOutputCount()) {
                 if (data.completeCreateMixerJob(job.id())) {
