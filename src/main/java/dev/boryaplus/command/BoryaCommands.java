@@ -632,10 +632,13 @@ public final class BoryaCommands {
         BoryaWorldData worldData = BoryaWorldData.get(source.getServer());
         long activePressJobs = worldData.getCreatePressJobs().stream()
                 .filter(BoryaWorldData.CreatePressJob::isOpen).count();
+        long activeMillstoneJobs = worldData.getCreateMillstoneJobs().stream()
+                .filter(BoryaWorldData.CreateMillstoneJob::isOpen).count();
         long activeProductionPlans = worldData.getOpenCreateProductionPlans().size();
         source.sendSuccess(() -> Component.literal(
                 "Автоматические задания: производственные планы — " + activeProductionPlans
-                        + "; отслеживаемые циклы пресса — " + activePressJobs
+                        + "; циклы пресса — " + activePressJobs
+                        + "; задания мельницы — " + activeMillstoneJobs
                         + ". Просмотр планов: /borya create plan list; отмена ожидающего плана: /borya create plan cancel <id>."
         ), false);
         return snapshot.totalRecipes() + snapshot.stationCount();
