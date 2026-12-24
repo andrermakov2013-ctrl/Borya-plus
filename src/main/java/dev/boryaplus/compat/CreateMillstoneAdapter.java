@@ -256,7 +256,7 @@ public final class CreateMillstoneAdapter {
                     ItemStack stack = handler.getStackInSlot(slot);
                     if (stack.isEmpty()) continue;
                     int desired = Math.min(stack.getCount(), remainingExpected);
-                    int fit = insertIntoContainer(borya.bag(), stack, desired, false);
+                    int fit = CreateRecipeCatalog.insertIntoBoryaBag(borya, stack, desired, true);
                     if (fit <= 0) {
                         if (data.updateCreateMillstoneJobNotice(job.id(),
                                 "Результат мельницы готов, но мешок Бори заполнен.")) {
@@ -266,7 +266,7 @@ public final class CreateMillstoneAdapter {
                     }
                     ItemStack extracted = handler.extractItem(slot, fit, false);
                     if (extracted.isEmpty()) continue;
-                    int inserted = insertIntoContainer(borya.bag(), extracted, extracted.getCount(), true);
+                    int inserted = CreateRecipeCatalog.insertIntoBoryaBag(borya, extracted, extracted.getCount(), false);
                     if (inserted > 0) data.recordCreateMillstoneOutputCollected(job.id(), inserted);
                     if (inserted < extracted.getCount()) {
                         ItemStack remainder = extracted.copy();
