@@ -368,14 +368,35 @@ public final class CreateRecipeCatalog {
                         "У рецепта не найдено предметных ингредиентов.");
             }
             boolean pressingRecipe = false;
+            boolean deterministicMillingRecipe = false;
             try {
                 Class<?> pressingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.press.PressingRecipe", false, loader);
                 pressingRecipe = pressingRecipeClass.isInstance(holder.value());
+                Class<?> millingRecipeClass = Class.forName(
+                        "com.simibubi.create.content.kinetics.millstone.MillingRecipe", false, loader);
+                if (millingRecipeClass.isInstance(holder.value()) && needs.size() == 1) {
+                    MaterialNeed onlyNeed = needs.values().iterator().next();
+                    ResourceLocation inputId = ResourceLocation.tryParse(onlyNeed.itemId());
+                    Item inputItem = inputId == null ? null : BuiltInRegistries.ITEM.getOptional(inputId).orElse(null);
+                    if (inputItem != null && inputItem.getDefaultInstance().getCraftingRemainingItem().isEmpty()) {
+                        Object rawResults = holder.value().getClass().getMethod("getRollableResults").invoke(holder.value());
+                        if (rawResults instanceof List<?> outputs && outputs.size() == 1) {
+                            Object processingOutput = outputs.getFirst();
+                            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                                    .invoke(processingOutput)).floatValue();
+                            ItemStack resultStack = (ItemStack) processingOutput.getClass()
+                                    .getMethod("getStack").invoke(processingOutput);
+                            deterministicMillingRecipe = chance >= 1.0f && !resultStack.isEmpty()
+                                    && outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
+                        }
+                    }
+                }
             } catch (ClassNotFoundException | LinkageError ignored) {
-                // Older or incompatible Create versions do not expose this recipe class.
+                // Older or incompatible Create versions do not expose these recipe classes.
             }
-            return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()), "", pressingRecipe);
+            return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()),
+                    "", pressingRecipe, deterministicMillingRecipe);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new MaterialPlan(false, "", List.of(),
                     "Не удалось составить план Create (" + error.getClass().getSimpleName() + ").");
@@ -484,9 +505,14 @@ public final class CreateRecipeCatalog {
     }
 
     public record MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
-                               String message, boolean pressingRecipe) {
+                               String message, boolean pressingRecipe, boolean millingRecipe) {
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials, String message) {
-            this(available, recipeId, materials, message, false);
+            this(available, recipeId, materials, message, false, false);
+        }
+
+        public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
+                            String message, boolean pressingRecipe) {
+            this(available, recipeId, materials, message, pressingRecipe, false);
         }
 
         public MaterialPlan {
