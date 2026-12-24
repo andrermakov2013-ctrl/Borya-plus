@@ -826,7 +826,7 @@ public final class BoryaWorldData extends SavedData {
         if (requesterId == null || ResourceLocation.tryParse(dimensionId) == null
                 || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
                 || ingredients.stream().anyMatch(ingredient -> ingredient == null
-                || ingredient.amount() != batches)
+                || ingredient.amount() < batches)
                 || ResourceLocation.tryParse(outputItemId) == null
                 || batches < 1 || batches > 64 || outputCountPerInput < 1 || outputCountPerInput > 64
                 || (long) batches * outputCountPerInput > 4096L || !canAddCreateMixerJobs(1)) return null;
@@ -1027,7 +1027,7 @@ public final class BoryaWorldData extends SavedData {
         if (requesterId == null || ResourceLocation.tryParse(recipeId) == null
                 || ResourceLocation.tryParse(outputItemId) == null
                 || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
-                || ingredients.stream().anyMatch(ingredient -> ingredient == null)
+                || ingredients.stream().anyMatch(ingredient -> ingredient == null || ingredient.amount() < batches)
                 || !("PRESS".equals(stationType) || "MILLSTONE".equals(stationType) || "MIXER".equals(stationType))
                 || batches < 1 || batches > 64 || !canAddCreateProductionPlans(1)) return null;
         if (createProductionPlans.size() >= MAX_STORED_ORDERS) {
@@ -1378,7 +1378,7 @@ public final class BoryaWorldData extends SavedData {
             if (ingredients.isEmpty()) ingredients.add(new CreateMixerIngredient(tag.getString("InputItem"), amount));
             if (ResourceLocation.tryParse(dimension) == null || ResourceLocation.tryParse(output) == null
                     || amount < 1 || amount > 64 || outputCount < 1 || outputCount > 64
-                    || ingredients.size() > 9 || ingredients.stream().anyMatch(ingredient -> ingredient.amount() != amount)
+                    || ingredients.size() > 9 || ingredients.stream().anyMatch(ingredient -> ingredient.amount() < amount)
                     || (long) amount * outputCount > 4096L)
                 throw new IllegalArgumentException("Invalid Create mixer job");
             CreateMixerJob job = new CreateMixerJob(tag.getLong("Id"), requester, dimension,
