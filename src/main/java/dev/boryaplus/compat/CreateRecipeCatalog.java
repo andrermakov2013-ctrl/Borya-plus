@@ -840,12 +840,13 @@ public final class CreateRecipeCatalog {
             if (remainder.isEmpty()) break;
         }
         int inserted = amount - remainder.getCount();
-        if (!simulate && usedSophisticatedBackpack && inserted > 0) {
-            IntegrationManager.recordUse(borya.getServer(), IntegrationManager.BACKPACKS);
+        if (!simulate && usedSophisticatedBackpack && inserted > 0
+                && borya.level() instanceof ServerLevel serverLevel) {
+            IntegrationManager.recordUse(serverLevel.getServer(), IntegrationManager.BACKPACKS);
             IntegrationManager.awardSkillExperience(
-                    borya.getServer(), IntegrationManager.BACKPACKS, "capacity", 1);
+                    serverLevel.getServer(), IntegrationManager.BACKPACKS, "capacity", 1);
             IntegrationManager.awardSkillExperience(
-                    borya.getServer(), IntegrationManager.BACKPACKS, "logistics", 2);
+                    serverLevel.getServer(), IntegrationManager.BACKPACKS, "logistics", 2);
         }
         return inserted;
     }
