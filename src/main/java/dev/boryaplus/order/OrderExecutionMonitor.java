@@ -285,7 +285,10 @@ public final class OrderExecutionMonitor {
             int collected = job.collectedOutputCount();
             int expected = job.expectedOutputCount();
             int availableOutputCount = 0;
-            boolean boryaNearby = borya != null && borya.level() == level && borya.isAlive()
+            ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
+            boolean requesterCanAccess = requester != null && requester.serverLevel() == level
+                    && requester.mayInteract(level, pressPos);
+            boolean boryaNearby = requesterCanAccess && borya != null && borya.level() == level && borya.isAlive()
                     && borya.distanceToSqr(pressPos.getX() + 0.5, pressPos.getY() + 0.5,
                     pressPos.getZ() + 0.5) <= 64.0;
 
@@ -344,7 +347,6 @@ public final class OrderExecutionMonitor {
                     if (boryaNearby) {
                         borya.bubble().сказать("Готовый результат пресса я забрал в свой мешок.");
                     }
-                    ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
                     if (requester != null) {
                         requester.sendSystemMessage(Component.literal(completedPlanId > 0
                                 ? "План Create #" + completedPlanId + " выполнен: готовый результат помещён в мешок Бори."
