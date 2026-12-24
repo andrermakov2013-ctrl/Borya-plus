@@ -298,7 +298,7 @@ public final class CreateMillstoneAdapter {
                 flagJob(server, data, job, borya,
                         "Вход мельницы исчез, но ожидаемый результат не найден полностью. Проверь выходные слоты.");
             } else if ((!input.isEmpty() || state.timer() > 0) && state.speed() <= 0.001f
-                    && level.getGameTime() - job.createdAt() >= 24000L) {
+                    && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya, "Задание мельницы слишком долго ждёт вращения. Проверь механизм.");
             }
         }
@@ -309,8 +309,11 @@ public final class CreateMillstoneAdapter {
         try {
             Field timer = blockEntity.getClass().getField("timer");
             Method speed = blockEntity.getClass().getMethod("getSpeed");
+            float speedValue = Math.abs(((Number) speed.invoke(blockEntity)).floatValue());
+            boolean speedRequirement = Boolean.TRUE.equals(
+                    blockEntity.getClass().getMethod("isSpeedRequirementFulfilled").invoke(blockEntity));
             return new MachineState(true, Math.max(0, timer.getInt(blockEntity)),
-                    Math.abs(((Number) speed.invoke(blockEntity)).floatValue()));
+                    speedRequirement ? speedValue : 0.0f);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new MachineState(false, 0, 0.0f);
         }
