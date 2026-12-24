@@ -133,6 +133,7 @@ public final class OrderExecutionMonitor {
             if (!"PENDING".equals(plan.status())) continue;
             ServerPlayer requester = server.getPlayerList().getPlayer(plan.requesterId());
             if (requester == null || requester.serverLevel() != level
+                    || !data.canSubmitOrders(plan.requesterId())
                     || borya.distanceToSqr(requester) > 36.0) continue;
 
             int slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
