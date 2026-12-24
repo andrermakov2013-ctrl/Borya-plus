@@ -48,12 +48,25 @@ public final class CreateRecipeCatalog {
             Map.entry("mechanical_press", new StationDefinition("Механический пресс", "Станция")),
             Map.entry("mechanical_mixer", new StationDefinition("Механический миксер", "Станция")),
             Map.entry("mechanical_saw", new StationDefinition("Механическая пила", "Станция")),
+            Map.entry("mechanical_crafter", new StationDefinition("Механический сборщик", "Станция")),
             Map.entry("deployer", new StationDefinition("Деплойер", "Станция")),
+            Map.entry("mechanical_arm", new StationDefinition("Механическая рука", "Логистика")),
             Map.entry("encased_fan", new StationDefinition("Вентилятор", "Обработка")),
             Map.entry("basin", new StationDefinition("Бассейн", "Компонент")),
             Map.entry("depot", new StationDefinition("Депо", "Компонент")),
+            Map.entry("belt", new StationDefinition("Конвейер", "Логистика")),
+            Map.entry("chute", new StationDefinition("Жёлоб", "Логистика")),
+            Map.entry("andesite_funnel", new StationDefinition("Андезитовая воронка", "Логистика")),
+            Map.entry("brass_funnel", new StationDefinition("Латунная воронка", "Логистика")),
+            Map.entry("smart_chute", new StationDefinition("Умный жёлоб", "Логистика")),
+            Map.entry("item_vault", new StationDefinition("Хранилище предметов", "Хранилище")),
             Map.entry("item_drain", new StationDefinition("Слив предметов", "Компонент")),
-            Map.entry("spout", new StationDefinition("Носик", "Компонент"))
+            Map.entry("spout", new StationDefinition("Носик", "Компонент")),
+            Map.entry("fluid_tank", new StationDefinition("Резервуар", "Хранилище")),
+            Map.entry("mechanical_pump", new StationDefinition("Механический насос", "Жидкостная логистика")),
+            Map.entry("hose_pulley", new StationDefinition("Шланговый блок", "Жидкостная логистика")),
+            Map.entry("portable_storage_interface", new StationDefinition("Портативный интерфейс хранения", "Логистика")),
+            Map.entry("portable_fluid_interface", new StationDefinition("Портативный интерфейс жидкостей", "Жидкостная логистика"))
     );
 
     private CreateRecipeCatalog() {
