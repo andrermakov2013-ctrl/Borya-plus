@@ -150,7 +150,11 @@ Borya Plus проверяет наличие известных дополнит
   - Команда: `/borya create gather <output> <batches>`.
   - Планировщик отказывается от рецептов с жидкостными входами, неоднозначных результатов и защищённых редких материалов. Он не считает рецепт выполненным и не запускает станки.
   - Исполнитель поручений переносит материалы из доступных Vault в конечный инвентарь Бори и вложенные рюкзаки. Если материала нет в Vault, поручение остаётся ожидающим; добыча из мира для произвольных ингредиентов ещё не подключена.
-- [ ] Create: выполнять реальные производственные этапы на прессах, миксерах, депо, деплойерах и других подходящих механизмах с проверкой входов и выходов.
+- [x] Create: передавать подходящие предметы из мешка Бори ближайшему механическому прессу через штатную симуляцию рецепта Create и размещение ItemEntity в зоне обработки. Проверяются права доступа, загруженность чанков, наличие опорной площадки и фактическое принятие предмета миром.
+  - Команда: `/borya create press <slot> <amount>` (слот мешка нумеруется с нуля).
+  - Сам цикл запускает и выполняет Create через PressingBehaviour; Borya Plus не меняет таймеры и внутренние поля пресса.
+  - Передача предмета ещё не означает завершённую обработку: мониторинг результата и автоматический сбор выхода остаются следующей задачей.
+- [ ] Create: связывать сбор ингредиентов, подачу в механизмы, подтверждение выхода и переход к следующему этапу производственной цепочки.
   - Исследованы реальные API Create 6 для 1.21.1: мельница принимает предметы через публичный ItemHandler capability (входной слот и отдельные выходные слоты), а сама запускает MillingRecipe по кинетическому тиканью; прямое изменение таймера не требуется и не допускается.
   - Уточнено по исходникам `MillstoneBlockEntity`: capability объединяет `inputInv` и `outputInv`, но `insertItem` разрешает только предметы с подходящим MillingRecipe, а `extractItem` запрещает забирать вход. Поэтому адаптер должен использовать capability, а не напрямую менять поля инвентаря; перед передачей предмета обязателен `simulate=true`, после чего нужно проверить фактически принятый остаток. Выход нельзя считать готовым, пока он реально не появился в output handler.
   - Пресс обрабатывает ItemEntity через tryProcessInWorld(itemEntity, simulate): сначала обязательная симуляция рецепта, затем штатная обработка Create. Это отдельный путь от обработки через Basin.
@@ -332,7 +336,11 @@ Adapters must safely disable themselves when a mod is absent. References to depe
   - Command: `/borya create gather <output> <batches>`.
   - The planner rejects recipes with fluid inputs, ambiguous outputs, and protected rare materials. It does not mark a recipe as completed or start machines.
   - The order executor transfers materials from accessible Vaults into Borya's finite inventory and nested backpacks. If a material is absent from Vaults, its order remains pending; arbitrary world mining for missing recipe ingredients is not connected yet.
-- [ ] Create: execute real production stages on presses, mixers, depots, deployers, and other supported machines, with input/output verification.
+- [x] Create: hand compatible items from Borya's bag to the nearest mechanical press using Create's native recipe simulation and a real ItemEntity in its processing area. The adapter checks access permissions, loaded chunks, a valid support area, and successful entity insertion.
+  - Command: `/borya create press <slot> <amount>` (bag slots are zero-based).
+  - Create's own PressingBehaviour starts and completes the cycle; Borya Plus does not modify press timers or internal fields.
+  - Handing off an item does not mean processing has completed: result monitoring and automatic output collection remain future work.
+- [ ] Create: connect ingredient gathering, machine input, verified output collection, and progression to the next production-chain stage.
   - Investigated the actual Create 6 APIs for 1.21.1: the millstone accepts items through its public ItemHandler capability (separate input and output slots) and runs MillingRecipe processing through its normal kinetic tick; its timer must not be manipulated directly.
   - Verified against `MillstoneBlockEntity`: the capability combines `inputInv` and `outputInv`, but `insertItem` accepts only stacks matching a MillingRecipe and `extractItem` prevents input extraction. The adapter must use this capability rather than mutating inventory fields; it must simulate insertion first, then verify the actual remainder. Output is not complete until it appears in the output handler.
   - The press processes ItemEntity inputs through tryProcessInWorld(itemEntity, simulate): recipe simulation is mandatory before invoking Create's native processing path. This is separate from Basin processing.
