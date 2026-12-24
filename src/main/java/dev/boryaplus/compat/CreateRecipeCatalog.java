@@ -882,6 +882,12 @@ public final class CreateRecipeCatalog {
                     if (definition == null) {
                         continue;
                     }
+                    // A nearby, loaded Create workstation is a real encounter:
+                    // unlock the Create branch in this world without granting
+                    // experience merely for opening the production screen.
+                    if (level.getServer() != null) {
+                        IntegrationManager.recordEncounterForBlock(level.getServer(), state);
+                    }
                     BlockPos foundPos = cursor.immutable();
                     long dx = (long) foundPos.getX() - center.getX();
                     long dy = (long) foundPos.getY() - center.getY();
