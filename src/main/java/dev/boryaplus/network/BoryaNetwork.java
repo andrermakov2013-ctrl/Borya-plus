@@ -166,11 +166,7 @@ public final class BoryaNetwork {
                         case "CANCELLED" -> "Отменён";
                         default -> plan.status();
                     };
-                    int progress = switch (plan.status()) {
-                        case "PRESSING", "MILLING", "MIXING" -> 70;
-                        case "COMPLETED" -> 100;
-                        default -> 0;
-                    };
+                    int progress = createPlanProgress(worldData, plan);
                     String inputName = tabletItemName(plan.inputItemId());
                     String outputName = tabletItemName(plan.outputItemId());
                     String notice = plan.lastNotice();
@@ -376,6 +372,33 @@ public final class BoryaNetwork {
                 createPlanRows
         );
         PacketDistributor.sendToPlayer(player, snapshot);
+    }
+
+    private static int createPlanProgress(
+            BoryaWorldData worldData, BoryaWorldData.CreateProductionPlan plan
+    ) {
+        if ("COMPLETED".equals(plan.status())) return 100;
+        int expected = 0;
+        int collected = 0;
+        switch (plan.stationType()) {
+            case "MILLSTONE" -> {
+                BoryaWorldData.CreateMillstoneJob job = worldData.getCreateMillstoneJobs().stream()
+                        .filter(candidate -> candidate.id() == plan.millstoneJobId()).findFirst().orElse(null);
+                if (job != null) { expected = job.expectedOutputCount(); collected = job.collectedOutputCount(); }
+            }
+            case "MIXER" -> {
+                BoryaWorldData.CreateMixerJob job = worldData.getCreateMixerJobs().stream()
+                        .filter(candidate -> candidate.id() == plan.mixerJobId()).findFirst().orElse(null);
+                if (job != null) { expected = job.expectedOutputCount(); collected = job.collectedOutputCount(); }
+            }
+            default -> {
+                BoryaWorldData.CreatePressJob job = worldData.getCreatePressJobs().stream()
+                        .filter(candidate -> candidate.id() == plan.pressJobId()).findFirst().orElse(null);
+                if (job != null) { expected = job.expectedOutputCount(); collected = job.collectedOutputCount(); }
+            }
+        }
+        if (expected <= 0) return 0;
+        return Math.max(0, Math.min(99, collected * 100 / expected));
     }
 
     private static String tabletItemName(String rawItemId) {
