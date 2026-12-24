@@ -142,11 +142,20 @@ public final class OrderExecutionMonitor {
             String itemName = net.minecraft.core.registries.BuiltInRegistries.ITEM
                     .getOptional(net.minecraft.resources.ResourceLocation.tryParse(order.itemId()))
                     .map(item -> item.getDescription().getString()).orElse(order.itemId());
-            borya.bubble().сказать("Забрал из хранилища Create " + result.delivered()
-                    + " × " + itemName + " и положил к себе в мешок.");
+            int totalInBoryaInventory = result.alreadyAvailable() + result.delivered();
+            if (result.alreadyAvailable() > 0 && result.delivered() > 0) {
+                borya.bubble().сказать("У меня уже было " + result.alreadyAvailable() + " × " + itemName
+                        + ", а из Create я забрал ещё " + result.delivered() + " и положил в свой мешок.");
+            } else if (result.alreadyAvailable() > 0) {
+                borya.bubble().сказать("Все " + result.alreadyAvailable() + " × " + itemName
+                        + " уже были у меня в мешке и рюкзаках. Заказ выполнен.");
+            } else {
+                borya.bubble().сказать("Забрал из хранилища Create " + result.delivered()
+                        + " × " + itemName + " и положил к себе в мешок.");
+            }
             requester.sendSystemMessage(Component.literal("Боря выполнил заказ Create #"
-                    + order.id() + ": забрал " + result.delivered() + " × " + itemName
-                    + " в свой инвентарь."));
+                    + order.id() + ": у него теперь " + totalInBoryaInventory + " × " + itemName
+                    + " в собственном инвентаре."));
         }
     }
 
