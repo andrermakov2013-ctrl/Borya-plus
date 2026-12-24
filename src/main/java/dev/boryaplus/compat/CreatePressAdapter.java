@@ -98,6 +98,10 @@ public final class CreatePressAdapter {
             return new FeedResult(false, 0, pressPos,
                     "Пресс уже выполняет другой цикл. Дождись его завершения.");
         }
+        if (!isPressPowered(pressEntity)) {
+            return new FeedResult(false, 0, pressPos,
+                    "Пресс не набрал требуемую скорость. Предметы остались в мешке Бори.");
+        }
         AABB processingArea = new AABB(pressPos.below()).deflate(0.125);
         if (!level.getEntitiesOfClass(ItemEntity.class, processingArea).isEmpty()) {
             return new FeedResult(false, 0, pressPos,
@@ -231,6 +235,18 @@ public final class CreatePressAdapter {
         ResourceLocation outputId = BuiltInRegistries.ITEM.getKey(output.getItem());
         if (inputId == null || outputId == null || inputId.equals(outputId)) return null;
         return new ExpectedOutput(outputId.toString(), output.getCount(), output.getMaxStackSize());
+    }
+
+    private static boolean isPressPowered(Object pressEntity) {
+        if (pressEntity == null) return false;
+        try {
+            float speed = Math.abs(((Number) pressEntity.getClass().getMethod("getSpeed").invoke(pressEntity)).floatValue());
+            boolean speedRequirement = Boolean.TRUE.equals(
+                    pressEntity.getClass().getMethod("isSpeedRequirementFulfilled").invoke(pressEntity));
+            return speed > 0.001f && speedRequirement;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return false;
+        }
     }
 
     public static PressState readPressState(ServerLevel level, BlockPos pressPos) {
