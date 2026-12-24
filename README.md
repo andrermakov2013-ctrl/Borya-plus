@@ -1,5 +1,7 @@
 # Borya Plus
 
+[Русский](#русский) · [English](#english)
+
 ## Русский
 
 **Borya Plus — самостоятельный мод для Minecraft 1.21.1 на NeoForge.**
