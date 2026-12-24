@@ -151,8 +151,19 @@ public final class RailwayTransportAdapter {
     }
 
     private static boolean isCreateCarriage(Entity entity) {
-        return entity != null && entity.isAlive()
-                && entity.getClass().getName().equals(CREATE_CARRIAGE_ENTITY);
+        if (entity == null || !entity.isAlive()) {
+            return false;
+        }
+        try {
+            // Accept compatible carriage subclasses used by optional railway
+            // addons while keeping Create absent-safe and reflection-only.
+            Class<?> carriageType = Class.forName(
+                    CREATE_CARRIAGE_ENTITY, false, entity.getClass().getClassLoader()
+            );
+            return carriageType.isInstance(entity);
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return false;
+        }
     }
 
     /**
