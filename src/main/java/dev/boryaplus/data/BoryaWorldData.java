@@ -812,6 +812,15 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    public boolean flagCreateProductionPlanNeedsAttention(long planId, String notice) {
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        if (plan == null || !plan.isOpen()) return false;
+        plan.status = "NEEDS_ATTENTION";
+        plan.lastNotice = safeCreateOrderNotice(notice);
+        setDirty();
+        return true;
+    }
+
     public boolean updateCreateProductionPlanNotice(long planId, String notice) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !plan.isOpen()) return false;
