@@ -1005,7 +1005,7 @@ public final class BoryaWorldData extends SavedData {
         private final UUID inputEntityId;
         private final String inputItemId;
         private final String expectedOutputId;
-        private int amount;
+        private final int amount;
         private final int outputCountPerInput;
         private final long createdAt;
         private String status;
@@ -1109,7 +1109,7 @@ public final class BoryaWorldData extends SavedData {
         private final int z;
         private final String inputItemId;
         private final String outputItemId;
-        private final int amount;
+        private int amount;
         private final int outputCountPerInput;
         private final long createdAt;
         private String status;
