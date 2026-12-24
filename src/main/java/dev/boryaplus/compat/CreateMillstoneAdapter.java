@@ -143,25 +143,23 @@ public final class CreateMillstoneAdapter {
                     "Содержимое мешка изменилось во время проверки. Предметы не переданы.");
         }
 
-        ItemStack remainder = handler.insertItem(0, offered.copy(), false);
-        int inserted = amount - remainder.getCount();
-        if (inserted <= 0) {
-            return new FeedResult(false, 0, millstonePos,
-                    "Мельница не приняла предметы. Мешок Бори не изменён.");
-        }
-
         BoryaWorldData.CreateMillstoneJob job = data.addCreateMillstoneJob(
                 requester.getUUID(), dimensionId, millstonePos.getX(), millstonePos.getY(),
                 millstonePos.getZ(), BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(),
-                output.itemId(), inserted, output.count(), level.getGameTime());
+                output.itemId(), amount, output.count(), level.getGameTime());
         if (job == null) {
-            // The slot was empty before the simulated insertion; return the input
-            // through the normal item entity path rather than silently losing it.
-            level.addFreshEntity(new ItemEntity(level, borya.getX(), borya.getY() + 0.5,
-                    borya.getZ(), offered.copyWithCount(inserted)));
             return new FeedResult(false, 0, millstonePos,
-                    "Не удалось зарегистрировать задание. Входной предмет возвращён рядом с Борей.");
+                    "Не удалось зарегистрировать задание. Предметы не переданы.");
         }
+
+        ItemStack remainder = handler.insertItem(0, offered.copy(), false);
+        int inserted = amount - remainder.getCount();
+        if (inserted <= 0) {
+            data.cancelCreateMillstoneJob(job.id());
+            return new FeedResult(false, 0, millstonePos,
+                    "Мельница не приняла предметы. Мешок Бори не изменён.");
+        }
+        if (inserted < amount) data.updateCreateMillstoneJobAmount(job.id(), inserted);
 
         ItemStack remainingBag = current.copy();
         remainingBag.shrink(inserted);
