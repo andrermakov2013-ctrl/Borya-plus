@@ -899,7 +899,9 @@ public final class BoryaCommands {
                     player.getUUID(), player.getGameProfile().getName(),
                     need.itemId(), need.amount(), source.getServer().overworld().getGameTime());
             if (order == null) break;
-            if (productionPlan != null && need.itemId().equals(productionPlan.inputItemId())
+            if (productionPlan != null && productionPlan.mixerIngredients().stream()
+                    .anyMatch(ingredient -> ingredient.itemId().equals(need.itemId())
+                            && ingredient.amount() == need.amount())
                     && !data.attachCreateMaterialOrderToPlan(productionPlan.id(), order.id())) {
                 data.cancelCreateMaterialOrder(order.id(), player.getUUID());
                 data.cancelCreateProductionPlan(productionPlan.id(), player.getUUID());
