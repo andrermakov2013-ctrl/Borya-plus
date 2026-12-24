@@ -138,41 +138,70 @@ public final class OrderExecutionMonitor {
             long age = Math.max(0L, level.getGameTime() - job.createdAt());
             if (pressState == CreatePressAdapter.PressState.RUNNING) {
                 data.markCreatePressJobStarted(job.id());
-                continue;
             }
 
-            Entity rawInput = level.getEntity(job.inputEntityId());
-            if (!(rawInput instanceof ItemEntity input) || !input.isAlive()) {
-                if (pressState != CreatePressAdapter.PressState.RUNNING && age >= START_GRACE_TICKS) {
-                    flagPressJobNeedsAttention(server, data, job, borya,
-                            "Входной предмет исчез до подтверждения результата. Проверь зону под прессом.");
-                }
-                continue;
-            }
+            AABB processingArea = new AABB(pressPos.below()).inflate(0.5);
+            List<ItemEntity> entities = level.getEntitiesOfClass(ItemEntity.class, processingArea);
+            boolean unexpectedItem = false;
+            int collected = job.collectedOutputCount();
+            int expected = job.expectedOutputCount();
+            boolean boryaNearby = borya != null && borya.level() == level && borya.isAlive()
+                    && borya.distanceToSqr(pressPos.getX() + 0.5, pressPos.getY() + 0.5,
+                    pressPos.getZ() + 0.5) <= 64.0;
 
-            String currentItemId = BuiltInRegistries.ITEM.getKey(input.getItem().getItem()).toString();
-            if (job.expectedOutputId().equals(currentItemId)) {
-                if (borya == null || borya.level() != level || !borya.isAlive()
-                        || borya.distanceToSqr(pressPos.getX() + 0.5, pressPos.getY() + 0.5,
-                        pressPos.getZ() + 0.5) > 64.0) {
-                    data.updateCreatePressJobNotice(job.id(),
-                            "Результат готов и ждёт, пока Боря вернётся к прессу.");
-                    continue;
-                }
-                ItemStack output = input.getItem().copy();
-                if (!insertFully(borya.bag(), output)) {
-                    String notice = "Результат готов, но мешок Бори заполнен. Освободи место у пресса.";
-                    if (data.updateCreatePressJobNotice(job.id(), notice)) {
-                        borya.bubble().сказать(notice);
+            for (ItemEntity item : entities) {
+                if (!item.isAlive() || item.getItem().isEmpty()) continue;
+                String itemId = BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString();
+                if (job.expectedOutputId().equals(itemId)) {
+                    item.setPickUpDelay(32767);
+                    int remainingExpected = Math.max(0, expected - collected);
+                    if (remainingExpected <= 0 || !boryaNearby) continue;
+
+                    int inserted = insertUpTo(borya.bag(), item.getItem(), remainingExpected);
+                    if (inserted > 0) {
+                        ItemStack remainder = item.getItem().copy();
+                        remainder.shrink(inserted);
+                        if (remainder.isEmpty()) {
+                            item.discard();
+                        } else {
+                            item.setItem(remainder);
+                            item.setPickUpDelay(32767);
+                        }
+                        data.recordCreatePressOutputCollected(job.id(), inserted);
+                        collected += inserted;
+                    } else {
+                        String notice = "Результат готов, но мешок Бори заполнен. Освободи место у пресса.";
+                        if (data.updateCreatePressJobNotice(job.id(), notice)) {
+                            borya.bubble().сказать(notice);
+                        }
                     }
-                    continue;
+                } else if (item.getUUID().equals(job.inputEntityId())
+                        && job.inputItemId().equals(itemId)) {
+                    // Create keeps the original entity as the remaining input when
+                    // bulk pressing is disabled; the next native cycle will process it.
+                } else {
+                    unexpectedItem = true;
                 }
-                input.discard();
+            }
+
+            Entity inputEntity = level.getEntity(job.inputEntityId());
+            boolean inputStillPending = inputEntity instanceof ItemEntity input && input.isAlive()
+                    && !input.getItem().isEmpty()
+                    && job.inputItemId().equals(BuiltInRegistries.ITEM.getKey(input.getItem().getItem()).toString());
+
+            if (unexpectedItem) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "В зоне пресса появился посторонний предмет. Автосбор остановлен, чтобы не перепутать результаты.");
+                continue;
+            }
+
+            if (collected >= expected && !inputStillPending) {
                 if (data.completeCreatePressJob(job.id())) {
                     IntegrationManager.awardSkillExperience(
                             server, IntegrationManager.CREATE, "mechanisms", 1);
-                    String outputName = BuiltInRegistries.ITEM.getKey(output.getItem()).toString();
-                    borya.bubble().сказать("Готовый результат пресса (" + outputName + ") я забрал в свой мешок.");
+                    if (boryaNearby) {
+                        borya.bubble().сказать("Готовый результат пресса я забрал в свой мешок.");
+                    }
                     ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
                     if (requester != null) {
                         requester.sendSystemMessage(Component.literal(
@@ -182,65 +211,64 @@ public final class OrderExecutionMonitor {
                 continue;
             }
 
-            if (!job.inputItemId().equals(currentItemId)) {
-                flagPressJobNeedsAttention(server, data, job, borya,
-                        "После обработки появился неожиданный предмет. Я не стал забирать его автоматически.");
-                continue;
+            if (collected > job.collectedOutputCount() && !boryaNearby) {
+                data.updateCreatePressJobNotice(job.id(),
+                        "Готовый результат ждёт, пока Боря вернётся к прессу.");
             }
 
             if (pressState == CreatePressAdapter.PressState.UNKNOWN && age >= START_GRACE_TICKS) {
                 flagPressJobNeedsAttention(server, data, job, borya,
-                        "Не удалось проверить состояние пресса. Входной предмет оставлен на месте.");
-            } else if (!job.sawRunning() && age >= START_GRACE_TICKS) {
+                        "Не удалось проверить состояние пресса. Проверь вход и результат под прессом.");
+            } else if (!job.sawRunning() && age >= START_GRACE_TICKS && inputStillPending) {
                 flagPressJobNeedsAttention(server, data, job, borya,
                         "Пресс не начал цикл. Проверь кинетическое питание и предмет под прессом.");
-            } else if (age >= 24000L) {
+            } else if (!inputStillPending && collected < expected && entities.stream()
+                    .noneMatch(item -> item.isAlive()
+                            && job.expectedOutputId().equals(BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString()))
+                    && age >= START_GRACE_TICKS) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "Вход исчез, но ожидаемый результат не найден. Проверь зону обработки.");
+            } else if (age >= 24000L && collected < expected) {
                 flagPressJobNeedsAttention(server, data, job, borya,
                         "Цикл пресса слишком долго не завершался. Проверь механизм и предмет под ним.");
             }
         }
     }
 
-    private static boolean insertFully(Container inventory, ItemStack stack) {
-        if (stack.isEmpty() || !hasCapacity(inventory, stack)) return false;
-        ItemStack remaining = stack.copy();
-        for (int slot = 0; slot < inventory.getContainerSize() && !remaining.isEmpty(); slot++) {
-            if (!inventory.canPlaceItem(slot, remaining)) continue;
-            ItemStack existing = inventory.getItem(slot);
-            int limit = Math.min(inventory.getMaxStackSize(), remaining.getMaxStackSize());
+    private static int insertUpTo(Container inventory, ItemStack stack, int requested) {
+        if (stack.isEmpty() || requested < 1) return 0;
+        int limitToInsert = Math.min(stack.getCount(), requested);
+        List<ItemStack> planned = new java.util.ArrayList<>(inventory.getContainerSize());
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            planned.add(inventory.getItem(slot).copy());
+        }
+
+        int remaining = limitToInsert;
+        for (int slot = 0; slot < planned.size() && remaining > 0; slot++) {
+            if (!inventory.canPlaceItem(slot, stack)) continue;
+            ItemStack existing = planned.get(slot);
+            int max = Math.min(inventory.getMaxStackSize(), stack.getMaxStackSize());
             if (existing.isEmpty()) {
-                int moved = Math.min(limit, remaining.getCount());
-                inventory.setItem(slot, remaining.copyWithCount(moved));
-                remaining.shrink(moved);
-            } else if (ItemStack.isSameItemSameComponents(existing, remaining)) {
-                int moved = Math.min(Math.max(0, limit - existing.getCount()), remaining.getCount());
+                int moved = Math.min(max, remaining);
+                planned.set(slot, stack.copyWithCount(moved));
+                remaining -= moved;
+            } else if (ItemStack.isSameItemSameComponents(existing, stack)) {
+                int slotMax = Math.min(inventory.getMaxStackSize(), existing.getMaxStackSize());
+                int moved = Math.min(Math.max(0, slotMax - existing.getCount()), remaining);
                 if (moved > 0) {
                     existing.grow(moved);
-                    inventory.setItem(slot, existing);
-                    remaining.shrink(moved);
+                    remaining -= moved;
                 }
             }
         }
-        if (!remaining.isEmpty()) return false;
-        inventory.setChanged();
-        return true;
-    }
 
-    private static boolean hasCapacity(Container inventory, ItemStack stack) {
-        int capacity = 0;
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            if (!inventory.canPlaceItem(slot, stack)) continue;
-            ItemStack existing = inventory.getItem(slot);
-            int limit = Math.min(inventory.getMaxStackSize(), stack.getMaxStackSize());
-            if (existing.isEmpty()) {
-                capacity += limit;
-            } else if (ItemStack.isSameItemSameComponents(existing, stack)) {
-                capacity += Math.max(0, Math.min(inventory.getMaxStackSize(), existing.getMaxStackSize())
-                        - existing.getCount());
-            }
-            if (capacity >= stack.getCount()) return true;
+        int inserted = limitToInsert - remaining;
+        if (inserted <= 0) return 0;
+        for (int slot = 0; slot < planned.size(); slot++) {
+            inventory.setItem(slot, planned.get(slot));
         }
-        return false;
+        inventory.setChanged();
+        return inserted;
     }
 
     private static void flagPressJobNeedsAttention(MinecraftServer server, BoryaWorldData data,
@@ -251,8 +279,13 @@ public final class OrderExecutionMonitor {
         if (dimensionId != null) {
             ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimensionId));
             if (level != null) {
-                Entity entity = level.getEntity(job.inputEntityId());
-                if (entity instanceof ItemEntity item) item.setPickUpDelay(0);
+                BlockPos pressPos = new BlockPos(job.pressX(), job.pressY(), job.pressZ());
+                if (level.isLoaded(pressPos)) {
+                    for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class,
+                            new AABB(pressPos.below()).inflate(0.5))) {
+                        item.setPickUpDelay(0);
+                    }
+                }
             }
         }
         ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
