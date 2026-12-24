@@ -801,6 +801,7 @@ public final class BoryaCommands {
             if (order == null) break;
             if (productionPlan != null && need.itemId().equals(productionPlan.inputItemId())
                     && !data.attachCreateMaterialOrderToPlan(productionPlan.id(), order.id())) {
+                data.cancelCreateMaterialOrder(order.id(), player.getUUID());
                 data.cancelCreateProductionPlan(productionPlan.id(), player.getUUID());
                 productionPlan = null;
             }
