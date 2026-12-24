@@ -582,7 +582,7 @@ public final class BoryaCommands {
                     station.name() + " [" + station.role() + "] • " + station.coordinates()
             ), false);
         }
-        CreateRecipeCatalog.StorageSnapshot storage = CreateRecipeCatalog.inspectNearbyVaults(level, center);
+        CreateRecipeCatalog.StorageSnapshot storage = CreateRecipeCatalog.inspectNearbyVaults(level, center, source.getPlayer());
         if (storage.available()) {
             source.sendSuccess(() -> Component.literal(
                     "Хранилища Create: " + storage.vaults() + " подключённых хранилищ рядом."
