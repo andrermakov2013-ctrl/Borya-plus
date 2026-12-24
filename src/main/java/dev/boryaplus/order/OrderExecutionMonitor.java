@@ -40,7 +40,9 @@ public final class OrderExecutionMonitor {
                 .filter(order -> "WOOD".equals(order.executionAction())
                         || "FOOD".equals(order.executionAction()))
                 .toList();
-        if (running.isEmpty()) {
+        boolean hasCreateMaterialOrders = data.getCreateMaterialOrders().stream()
+                .anyMatch(BoryaWorldData.CreateMaterialOrder::isOpen);
+        if (running.isEmpty() && !hasCreateMaterialOrders) {
             return;
         }
 
