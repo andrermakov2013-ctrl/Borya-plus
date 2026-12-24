@@ -843,6 +843,16 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    public boolean updateCreateMillstoneJobNotice(long jobId, String notice) {
+        CreateMillstoneJob job = findCreateMillstoneJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        String safeNotice = safeCreateOrderNotice(notice);
+        if (job.lastNotice.equals(safeNotice)) return false;
+        job.lastNotice = safeNotice;
+        setDirty();
+        return true;
+    }
+
     public boolean recordCreateMillstoneOutputCollected(long jobId, int amount) {
         CreateMillstoneJob job = findCreateMillstoneJob(jobId);
         if (job == null || !job.isOpen() || amount < 1) return false;
