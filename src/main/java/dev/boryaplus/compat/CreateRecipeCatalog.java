@@ -947,14 +947,34 @@ public final class CreateRecipeCatalog {
                         ? "Миксер выполняет операцию" : "Миксер остановлен во время операции";
             } else if (createBlock && "millstone".equals(path)) {
                 int timer = blockEntity.getClass().getField("timer").getInt(blockEntity);
+                Object input = blockEntity.getClass().getField("inputInv").get(blockEntity);
+                Object output = blockEntity.getClass().getField("outputInv").get(blockEntity);
+                boolean hasInput = hasNonEmptySlot(input);
+                boolean hasOutput = hasNonEmptySlot(output);
                 if (timer > 0) return rotating
                         ? "Мельница обрабатывает предмет" : "Мельница ожидает вращения";
+                if (hasOutput) return "Готовый результат ожидает выгрузки";
+                if (hasInput) return rotating
+                        ? "Мельница готовит обработку" : "Предмет ожидает запуска мельницы";
             }
             return rotating ? "Есть вращение" : "Нет вращения";
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
             // Non-kinetic components and incompatible Create versions fall back safely.
         }
         return "Состояние не определяется";
+    }
+
+    private static boolean hasNonEmptySlot(Object handler) throws ReflectiveOperationException {
+        if (handler == null) return false;
+        Method getSlots = handler.getClass().getMethod("getSlots");
+        Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
+        Object rawSlots = getSlots.invoke(handler);
+        if (!(rawSlots instanceof Number slots)) return false;
+        for (int slot = 0; slot < slots.intValue(); slot++) {
+            Object stack = getStackInSlot.invoke(handler, slot);
+            if (stack instanceof ItemStack item && !item.isEmpty()) return true;
+        }
+        return false;
     }
 
     private static String trim(String value, int maxLength) {
