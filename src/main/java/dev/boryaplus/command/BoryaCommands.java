@@ -848,7 +848,7 @@ public final class BoryaCommands {
 
         CreateRecipeCatalog.MaterialNeed automaticNeed = null;
         String automaticStation = "PRESS";
-        if ((plan.pressingRecipe() || plan.millingRecipe()) && plan.materials().size() == 1) {
+        if ((plan.pressingRecipe() || plan.millingRecipe() || plan.mixerRecipe()) && plan.materials().size() == 1) {
             CreateRecipeCatalog.MaterialNeed candidate = plan.materials().get(0);
             ResourceLocation candidateId = ResourceLocation.tryParse(candidate.itemId());
             boolean stackFits = candidateId != null && BuiltInRegistries.ITEM.containsKey(candidateId)
@@ -857,7 +857,7 @@ public final class BoryaCommands {
                     >= candidate.amount();
             if (stackFits && data.canAddCreateProductionPlans(1)) {
                 automaticNeed = candidate;
-                automaticStation = plan.millingRecipe() ? "MILLSTONE" : "PRESS";
+                automaticStation = plan.mixerRecipe() ? "MIXER" : (plan.millingRecipe() ? "MILLSTONE" : "PRESS");
             }
         }
 
@@ -897,8 +897,11 @@ public final class BoryaCommands {
         }
         String recipeId = plan.recipeId();
         boolean willAutoProcess = productionPlan != null;
-        String automaticStationName = productionPlan == null ? ""
-                : ("MILLSTONE".equals(productionPlan.stationType()) ? "мельницу" : "механический пресс");
+        String automaticStationName = productionPlan == null ? "" : switch (productionPlan.stationType()) {
+            case "MILLSTONE" -> "мельницу";
+            case "MIXER" -> "механический миксер";
+            default -> "механический пресс";
+        };
         source.sendSuccess(() -> Component.literal(
                 "План сбора создан для " + batches + " циклов рецепта " + recipeId
                         + ". Сначала Боря проверит доступные Create Vault. Если там не хватит сырого железа, угля, лазурита, сырого золота или редстоуна, он может отправиться в свою шахту через оригинальную систему Бори. "
@@ -997,7 +1000,11 @@ public final class BoryaCommands {
             String inputName = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(plan.inputItemId()))
                     .map(item -> item.getDescription().getString()).orElse(plan.inputItemId());
             String notice = plan.lastNotice().isBlank() ? "" : " • " + plan.lastNotice();
-            String stationName = "MILLSTONE".equals(plan.stationType()) ? "мельница" : "пресс";
+            String stationName = switch (plan.stationType()) {
+                case "MILLSTONE" -> "мельница";
+                case "MIXER" -> "миксер";
+                default -> "пресс";
+            };
             source.sendSuccess(() -> Component.literal("#" + plan.id() + " • " + plan.status()
                     + " • станок: " + stationName + " • " + plan.batches() + " циклов • "
                     + plan.inputAmount() + " × " + inputName + " → " + outputName
