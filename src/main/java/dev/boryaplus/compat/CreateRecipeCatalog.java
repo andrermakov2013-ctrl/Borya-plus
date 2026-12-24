@@ -935,17 +935,17 @@ public final class CreateRecipeCatalog {
             if (!(rawSpeed instanceof Number speed)) return "Состояние не определяется";
             boolean rotating = Math.abs(speed.doubleValue()) > 0.001;
 
-            if ("mechanical_press".equals(path)) {
+            if (createBlock && "mechanical_press".equals(path)) {
                 Object behaviour = blockEntity.getClass().getField("pressingBehaviour").get(blockEntity);
                 boolean running = behaviour != null
                         && behaviour.getClass().getField("running").getBoolean(behaviour);
                 if (running) return rotating
                         ? "Пресс выполняет операцию" : "Пресс остановлен во время операции";
-            } else if ("mechanical_mixer".equals(path)) {
+            } else if (createBlock && "mechanical_mixer".equals(path)) {
                 boolean running = blockEntity.getClass().getField("running").getBoolean(blockEntity);
                 if (running) return rotating
                         ? "Миксер выполняет операцию" : "Миксер остановлен во время операции";
-            } else if ("millstone".equals(path)) {
+            } else if (createBlock && "millstone".equals(path)) {
                 int timer = blockEntity.getClass().getField("timer").getInt(blockEntity);
                 if (timer > 0) return rotating
                         ? "Мельница обрабатывает предмет" : "Мельница ожидает вращения";
