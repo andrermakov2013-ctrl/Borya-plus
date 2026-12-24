@@ -399,7 +399,10 @@ public final class CreateMillstoneAdapter {
     private static boolean isMillstoneRunning(Object blockEntity) {
         try {
             Method getSpeed = blockEntity.getClass().getMethod("getSpeed");
-            return Math.abs(((Number) getSpeed.invoke(blockEntity)).floatValue()) > 0.001f;
+            float speed = Math.abs(((Number) getSpeed.invoke(blockEntity)).floatValue());
+            boolean speedRequirement = Boolean.TRUE.equals(
+                    blockEntity.getClass().getMethod("isSpeedRequirementFulfilled").invoke(blockEntity));
+            return speed > 0.001f && speedRequirement;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return false;
         }
