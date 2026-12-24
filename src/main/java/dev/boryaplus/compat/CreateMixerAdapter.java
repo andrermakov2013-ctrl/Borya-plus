@@ -330,7 +330,10 @@ public final class CreateMixerAdapter {
     private static boolean isMixerRunning(Object mixer) {
         if (mixer == null) return false;
         try {
-            return Math.abs(((Number) mixer.getClass().getMethod("getSpeed").invoke(mixer)).floatValue()) > 0.001f;
+            float speed = Math.abs(((Number) mixer.getClass().getMethod("getSpeed").invoke(mixer)).floatValue());
+            boolean speedRequirement = Boolean.TRUE.equals(
+                    mixer.getClass().getMethod("isSpeedRequirementFulfilled").invoke(mixer));
+            return speed > 0.001f && speedRequirement;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return false;
         }
