@@ -147,7 +147,7 @@ tasks.register('prepareUpstreamMcFriend') {
         }
         def friendEntitySource = friendEntityFile.getText('UTF-8')
         def miningTargetField = '    private BlockPos miningTarget;'
-        def miningTargetFieldWithOrder = '    private BlockPos miningTarget;\\n    private String requestedMiningBlockId;'
+        def miningTargetFieldWithOrder = '    private BlockPos miningTarget;\n    private String requestedMiningBlockId;'
         def miningTargetMethodAnchor = '    private BlockPos pickMiningTarget() {'
         def miningTargetMethod = '''    /** Selects a visible vanilla ore for an explicit Borya Plus resource order. */
     public boolean requestMiningTarget(BlockPos pos) {
