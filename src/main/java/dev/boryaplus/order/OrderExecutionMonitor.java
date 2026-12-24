@@ -21,6 +21,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -145,6 +146,7 @@ public final class OrderExecutionMonitor {
             boolean unexpectedItem = false;
             int collected = job.collectedOutputCount();
             int expected = job.expectedOutputCount();
+            int availableOutputCount = 0;
             boolean boryaNearby = borya != null && borya.level() == level && borya.isAlive()
                     && borya.distanceToSqr(pressPos.getX() + 0.5, pressPos.getY() + 0.5,
                     pressPos.getZ() + 0.5) <= 64.0;
@@ -153,6 +155,7 @@ public final class OrderExecutionMonitor {
                 if (!item.isAlive() || item.getItem().isEmpty()) continue;
                 String itemId = BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString();
                 if (job.expectedOutputId().equals(itemId)) {
+                    availableOutputCount += item.getItem().getCount();
                     item.setPickUpDelay(32767);
                     int remainingExpected = Math.max(0, expected - collected);
                     if (remainingExpected <= 0 || !boryaNearby) continue;
@@ -211,7 +214,7 @@ public final class OrderExecutionMonitor {
                 continue;
             }
 
-            if (collected > job.collectedOutputCount() && !boryaNearby) {
+            if (availableOutputCount > 0 && !boryaNearby) {
                 data.updateCreatePressJobNotice(job.id(),
                         "Готовый результат ждёт, пока Боря вернётся к прессу.");
             }
