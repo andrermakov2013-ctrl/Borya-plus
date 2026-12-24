@@ -666,6 +666,13 @@ public final class BoryaCommands {
             return 0;
         }
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.canSubmitOrders(player.getUUID())) {
+            source.sendFailure(Component.literal(
+                    "Главный игрок ещё не разрешил тебе создавать поручения. Попроси его включить /borya helper <игрок> orders true."
+            ));
+            return 0;
+        }
+        data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
         var order = data.addCreateMaterialOrder(player.getUUID(), player.getGameProfile().getName(),
                 id.toString(), amount, source.getServer().overworld().getGameTime());
         if (order == null) {
