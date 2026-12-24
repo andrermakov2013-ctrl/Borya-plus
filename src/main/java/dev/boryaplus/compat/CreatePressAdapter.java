@@ -150,6 +150,10 @@ public final class CreatePressAdapter {
 
         int amount = Math.min(requestedAmount, stored.getCount());
         amount = Math.min(amount, Math.max(1, expected.maxStackSize() / expected.count()));
+        if (requiredOutputId != null && amount < requestedAmount) {
+            return new FeedResult(false, 0, pressPos,
+                    "Для полного плана Create результат не помещается в одну партию пресса. Материалы остались в мешке Бори.");
+        }
         ItemStack offered = stored.copyWithCount(amount);
         BoryaWorldData data = BoryaWorldData.get(level.getServer());
         String dimensionId = level.dimension().location().toString();
