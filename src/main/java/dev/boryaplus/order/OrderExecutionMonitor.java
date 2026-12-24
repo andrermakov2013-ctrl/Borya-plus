@@ -56,7 +56,8 @@ public final class OrderExecutionMonitor {
                 .toList();
         boolean hasCreateMaterialOrders = data.getCreateMaterialOrders().stream()
                 .anyMatch(BoryaWorldData.CreateMaterialOrder::isOpen);
-        if (running.isEmpty() && !hasCreateMaterialOrders) {
+        boolean hasCreateProductionPlans = !data.getOpenCreateProductionPlans().isEmpty();
+        if (running.isEmpty() && !hasCreateMaterialOrders && !hasCreateProductionPlans) {
             return;
         }
 
@@ -66,6 +67,7 @@ public final class OrderExecutionMonitor {
         }
 
         executeCreateMaterialOrders(server, data, borya);
+        executeCreateProductionPlans(server, data, borya);
 
         Request request = borya.дрова();
         long gameTime = server.overworld().getGameTime();
@@ -114,6 +116,95 @@ public final class OrderExecutionMonitor {
                 notifyPlayers(server, order, delivered);
             }
         }
+    }
+
+    /**
+     * Automatically feeds a single-input pressing recipe after its material order
+     * has placed the complete ingredient stack in Borya's finite bag.
+     */
+    private static void executeCreateProductionPlans(
+            MinecraftServer server, BoryaWorldData data, BoryaEntity borya
+    ) {
+        if (!(borya.level() instanceof ServerLevel level) || !borya.isAlive()
+                || borya.isSleeping() || borya.вОбмороке()) return;
+
+        boolean explainedBlocker = false;
+        for (BoryaWorldData.CreateProductionPlan plan : data.getOpenCreateProductionPlans()) {
+            if (!"PENDING".equals(plan.status())) continue;
+            ServerPlayer requester = server.getPlayerList().getPlayer(plan.requesterId());
+            if (requester == null || requester.serverLevel() != level
+                    || borya.distanceToSqr(requester) > 36.0) continue;
+
+            int slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
+            if (slot < 0) {
+                String notice = "Жду " + plan.inputAmount() + " × " + plan.inputItemId()
+                        + " в мешке Бори перед подачей в пресс.";
+                if (data.updateCreateProductionPlanNotice(plan.id(), notice) && !explainedBlocker) {
+                    borya.bubble().сказать("План Create #" + plan.id() + ": пока не хватает материалов в моём мешке.");
+                    explainedBlocker = true;
+                }
+                continue;
+            }
+
+            CreatePressAdapter.FeedResult result = CreatePressAdapter.feedNearestPress(
+                    level, requester, borya, slot, plan.inputAmount(), plan.outputItemId());
+            if (!result.success()) {
+                if (data.updateCreateProductionPlanNotice(plan.id(), result.message()) && !explainedBlocker) {
+                    borya.bubble().сказать("План Create #" + plan.id() + " пока ждёт. " + result.message());
+                    explainedBlocker = true;
+                }
+                continue;
+            }
+
+            if (!data.markCreateProductionPlanPressing(plan.id(), result.jobId())) {
+                data.flagCreateProductionPlanNeedsAttention(plan.id(),
+                        "Материалы уже переданы прессу, но план не смог связать задание обработки. Проверь пресс вручную.");
+                requester.sendSystemMessage(Component.literal(
+                        "План Create #" + plan.id() + ": пресс получил предметы, но связь задания требует проверки."));
+                continue;
+            }
+            borya.bubble().сказать("Подал ингредиенты плана Create #" + plan.id()
+                    + " в пресс. Теперь дождусь и заберу результат.");
+            requester.sendSystemMessage(Component.literal(
+                    "План Create #" + plan.id() + ": ингредиенты поданы в механический пресс."));
+        }
+    }
+
+    private static int findOrConsolidateBagSlot(Container bag, String itemId, int amount) {
+        ResourceLocation wantedId = ResourceLocation.tryParse(itemId);
+        if (wantedId == null || amount < 1) return -1;
+        int targetSlot = -1;
+        ItemStack template = null;
+        int total = 0;
+        for (int slot = 0; slot < bag.getContainerSize(); slot++) {
+            ItemStack stack = bag.getItem(slot);
+            if (stack.isEmpty() || !wantedId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()))) continue;
+            if (targetSlot < 0 && stack.getMaxStackSize() >= amount && bag.canPlaceItem(slot, stack)) {
+                targetSlot = slot;
+                template = stack.copyWithCount(1);
+            }
+            if (template != null && ItemStack.isSameItemSameComponents(template, stack)) {
+                total += stack.getCount();
+            }
+        }
+        if (targetSlot < 0 || template == null || total < amount) return -1;
+
+        ItemStack target = bag.getItem(targetSlot);
+        if (target.getCount() >= amount) return targetSlot;
+        for (int slot = 0; slot < bag.getContainerSize() && target.getCount() < amount; slot++) {
+            if (slot == targetSlot) continue;
+            ItemStack source = bag.getItem(slot);
+            if (source.isEmpty() || !ItemStack.isSameItemSameComponents(template, source)) continue;
+            int moved = Math.min(amount - target.getCount(),
+                    Math.min(source.getCount(), target.getMaxStackSize() - target.getCount()));
+            if (moved <= 0) continue;
+            target.grow(moved);
+            source.shrink(moved);
+            bag.setItem(slot, source.isEmpty() ? ItemStack.EMPTY : source);
+        }
+        bag.setItem(targetSlot, target);
+        bag.setChanged();
+        return target.getCount() >= amount ? targetSlot : -1;
     }
 
     /**
@@ -202,13 +293,15 @@ public final class OrderExecutionMonitor {
                 if (data.completeCreatePressJob(job.id())) {
                     IntegrationManager.awardSkillExperience(
                             server, IntegrationManager.CREATE, "mechanisms", 1);
+                    boolean productionPlanCompleted = data.completeCreateProductionPlanForPressJob(job.id());
                     if (boryaNearby) {
                         borya.bubble().сказать("Готовый результат пресса я забрал в свой мешок.");
                     }
                     ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
                     if (requester != null) {
-                        requester.sendSystemMessage(Component.literal(
-                                "Заказ пресса #" + job.id() + " выполнен: результат помещён в мешок Бори."));
+                        requester.sendSystemMessage(Component.literal(productionPlanCompleted
+                                ? "План Create #" + job.id() + " выполнен: готовый результат помещён в мешок Бори."
+                                : "Заказ пресса #" + job.id() + " выполнен: результат помещён в мешок Бори."));
                     }
                 }
                 continue;
@@ -278,6 +371,7 @@ public final class OrderExecutionMonitor {
                                                     BoryaWorldData.CreatePressJob job,
                                                     BoryaEntity borya, String notice) {
         if (!data.flagCreatePressJobNeedsAttention(job.id(), notice)) return;
+        data.flagCreateProductionPlanForPressJob(job.id(), notice);
         ResourceLocation dimensionId = ResourceLocation.tryParse(job.dimensionId());
         if (dimensionId != null) {
             ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimensionId));
