@@ -263,6 +263,146 @@ public final class CreateRecipeCatalog {
         }
     }
 
+    /**
+     * Builds a conservative solid-material plan for one unambiguous Create recipe.
+     * Ingredient alternatives are selected by the stock already carried by Borya
+     * plus accessible nearby Create Vaults. Fluid recipes are rejected rather than
+     * silently creating an incomplete shopping list.
+     */
+    public static MaterialPlan planMaterialsForOutput(
+            ServerLevel level, BlockPos center, ServerPlayer requester,
+            net.donila.friend.entity.BoryaEntity borya, ResourceLocation outputId, int batches
+    ) {
+        if (!ModCompat.isLoaded(ModCompat.CREATE)) {
+            return new MaterialPlan(false, "", List.of(), "Create не установлен.");
+        }
+        if (level == null || center == null || requester == null || borya == null
+                || requester.serverLevel() != level || borya.level() != level
+                || outputId == null || batches < 1 || batches > 64) {
+            return new MaterialPlan(false, "", List.of(), "Некорректные параметры плана.");
+        }
+        try {
+            ClassLoader loader = CreateRecipeCatalog.class.getClassLoader();
+            Class<?> typeEnum = Class.forName(ALL_TYPES, false, loader);
+            Class<?> processingClass = Class.forName(PROCESSING_RECIPE, false, loader);
+            Method getType = typeEnum.getMethod("getType");
+            Method getAllRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class);
+            Method getOutputs = processingClass.getMethod("getRollableResultsAsItemStacks");
+            Method getFluids = processingClass.getMethod("getFluidIngredients");
+            List<RecipeHolder<?>> matches = new ArrayList<>();
+            Object[] constants = typeEnum.getEnumConstants();
+            if (constants == null) {
+                return new MaterialPlan(false, "", List.of(), "Не удалось прочитать типы рецептов Create.");
+            }
+            for (Object constant : constants) {
+                Object rawType = getType.invoke(constant);
+                if (!(rawType instanceof RecipeType<?> recipeType)) continue;
+                Object rawRecipes = getAllRecipes.invoke(level.getRecipeManager(), recipeType);
+                if (!(rawRecipes instanceof List<?> recipes)) continue;
+                for (Object rawHolder : recipes) {
+                    if (!(rawHolder instanceof RecipeHolder<?> holder)) continue;
+                    Object recipe = holder.value();
+                    if (!processingClass.isInstance(recipe)) continue;
+                    Object rawOutputs = getOutputs.invoke(recipe);
+                    if (!(rawOutputs instanceof List<?> outputs)) continue;
+                    boolean matchesOutput = outputs.stream()
+                            .filter(ItemStack.class::isInstance)
+                            .map(ItemStack.class::cast)
+                            .anyMatch(stack -> !stack.isEmpty()
+                                    && outputId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem())));
+                    if (matchesOutput) matches.add(holder);
+                }
+            }
+            if (matches.isEmpty()) {
+                return new MaterialPlan(false, "", List.of(), "Рецепт Create для этого результата не найден.");
+            }
+            if (matches.size() != 1) {
+                return new MaterialPlan(false, "", List.of(),
+                        "Для результата найдено несколько рецептов Create. Сначала уточни рецепт через /borya create recipe.");
+            }
+
+            RecipeHolder<?> holder = matches.getFirst();
+            if (!(holder.value() instanceof Recipe<?> recipe)) {
+                return new MaterialPlan(false, holder.id().toString(), List.of(),
+                        "У этого рецепта нельзя прочитать предметные ингредиенты.");
+            }
+            Object fluids = getFluids.invoke(holder.value());
+            if (fluids instanceof List<?> fluidList && !fluidList.isEmpty()) {
+                return new MaterialPlan(false, holder.id().toString(), List.of(),
+                        "Рецепт требует жидкости. Автоматический план пока поддерживает только твёрдые ингредиенты.");
+            }
+
+            List<VaultInventory> vaults = findNearbyVaults(level, center, requester);
+            List<DeliveryDestination> bag = createBagDestinations(borya);
+            Map<String, MaterialNeed> needs = new java.util.LinkedHashMap<>();
+            for (Ingredient ingredient : recipe.getIngredients()) {
+                if (ingredient.isEmpty()) continue;
+                ItemStack[] alternatives = ingredient.getItems();
+                ItemStack selected = null;
+                long bestStock = -1;
+                for (ItemStack alternative : alternatives) {
+                    if (alternative.isEmpty()) continue;
+                    ResourceLocation id = BuiltInRegistries.ITEM.getKey(alternative.getItem());
+                    if (id == null || isProtectedRare(id.getPath())) continue;
+                    long stock = countItems(bag, alternative.getItem()) + countInVaults(vaults, alternative.getItem());
+                    if (selected == null || stock > bestStock) {
+                        selected = alternative;
+                        bestStock = stock;
+                    }
+                }
+                if (selected == null) {
+                    return new MaterialPlan(false, holder.id().toString(), List.of(),
+                            "В рецепте есть пустой или защищённый ингредиент. Автоматический заказ отменён.");
+                }
+                ResourceLocation selectedId = BuiltInRegistries.ITEM.getKey(selected.getItem());
+                int perBatch = Math.max(1, selected.getCount());
+                int required = Math.multiplyExact(perBatch, batches);
+                needs.merge(selectedId.toString(), new MaterialNeed(
+                        selectedId.toString(), required,
+                        selected.getHoverName().getString(), bestStock),
+                        (left, right) -> new MaterialNeed(left.itemId(), left.amount() + right.amount(),
+                                left.displayName(), Math.max(left.availableStock(), right.availableStock())));
+            }
+            if (needs.isEmpty()) {
+                return new MaterialPlan(false, holder.id().toString(), List.of(),
+                        "У рецепта не найдено предметных ингредиентов.");
+            }
+            return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()), "");
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return new MaterialPlan(false, "", List.of(),
+                    "Не удалось составить план Create (" + error.getClass().getSimpleName() + ").");
+        }
+    }
+
+    private static long countInVaults(List<VaultInventory> vaults, Item item) {
+        long total = 0L;
+        for (VaultInventory vault : vaults) {
+            IItemHandler handler = vault.handler();
+            for (int slot = 0; slot < handler.getSlots(); slot++) {
+                ItemStack stack = handler.getStackInSlot(slot);
+                if (!stack.isEmpty() && stack.is(item)) total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    public record MaterialNeed(String itemId, int amount, String displayName, long availableStock) {
+        public MaterialNeed {
+            itemId = itemId == null ? "" : itemId;
+            amount = Math.max(0, amount);
+            displayName = displayName == null ? itemId : displayName;
+            availableStock = Math.max(0L, availableStock);
+        }
+    }
+
+    public record MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials, String message) {
+        public MaterialPlan {
+            recipeId = recipeId == null ? "" : recipeId;
+            materials = materials == null ? List.of() : List.copyOf(materials);
+            message = message == null ? "" : message;
+        }
+    }
+
 
     /**
      * Reads nearby Create item vaults through NeoForge's generic item-handler
