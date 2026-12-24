@@ -250,6 +250,8 @@ public final class BoryaCommands {
                                                         context.getSource(),
                                                         StringArgumentType.getString(context, "output"),
                                                         IntegerArgumentType.getInteger(context, "batches"))))))
+                        .then(Commands.literal("jobs")
+                                .executes(context -> listCreateMachineJobs(context.getSource())))
                         .then(Commands.literal("plan")
                                 .then(Commands.literal("list")
                                         .executes(context -> listCreateProductionPlans(context.getSource())))
@@ -983,6 +985,41 @@ public final class BoryaCommands {
                     + " • заказчик: " + order.requesterName() + notice), false);
         }
         return orders.size();
+    }
+
+    private static int listCreateMachineJobs(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        int listed = 0;
+        for (BoryaWorldData.CreatePressJob job : data.getCreatePressJobs()) {
+            if (!job.isOpen() || !job.requesterId().equals(player.getUUID())) continue;
+            source.sendSuccess(() -> Component.literal(
+                    "Create #" + job.id() + " | пресс | " + job.status()
+                            + " | результат " + job.collectedOutputCount() + "/" + job.expectedOutputCount()
+                            + " | " + job.pressX() + " " + job.pressY() + " " + job.pressZ()), false);
+            listed++;
+        }
+        for (BoryaWorldData.CreateMillstoneJob job : data.getCreateMillstoneJobs()) {
+            if (!job.isOpen() || !job.requesterId().equals(player.getUUID())) continue;
+            source.sendSuccess(() -> Component.literal(
+                    "Create #" + job.id() + " | мельница | " + job.status()
+                            + " | результат " + job.collectedOutputCount() + "/" + job.expectedOutputCount()
+                            + " | " + job.x() + " " + job.y() + " " + job.z()), false);
+            listed++;
+        }
+        for (BoryaWorldData.CreateMixerJob job : data.getCreateMixerJobs()) {
+            if (!job.isOpen() || !job.requesterId().equals(player.getUUID())) continue;
+            source.sendSuccess(() -> Component.literal(
+                    "Create #" + job.id() + " | миксер | " + job.status()
+                            + " | результат " + job.collectedOutputCount() + "/" + job.expectedOutputCount()
+                            + " | " + job.x() + " " + job.y() + " " + job.z()), false);
+            listed++;
+        }
+        if (listed == 0) {
+            source.sendSuccess(() -> Component.literal("У тебя нет активных заданий Create."), false);
+        }
+        return listed;
     }
 
     private static int listCreateProductionPlans(CommandSourceStack source) {
