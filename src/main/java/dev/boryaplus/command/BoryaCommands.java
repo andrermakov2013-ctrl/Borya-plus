@@ -250,6 +250,13 @@ public final class BoryaCommands {
                                                         context.getSource(),
                                                         StringArgumentType.getString(context, "output"),
                                                         IntegerArgumentType.getInteger(context, "batches"))))))
+                        .then(Commands.literal("plan")
+                                .then(Commands.literal("list")
+                                        .executes(context -> listCreateProductionPlans(context.getSource())))
+                                .then(Commands.literal("cancel")
+                                        .then(Commands.argument("planId", LongArgumentType.longArg(1))
+                                                .executes(context -> cancelCreateProductionPlan(
+                                                        context.getSource(), LongArgumentType.getLong(context, "planId"))))))
                         .then(Commands.literal("press")
                                 .then(Commands.argument("slot", IntegerArgumentType.integer(0, 255))
                                         .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64))
@@ -615,8 +622,14 @@ public final class BoryaCommands {
                         ? "В найденных хранилищах предметов нет." : storage.message()), false);
             }
         }
+        BoryaWorldData worldData = BoryaWorldData.get(source.getServer());
+        long activePressJobs = worldData.getCreatePressJobs().stream()
+                .filter(BoryaWorldData.CreatePressJob::isOpen).count();
+        long activeProductionPlans = worldData.getOpenCreateProductionPlans().size();
         source.sendSuccess(() -> Component.literal(
-                "Диагностика вращения не подтверждает обработку рецепта. Каталог, станции и хранилища только читаются; Боря пока не запускает механизмы."
+                "Автоматические задания: производственные планы — " + activeProductionPlans
+                        + "; отслеживаемые циклы пресса — " + activePressJobs
+                        + ". Просмотр планов: /borya create plan list; отмена ожидающего плана: /borya create plan cancel <id>."
         ), false);
         return snapshot.totalRecipes() + snapshot.stationCount();
     }
@@ -878,6 +891,45 @@ public final class BoryaCommands {
                     + " • заказчик: " + order.requesterName() + notice), false);
         }
         return orders.size();
+    }
+
+    private static int listCreateProductionPlans(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        var plans = data.getCreateProductionPlans().stream()
+                .filter(plan -> plan.requesterId().equals(player.getUUID()) || data.isOwner(player.getUUID()))
+                .toList();
+        if (plans.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("У тебя нет сохранённых производственных планов Create."), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Производственные планы Create:"), false);
+        for (var plan : plans) {
+            String outputName = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(plan.outputItemId()))
+                    .map(item -> item.getDescription().getString()).orElse(plan.outputItemId());
+            String inputName = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(plan.inputItemId()))
+                    .map(item -> item.getDescription().getString()).orElse(plan.inputItemId());
+            String notice = plan.lastNotice().isBlank() ? "" : " • " + plan.lastNotice();
+            source.sendSuccess(() -> Component.literal("#" + plan.id() + " • " + plan.status()
+                    + " • " + plan.batches() + " циклов • " + plan.inputAmount() + " × " + inputName
+                    + " → " + outputName + " • " + plan.requesterName() + notice), false);
+        }
+        return plans.size();
+    }
+
+    private static int cancelCreateProductionPlan(CommandSourceStack source, long planId) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.cancelCreateProductionPlan(planId, player.getUUID())) {
+            source.sendFailure(Component.literal(
+                    "План не найден, уже запущен или закрыт, либо у тебя нет прав. Активный цикл пресса отменять автоматически нельзя."
+            ));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Ожидающий план Create #" + planId + " отменён."), false);
+        return 1;
     }
 
     private static int showIntegrations(CommandSourceStack source) {
