@@ -141,10 +141,12 @@ Borya Plus проверяет наличие известных дополнит
 - Реализовать новые hover-анимации, подсказки, приглушённое состояние и реплики Бори.
 
 #### Этап 4 — игровые адаптеры
-- Sophisticated Backpacks: учитывать API, вместимость, уровни и улучшения.
-- Create: читать реальные рецепты и выполнять производственные этапы.
-- Aeronautics: исследовать публичные API для конструкций, сидений и транспорта.
-- Steam 'n' Rails: исследовать API поездов, станций и железнодорожной логистики.
+- [x] Create: читать рецепты и сканировать ближайшие производственные станции.
+- [x] Create: читать запасы Vault и переносить заказанные обычные материалы в собственный мешок Бори и вложенные Sophisticated Backpacks; проверять полное количество, вместимость и права доступа. GitHub Actions компилирует код, игровая проверка ещё не выполнена.
+- [ ] Create: выполнять реальные производственные этапы на прессах, мельницах, миксерах и других механизмах с проверкой входов и выходов.
+- [ ] Sophisticated Backpacks: завершить поддержку API, вместимости, уровней и улучшений во всех задачах Бори.
+- [ ] Aeronautics: исследовать и завершить публичные API для конструкций, сидений и транспорта.
+- [ ] Steam 'n' Rails: завершить API поездов, станций и железнодорожной логистики.
 - Не объявлять интеграцию реализованной до тестов в игре.
 
 #### Этап 5 — тестирование и выпуск
@@ -308,10 +310,12 @@ Adapters must safely disable themselves when a mod is absent. References to depe
 - Implement new hover animations, tooltips, dimmed states, and Borya dialogue.
 
 #### Stage 4 — gameplay adapters
-- Sophisticated Backpacks: account for its API, capacity, levels, and upgrades.
-- Create: read actual recipes and perform production stages.
-- Aeronautics: investigate public APIs for structures, seats, and transport.
-- Steam 'n' Rails: investigate APIs for trains, stations, and railway logistics.
+- [x] Create: read recipes and scan nearby production stations.
+- [x] Create: read Vault stock and move requested common materials into Borya's own bag and nested Sophisticated Backpacks; validate full quantities, capacity, and access permissions. GitHub Actions compiles the code; in-game behavior is not yet verified.
+- [ ] Create: execute real production stages on presses, millstones, mixers, and other machines, with input/output verification.
+- [ ] Sophisticated Backpacks: finish API, capacity, level, and upgrade support across Borya's tasks.
+- [ ] Aeronautics: investigate and complete public APIs for structures, seats, and transport.
+- [ ] Steam 'n' Rails: complete APIs for trains, stations, and railway logistics.
 - Do not claim an integration is implemented until it has been tested in-game.
 
 #### Stage 5 — testing and release
