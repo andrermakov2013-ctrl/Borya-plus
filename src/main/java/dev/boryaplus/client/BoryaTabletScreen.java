@@ -386,7 +386,7 @@ public final class BoryaTabletScreen extends Screen {
                 BoryaTabletStatePayload.CreatePlanView plan = plans.get(i);
                 int y = top + 84 + i * 22;
                 int statusColor = switch (plan.status()) {
-                    case "В прессе", "Готово" -> 0xFF9BCC91;
+                    case "В прессе", "В мельнице", "В миксере", "Готово" -> 0xFF9BCC91;
                     case "Нужна проверка" -> 0xFFE6A06C;
                     case "Отменён" -> 0xFFB7B0A3;
                     default -> 0xFFE7C36E;
@@ -430,7 +430,7 @@ public final class BoryaTabletScreen extends Screen {
             graphics.drawString(this.font, station.status(),
                     left + 25, stationY + 22, 0xFFB7B0A3, false);
         }
-        graphics.drawString(this.font, "Автоподача доступна для простых рецептов пресса.",
+        graphics.drawString(this.font, "Автоподача доступна для простых рецептов пресса, мельницы и миксера.",
                 left + 25, top + 199, 0xFFB7B0A3, false);
     }
 
