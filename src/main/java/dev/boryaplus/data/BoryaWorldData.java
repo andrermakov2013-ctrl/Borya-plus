@@ -1471,7 +1471,11 @@ public final class BoryaWorldData extends SavedData {
             this.inputAmount = Math.max(1, Math.min(64, inputAmount));
             this.batches = Math.max(1, Math.min(64, batches));
             this.createdAt = Math.max(0L, createdAt);
-            this.stationType = "MILLSTONE".equals(stationType) ? "MILLSTONE" : "PRESS";
+            this.stationType = switch (stationType) {
+                case "MILLSTONE" -> "MILLSTONE";
+                case "MIXER" -> "MIXER";
+                default -> "PRESS";
+            };
             this.status = switch (status) {
                 case "PRESSING", "MILLING", "MIXING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
                 default -> "PENDING";
