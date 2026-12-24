@@ -54,12 +54,14 @@ public final class BoryaWorldData extends SavedData {
     private final List<CreateMaterialOrder> createMaterialOrders = new ArrayList<>();
     private final List<CreatePressJob> createPressJobs = new ArrayList<>();
     private final List<CreateMillstoneJob> createMillstoneJobs = new ArrayList<>();
+    private final List<CreateMixerJob> createMixerJobs = new ArrayList<>();
     private final List<CreateProductionPlan> createProductionPlans = new ArrayList<>();
     private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
     private long nextOrderId = 1L;
     private long nextCreateMaterialOrderId = 1L;
     private long nextCreatePressJobId = 1L;
     private long nextCreateMillstoneJobId = 1L;
+    private long nextCreateMixerJobId = 1L;
     private long nextCreateProductionPlanId = 1L;
 
     public static BoryaWorldData get(MinecraftServer server) {
@@ -168,6 +170,18 @@ public final class BoryaWorldData extends SavedData {
                 // Ignore malformed press jobs without preventing world load.
             }
         }
+        data.nextCreateMixerJobId = Math.max(1L, tag.getLong("NextCreateMixerJobId"));
+        ListTag createMixerList = tag.getList("CreateMixerJobs", Tag.TAG_COMPOUND);
+        for (int i = 0; i < createMixerList.size()
+                && data.createMixerJobs.size() < MAX_STORED_ORDERS; i++) {
+            try {
+                CreateMixerJob job = CreateMixerJob.load(createMixerList.getCompound(i));
+                data.createMixerJobs.add(job);
+                data.nextCreateMixerJobId = Math.max(data.nextCreateMixerJobId, job.id() + 1L);
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed mixer jobs without preventing world load.
+            }
+        }
         data.nextCreateMillstoneJobId = Math.max(1L, tag.getLong("NextCreateMillstoneJobId"));
         ListTag createMillstoneList = tag.getList("CreateMillstoneJobs", Tag.TAG_COMPOUND);
         for (int i = 0; i < createMillstoneList.size()
@@ -241,6 +255,10 @@ public final class BoryaWorldData extends SavedData {
         ListTag createPressList = new ListTag();
         createPressJobs.forEach(job -> createPressList.add(job.save()));
         tag.put("CreatePressJobs", createPressList);
+        tag.putLong("NextCreateMixerJobId", nextCreateMixerJobId);
+        ListTag createMixerList = new ListTag();
+        createMixerJobs.forEach(job -> createMixerList.add(job.save()));
+        tag.put("CreateMixerJobs", createMixerList);
         tag.putLong("NextCreateMillstoneJobId", nextCreateMillstoneJobId);
         ListTag createMillstoneList = new ListTag();
         createMillstoneJobs.forEach(job -> createMillstoneList.add(job.save()));
@@ -783,6 +801,90 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    public boolean canAddCreateMixerJobs(int count) {
+        if (count < 1) return false;
+        long openCount = createMixerJobs.stream().filter(CreateMixerJob::isOpen).count();
+        int retainedCount = createMixerJobs.size() >= MAX_STORED_ORDERS
+                ? (int) openCount : createMixerJobs.size();
+        return openCount + count <= MAX_OPEN_ORDERS
+                && retainedCount + count <= MAX_STORED_ORDERS;
+    }
+
+    public CreateMixerJob addCreateMixerJob(UUID requesterId, String dimensionId,
+                                             int x, int y, int z, String inputItemId,
+                                             String outputItemId, int amount,
+                                             int outputCountPerInput, long createdAt) {
+        if (requesterId == null || ResourceLocation.tryParse(dimensionId) == null
+                || ResourceLocation.tryParse(inputItemId) == null || ResourceLocation.tryParse(outputItemId) == null
+                || amount < 1 || amount > 64 || outputCountPerInput < 1 || outputCountPerInput > 64
+                || (long) amount * outputCountPerInput > 4096L || !canAddCreateMixerJobs(1)) return null;
+        if (createMixerJobs.size() >= MAX_STORED_ORDERS) createMixerJobs.removeIf(job -> !job.isOpen());
+        CreateMixerJob job = new CreateMixerJob(nextCreateMixerJobId++, requesterId, dimensionId,
+                x, y, z, inputItemId, outputItemId, amount, outputCountPerInput,
+                Math.max(0L, createdAt), "PENDING");
+        createMixerJobs.add(job);
+        setDirty();
+        return job;
+    }
+
+    public List<CreateMixerJob> getCreateMixerJobs() { return List.copyOf(createMixerJobs); }
+
+    public boolean updateCreateMixerJobAmount(long jobId, int amount) {
+        CreateMixerJob job = findCreateMixerJob(jobId);
+        if (job == null || !job.isOpen() || amount < 1 || amount > job.amount) return false;
+        job.amount = amount;
+        job.collectedOutputCount = Math.min(job.collectedOutputCount, job.expectedOutputCount());
+        setDirty();
+        return true;
+    }
+
+    public boolean cancelCreateMixerJob(long jobId) {
+        CreateMixerJob job = findCreateMixerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "CANCELLED";
+        setDirty();
+        return true;
+    }
+
+    public boolean markCreateMixerJobRunning(long jobId) {
+        CreateMixerJob job = findCreateMixerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        if (!"RUNNING".equals(job.status)) { job.status = "RUNNING"; setDirty(); }
+        return true;
+    }
+
+    public boolean updateCreateMixerJobNotice(long jobId, String notice) {
+        CreateMixerJob job = findCreateMixerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        String safeNotice = safeCreateOrderNotice(notice);
+        if (job.lastNotice.equals(safeNotice)) return false;
+        job.lastNotice = safeNotice;
+        setDirty();
+        return true;
+    }
+
+    public boolean recordCreateMixerOutputCollected(long jobId, int amount) {
+        CreateMixerJob job = findCreateMixerJob(jobId);
+        if (job == null || !job.isOpen() || amount < 1) return false;
+        int updated = Math.min(job.expectedOutputCount(), job.collectedOutputCount + amount);
+        if (updated == job.collectedOutputCount) return false;
+        job.collectedOutputCount = updated;
+        setDirty();
+        return true;
+    }
+
+    public boolean completeCreateMixerJob(long jobId) {
+        CreateMixerJob job = findCreateMixerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "COMPLETED"; job.lastNotice = ""; setDirty(); return true;
+    }
+
+    public boolean flagCreateMixerJobNeedsAttention(long jobId, String notice) {
+        CreateMixerJob job = findCreateMixerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "NEEDS_ATTENTION"; job.lastNotice = safeCreateOrderNotice(notice); setDirty(); return true;
+    }
+
     public boolean canAddCreateMillstoneJobs(int count) {
         if (count < 1) return false;
         long openCount = createMillstoneJobs.stream().filter(CreateMillstoneJob::isOpen).count();
@@ -1035,6 +1137,10 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    private CreateMixerJob findCreateMixerJob(long jobId) {
+        return createMixerJobs.stream().filter(job -> job.id() == jobId).findFirst().orElse(null);
+    }
+
     private CreateMillstoneJob findCreateMillstoneJob(long jobId) {
         return createMillstoneJobs.stream().filter(job -> job.id() == jobId).findFirst().orElse(null);
     }
@@ -1150,6 +1256,73 @@ public final class BoryaWorldData extends SavedData {
         public boolean sawRunning() { return sawRunning; }
         public String lastNotice() { return lastNotice; }
         public boolean isOpen() { return "PENDING".equals(status) || "STARTED".equals(status); }
+    }
+
+    public static final class CreateMixerJob {
+        private final long id;
+        private final UUID requesterId;
+        private final String dimensionId;
+        private final int x, y, z;
+        private final String inputItemId;
+        private final String outputItemId;
+        private int amount;
+        private final int outputCountPerInput;
+        private final long createdAt;
+        private String status;
+        private int collectedOutputCount;
+        private String lastNotice = "";
+
+        private CreateMixerJob(long id, UUID requesterId, String dimensionId, int x, int y, int z,
+                               String inputItemId, String outputItemId, int amount,
+                               int outputCountPerInput, long createdAt, String status) {
+            this.id = Math.max(1L, id); this.requesterId = requesterId; this.dimensionId = dimensionId;
+            this.x = x; this.y = y; this.z = z; this.inputItemId = inputItemId; this.outputItemId = outputItemId;
+            this.amount = Math.max(1, Math.min(64, amount));
+            this.outputCountPerInput = Math.max(1, Math.min(64, outputCountPerInput));
+            this.createdAt = Math.max(0L, createdAt);
+            this.status = switch (status) {
+                case "RUNNING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
+                default -> "PENDING";
+            };
+        }
+
+        private static CreateMixerJob load(CompoundTag tag) {
+            UUID requester = UUID.fromString(tag.getString("Requester"));
+            String dimension = tag.getString("Dimension"), input = tag.getString("InputItem"), output = tag.getString("OutputItem");
+            int amount = tag.getInt("Amount"), outputCount = tag.getInt("OutputCountPerInput");
+            if (ResourceLocation.tryParse(dimension) == null || ResourceLocation.tryParse(input) == null
+                    || ResourceLocation.tryParse(output) == null || amount < 1 || amount > 64
+                    || outputCount < 1 || outputCount > 64 || (long) amount * outputCount > 4096L)
+                throw new IllegalArgumentException("Invalid Create mixer job");
+            CreateMixerJob job = new CreateMixerJob(tag.getLong("Id"), requester, dimension,
+                    tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), input, output,
+                    amount, outputCount, tag.getLong("CreatedAt"), tag.getString("Status"));
+            job.collectedOutputCount = Math.max(0, Math.min(job.expectedOutputCount(), tag.getInt("CollectedOutputCount")));
+            job.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
+            return job;
+        }
+
+        private CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Id", id); tag.putString("Requester", requesterId.toString());
+            tag.putString("Dimension", dimensionId); tag.putInt("X", x); tag.putInt("Y", y); tag.putInt("Z", z);
+            tag.putString("InputItem", inputItemId); tag.putString("OutputItem", outputItemId);
+            tag.putInt("Amount", amount); tag.putInt("OutputCountPerInput", outputCountPerInput);
+            tag.putLong("CreatedAt", createdAt); tag.putString("Status", status);
+            tag.putInt("CollectedOutputCount", collectedOutputCount); tag.putString("Notice", lastNotice);
+            return tag;
+        }
+
+        public long id() { return id; } public UUID requesterId() { return requesterId; }
+        public String dimensionId() { return dimensionId; } public int x() { return x; }
+        public int y() { return y; } public int z() { return z; }
+        public String inputItemId() { return inputItemId; } public String outputItemId() { return outputItemId; }
+        public int amount() { return amount; } public int outputCountPerInput() { return outputCountPerInput; }
+        public int expectedOutputCount() { return amount * outputCountPerInput; }
+        public int collectedOutputCount() { return collectedOutputCount; }
+        public long createdAt() { return createdAt; } public String status() { return status; }
+        public String lastNotice() { return lastNotice; }
+        public boolean isOpen() { return "PENDING".equals(status) || "RUNNING".equals(status); }
     }
 
     public static final class CreateMillstoneJob {
