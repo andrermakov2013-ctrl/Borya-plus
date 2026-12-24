@@ -198,38 +198,86 @@ public final class ResourceMonitor {
                     ResourceMonitor.class.getClassLoader()
             );
             Method fromStack = wrapperClass.getMethod("fromStack", ItemStack.class);
+            java.util.Set<java.util.UUID> visited = new java.util.HashSet<>();
 
             for (int slot = 0; slot < source.getContainerSize(); slot++) {
-                ItemStack backpack = source.getItem(slot);
-                if (backpack.isEmpty()) continue;
-                var itemId = BuiltInRegistries.ITEM.getKey(backpack.getItem());
-                if (itemId == null || !ModCompat.SOPHISTICATED_BACKPACKS.equals(itemId.getNamespace())
-                        || !itemId.getPath().contains("backpack")) {
-                    continue;
-                }
-
-                Object wrapper = fromStack.invoke(null, backpack);
-                if (wrapper == null) continue;
-                Object handler = wrapperClass.getMethod("getInventoryHandler").invoke(wrapper);
-                if (handler == null) continue;
-
-                // Successfully reading a carried Sophisticated Backpack is a real
-                // encounter/use, so its branch becomes visible and its history persists.
-                IntegrationManager.recordUse(server, IntegrationManager.BACKPACKS);
-
-                Method getSlots = handler.getClass().getMethod("getSlots");
-                Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
-                int slots = ((Number) getSlots.invoke(handler)).intValue();
-                for (int backpackSlot = 0; backpackSlot < slots; backpackSlot++) {
-                    Object value = getStackInSlot.invoke(handler, backpackSlot);
-                    if (value instanceof ItemStack stack && !stack.isEmpty()) {
-                        addStackCounts(totals, stack);
-                    }
+                ItemStack stack = source.getItem(slot);
+                if (isSophisticatedBackpack(stack)) {
+                    countNestedBackpackContents(stack, wrapperClass, fromStack, totals, server, visited, 0);
                 }
             }
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
             // An unsupported optional API version is ignored without affecting base inventories.
         }
+    }
+
+    /**
+     * Reads nested backpacks as well as the first carried backpack. A UUID set
+     * prevents counting the same linked storage twice, and a small depth limit
+     * protects against malformed or cyclic nested-backpack data.
+     */
+    private static void countNestedBackpackContents(
+            ItemStack backpack,
+            Class<?> wrapperClass,
+            Method fromStack,
+            Map<String, Integer> totals,
+            MinecraftServer server,
+            java.util.Set<java.util.UUID> visited,
+            int depth
+    ) throws ReflectiveOperationException {
+        final int maxDepth = 4;
+        if (depth >= maxDepth || backpack.isEmpty()) {
+            return;
+        }
+
+        Object wrapper = fromStack.invoke(null, backpack);
+        if (wrapper == null) {
+            return;
+        }
+
+        try {
+            Object uuidValue = wrapperClass.getMethod("getContentsUuid").invoke(wrapper);
+            if (uuidValue instanceof java.util.Optional<?> optional
+                    && optional.orElse(null) instanceof java.util.UUID uuid
+                    && !visited.add(uuid)) {
+                return;
+            }
+        } catch (NoSuchMethodException ignored) {
+            // Older versions may not expose a storage UUID; the depth cap still applies.
+        }
+
+        Object handler = wrapperClass.getMethod("getInventoryHandler").invoke(wrapper);
+        if (handler == null) {
+            return;
+        }
+
+        IntegrationManager.recordUse(server, IntegrationManager.BACKPACKS);
+        Method getSlots = handler.getClass().getMethod("getSlots");
+        Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
+        int slots = ((Number) getSlots.invoke(handler)).intValue();
+        for (int slot = 0; slot < slots; slot++) {
+            Object value = getStackInSlot.invoke(handler, slot);
+            if (!(value instanceof ItemStack stack) || stack.isEmpty()) {
+                continue;
+            }
+            if (isSophisticatedBackpack(stack)) {
+                countNestedBackpackContents(
+                        stack, wrapperClass, fromStack, totals, server, visited, depth + 1
+                );
+            } else {
+                addStackCounts(totals, stack);
+            }
+        }
+    }
+
+    private static boolean isSophisticatedBackpack(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        var itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return itemId != null
+                && ModCompat.SOPHISTICATED_BACKPACKS.equals(itemId.getNamespace())
+                && itemId.getPath().contains("backpack");
     }
 
     private static void addStackCounts(Map<String, Integer> counts, ItemStack stack) {
