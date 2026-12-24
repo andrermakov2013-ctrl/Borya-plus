@@ -240,6 +240,16 @@ public final class BoryaCommands {
                                                         .filter(id -> !CreateRecipeCatalog.isProtectedRareItem(id)), builder))
                                         .executes(context -> showCreateRecipesForItem(
                                                 context.getSource(), StringArgumentType.getString(context, "item")))))
+                        .then(Commands.literal("gather")
+                                .then(Commands.argument("output", StringArgumentType.word())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                BuiltInRegistries.ITEM.keySet().stream().map(ResourceLocation::toString)
+                                                        .filter(id -> !CreateRecipeCatalog.isProtectedRareItem(id)), builder))
+                                        .then(Commands.argument("batches", IntegerArgumentType.integer(1, 64))
+                                                .executes(context -> planCreateMaterialGathering(
+                                                        context.getSource(),
+                                                        StringArgumentType.getString(context, "output"),
+                                                        IntegerArgumentType.getInteger(context, "batches"))))))
                         .then(Commands.literal("order")
                                 .then(Commands.literal("list")
                                         .executes(context -> listCreateMaterialOrders(context.getSource())))
@@ -654,6 +664,81 @@ public final class BoryaCommands {
                 + skillId + ". Теперь уровень " + progress.level() + ", опыт "
                 + progress.experience() + "/" + progress.experienceToNextLevel() + "."), false);
         return 1;
+    }
+
+    /**
+     * Turns one unambiguous solid Create recipe into material-fetch orders.
+     * Borya gathers from accessible nearby Create Vaults into his finite bag;
+     * this does not mine terrain or start machine processing.
+     */
+    private static int planCreateMaterialGathering(CommandSourceStack source, String outputId, int batches) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Для сбора материалов требуется установленный Create."));
+            return 0;
+        }
+        ResourceLocation output = ResourceLocation.tryParse(outputId);
+        if (output == null || !BuiltInRegistries.ITEM.containsKey(output)) {
+            source.sendFailure(Component.literal("Неизвестный предмет: " + outputId));
+            return 0;
+        }
+        if (CreateRecipeCatalog.isProtectedRareItem(output.toString())) {
+            source.sendFailure(Component.literal("Редкие ресурсы нельзя автоматически заказывать."));
+            return 0;
+        }
+
+        BoryaEntity borya = ResourceMonitor.findBorya(source.getServer());
+        if (borya == null || borya.level() != player.serverLevel()
+                || borya.distanceToSqr(player) > 128.0 * 128.0) {
+            source.sendFailure(Component.literal("Боря должен быть в том же измерении и не дальше 128 блоков."));
+            return 0;
+        }
+
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.canSubmitOrders(player.getUUID())) {
+            source.sendFailure(Component.literal(
+                    "У тебя нет разрешения создавать поручения Боре. Главный игрок может выдать его командой /borya helper."
+            ));
+            return 0;
+        }
+
+        var plan = CreateRecipeCatalog.planMaterialsForOutput(
+                (net.minecraft.server.level.ServerLevel) borya.level(),
+                borya.blockPosition(), player, borya, output, batches);
+        if (!plan.available()) {
+            source.sendFailure(Component.literal(plan.message()));
+            return 0;
+        }
+
+        data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
+        int created = 0;
+        for (CreateRecipeCatalog.MaterialNeed need : plan.materials()) {
+            if (CreateRecipeCatalog.isProtectedRareItem(need.itemId())) continue;
+            var order = data.addCreateMaterialOrder(
+                    player.getUUID(), player.getGameProfile().getName(),
+                    need.itemId(), need.amount(), source.getServer().overworld().getGameTime());
+            if (order == null) break;
+            created++;
+            source.sendSuccess(() -> Component.literal(
+                    "Заказ Create #" + order.id() + ": " + need.amount() + " × "
+                            + need.displayName() + " (в сумке Бори и доступных Vault сейчас: "
+                            + need.availableStock() + ")."
+            ), false);
+        }
+
+        if (created == 0) {
+            source.sendFailure(Component.literal("Не удалось добавить материалы в очередь. Возможно, очередь переполнена."));
+            return 0;
+        }
+        String recipeId = plan.recipeId();
+        source.sendSuccess(() -> Component.literal(
+                "План сбора создан для " + batches + " циклов рецепта " + recipeId
+                        + ". Боря заберёт доступные материалы из Create Vault в свой мешок. "
+                        + "Если материалов нет в Vault, заказ останется ожидающим. "
+                        + "Добыча из мира и запуск станков пока не входят в этот этап."
+        ), false);
+        return created;
     }
 
     private static int addCreateMaterialOrder(CommandSourceStack source, String itemId, int amount) {
