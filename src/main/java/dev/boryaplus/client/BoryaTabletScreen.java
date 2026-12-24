@@ -386,7 +386,7 @@ public final class BoryaTabletScreen extends Screen {
                 BoryaTabletStatePayload.CreatePlanView plan = plans.get(i);
                 int y = top + 84 + i * 22;
                 int statusColor = switch (plan.status()) {
-                    case "В прессе", "В мельнице", "В миксере", "Готово" -> 0xFF9BCC91;
+                    case "В механическом прессе", "В мельнице", "В миксере", "Готово" -> 0xFF9BCC91;
                     case "Нужна проверка" -> 0xFFE6A06C;
                     case "Отменён" -> 0xFFB7B0A3;
                     default -> 0xFFE7C36E;
