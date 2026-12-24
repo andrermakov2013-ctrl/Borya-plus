@@ -156,6 +156,7 @@ public record BoryaTabletStatePayload(
             buffer.writeVarInt(station.x());
             buffer.writeVarInt(station.y());
             buffer.writeVarInt(station.z());
+            buffer.writeUtf(station.status(), 48);
         }
     }
 
@@ -236,7 +237,8 @@ public record BoryaTabletStatePayload(
                     buffer.readUtf(32),
                     buffer.readVarInt(),
                     buffer.readVarInt(),
-                    buffer.readVarInt()
+                    buffer.readVarInt(),
+                    buffer.readUtf(48)
             ));
         }
         return new BoryaTabletStatePayload(
@@ -299,10 +301,11 @@ public record BoryaTabletStatePayload(
         }
     }
 
-    public record CreateStationView(String name, String role, int x, int y, int z) {
+    public record CreateStationView(String name, String role, int x, int y, int z, String status) {
         public CreateStationView {
             name = name == null ? "" : name;
             role = role == null ? "" : role;
+            status = status == null ? "Состояние неизвестно" : status;
         }
 
         public String coordinates() {
