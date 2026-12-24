@@ -155,7 +155,9 @@ public final class CreateRecipeCatalog {
                     boolean processing = processingClass.isInstance(recipe);
                     boolean mechanicalCrafting = "mechanical_crafting".equals(typePath);
                     boolean sequencedAssembly = "sequenced_assembly".equals(typePath);
-                    if (!processing && !mechanicalCrafting && !sequencedAssembly) {
+                    boolean dynamicCreateCrafting = ("toolbox_dyeing".equals(typePath)
+                            || "item_copying".equals(typePath)) && isCreateRecipeSerializer(recipe, typePath);
+                    if (!processing && !mechanicalCrafting && !sequencedAssembly && !dynamicCreateCrafting) {
                         continue;
                     }
 
@@ -167,8 +169,12 @@ public final class CreateRecipeCatalog {
 
                     String recipeId = holder.id().toString();
                     String category = categoryLabel(rawId.toString());
-                    String inputs = describeCreateInputs(recipe, sequencedAssembly);
-                    String outputs = describeCreateOutputs(recipe, processing, sequencedAssembly);
+                    String inputs = dynamicCreateCrafting
+                            ? "Динамические входы: определяются содержимым сетки"
+                            : describeCreateInputs(recipe, sequencedAssembly);
+                    String outputs = dynamicCreateCrafting
+                            ? "Динамический результат зависит от компонентов"
+                            : describeCreateOutputs(recipe, processing, sequencedAssembly);
                     String details;
                     if (processing) {
                         int duration = ((Number) getDuration.invoke(recipe)).intValue();
@@ -183,8 +189,10 @@ public final class CreateRecipeCatalog {
                         int steps = sequence instanceof List<?> list ? list.size() : 0;
                         details = "Последовательная сборка: " + steps + " этап(ов) × " + loops
                                 + " циклов; требуется штатная последовательность Create";
-                    } else {
+                    } else if (mechanicalCrafting) {
                         details = "Механический крафт на Mechanical Crafter; требуется матрица рецепта";
+                    } else {
+                        details = "Специальный рецепт Create; результат вычисляется из фактических входных предметов";
                     }
 
                     found.add(new RecipeView(
@@ -253,7 +261,9 @@ public final class CreateRecipeCatalog {
                     boolean processing = processingClass.isInstance(recipe);
                     boolean mechanicalCrafting = "mechanical_crafting".equals(typePath);
                     boolean sequencedAssembly = "sequenced_assembly".equals(typePath);
-                    if (!processing && !mechanicalCrafting && !sequencedAssembly) continue;
+                    boolean dynamicCreateCrafting = ("toolbox_dyeing".equals(typePath)
+                            || "item_copying".equals(typePath)) && isCreateRecipeSerializer(recipe, typePath);
+                    if (!processing && !mechanicalCrafting && !sequencedAssembly && !dynamicCreateCrafting) continue;
                     List<ItemStack> outputStacks = catalogOutputStacks(recipe, processing, sequencedAssembly);
                     boolean matchesOutput = outputStacks.stream().anyMatch(stack -> !stack.isEmpty()
                             && outputId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem())));
@@ -277,8 +287,10 @@ public final class CreateRecipeCatalog {
                     matches.add(new RecipeView(
                             categoryLabel(String.valueOf(rawId)),
                             holder.id().toString(),
-                            describeCreateInputs(recipe, sequencedAssembly),
-                            describeOutputs(outputStacks),
+                            dynamicCreateCrafting ? "Динамические входы: определяются содержимым сетки"
+                                    : describeCreateInputs(recipe, sequencedAssembly),
+                            dynamicCreateCrafting ? "Динамический результат зависит от компонентов"
+                                    : describeOutputs(outputStacks),
                             details
                     ));
                     if (matches.size() >= limit) {
@@ -1164,6 +1176,13 @@ public final class CreateRecipeCatalog {
             vaults = Math.max(0, vaults);
             message = message == null ? "" : message;
         }
+    }
+
+    private static boolean isCreateRecipeSerializer(Object recipe, String expectedPath) {
+        if (!(recipe instanceof Recipe<?> vanillaRecipe)) return false;
+        ResourceLocation serializerId = BuiltInRegistries.RECIPE_SERIALIZER.getKey(vanillaRecipe.getSerializer());
+        return serializerId != null && "create".equals(serializerId.getNamespace())
+                && expectedPath.equals(serializerId.getPath());
     }
 
     private static List<ItemStack> catalogOutputStacks(
