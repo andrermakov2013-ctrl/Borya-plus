@@ -207,8 +207,37 @@ public final class BoryaNetwork {
                     "Только просмотр; редкие ресурсы отмечены"
             ));
         }
+        List<BoryaWorldData.CreateMaterialOrder> pendingCreateOrders = worldData.getCreateMaterialOrders()
+                .stream()
+                .filter(BoryaWorldData.CreateMaterialOrder::isOpen)
+                .limit(2)
+                .toList();
+        if (!pendingCreateOrders.isEmpty()) {
+            String orderSummary = pendingCreateOrders.stream()
+                    .map(order -> {
+                        net.minecraft.resources.ResourceLocation itemId =
+                                net.minecraft.resources.ResourceLocation.tryParse(order.itemId());
+                        String itemName = itemId == null ? order.itemId()
+                                : BuiltInRegistries.ITEM.getOptional(itemId)
+                                        .map(item -> item.getDescription().getString()).orElse(order.itemId());
+                        return "#" + order.id() + " • " + order.amount() + " × " + itemName
+                                + " • " + order.statusLabel();
+                    })
+                    .collect(java.util.stream.Collectors.joining("; "));
+            if (orderSummary.length() > 100) {
+                orderSummary = orderSummary.substring(0, 99) + "…";
+            }
+            createRows.add(new BoryaTabletStatePayload.CreateRecipeView(
+                    "Заказы",
+                    "Материалы Create",
+                    "Ожидают доставки",
+                    orderSummary,
+                    "Боря доставляет материалы из доступного хранилища, когда находится рядом с игроком"
+            ));
+        }
+        int recipeRowsLimit = Math.max(0, 4 - createRows.size());
         createRows.addAll(createSnapshot.recipes().stream()
-                .limit(3)
+                .limit(recipeRowsLimit)
                 .map(recipe -> new BoryaTabletStatePayload.CreateRecipeView(
                         recipe.category(),
                         recipe.recipeId(),
