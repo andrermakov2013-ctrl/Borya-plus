@@ -276,9 +276,17 @@ public final class BoryaTabletScreen extends Screen {
 
         graphics.drawString(
                 this.font,
-                "Сумка + домашние сундуки; вложенные рюкзаки не учитываются.",
+                "Учитываются сумка, вложенные рюкзаки и домашние сундуки.",
                 left + 25,
-                top + 205,
+                top + 199,
+                0xFFB7B0A3,
+                false
+        );
+        graphics.drawString(
+                this.font,
+                "Обычные ресурсы из доступных хранилищ Create тоже включены.",
+                left + 25,
+                top + 209,
                 0xFFB7B0A3,
                 false
         );
