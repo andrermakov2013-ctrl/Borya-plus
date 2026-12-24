@@ -138,7 +138,11 @@ public final class CreateRecipeCatalog {
                         continue;
                     }
                     Object recipe = holder.value();
-                    if (!processingClass.isInstance(recipe)) {
+                    String typePath = rawId.toString().substring(rawId.toString().lastIndexOf(':') + 1);
+                    boolean processing = processingClass.isInstance(recipe);
+                    boolean mechanicalCrafting = "mechanical_crafting".equals(typePath);
+                    boolean sequencedAssembly = "sequenced_assembly".equals(typePath);
+                    if (!processing && !mechanicalCrafting && !sequencedAssembly) {
                         continue;
                     }
 
@@ -150,14 +154,25 @@ public final class CreateRecipeCatalog {
 
                     String recipeId = holder.id().toString();
                     String category = categoryLabel(rawId.toString());
-                    String inputs = describeInputs(recipe);
-                    String outputs = describeOutputs(getOutputs.invoke(recipe));
-                    int duration = ((Number) getDuration.invoke(recipe)).intValue();
-                    Object heat = getHeat.invoke(recipe);
-                    Object fluidInputs = getFluids.invoke(recipe);
-                    int fluidCount = fluidInputs instanceof List<?> list ? list.size() : 0;
-                    String details = duration + " тиков; нагрев: " + String.valueOf(heat)
-                            + "; жидкостных входов: " + fluidCount;
+                    String inputs = describeCreateInputs(recipe, sequencedAssembly);
+                    String outputs = describeCreateOutputs(recipe, processing, sequencedAssembly);
+                    String details;
+                    if (processing) {
+                        int duration = ((Number) getDuration.invoke(recipe)).intValue();
+                        Object heat = getHeat.invoke(recipe);
+                        Object fluidInputs = getFluids.invoke(recipe);
+                        int fluidCount = fluidInputs instanceof List<?> list ? list.size() : 0;
+                        details = duration + " тиков; нагрев: " + String.valueOf(heat)
+                                + "; жидкостных входов: " + fluidCount;
+                    } else if (sequencedAssembly) {
+                        int loops = ((Number) recipe.getClass().getMethod("getLoops").invoke(recipe)).intValue();
+                        Object sequence = recipe.getClass().getMethod("getSequence").invoke(recipe);
+                        int steps = sequence instanceof List<?> list ? list.size() : 0;
+                        details = "Последовательная сборка: " + steps + " этап(ов) × " + loops
+                                + " циклов; требуется штатная последовательность Create";
+                    } else {
+                        details = "Механический крафт на Mechanical Crafter; требуется матрица рецепта";
+                    }
 
                     found.add(new RecipeView(
                             category,
@@ -1126,6 +1141,45 @@ public final class CreateRecipeCatalog {
         }
     }
 
+    private static String describeCreateInputs(Object recipe, boolean sequencedAssembly)
+            throws ReflectiveOperationException {
+        if (!sequencedAssembly) return describeInputs(recipe);
+        Object rawIngredient = recipe.getClass().getMethod("getIngredient").invoke(recipe);
+        if (!(rawIngredient instanceof Ingredient ingredient)) return "Входы недоступны";
+        ItemStack[] alternatives = ingredient.getItems();
+        if (alternatives.length == 0) return "Неизвестный вход";
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < Math.min(3, alternatives.length); i++) {
+            names.add(alternatives[i].getHoverName().getString());
+        }
+        String text = String.join(" или ", names);
+        if (alternatives.length > 3) text += " …";
+        return trim(text, 100);
+    }
+
+    private static String describeCreateOutputs(Object recipe, boolean processing, boolean sequencedAssembly)
+            throws ReflectiveOperationException {
+        if (processing) {
+            Object outputs = recipe.getClass().getMethod("getRollableResultsAsItemStacks").invoke(recipe);
+            return describeOutputs(outputs);
+        }
+        if (sequencedAssembly) {
+            Object rawPool = recipe.getClass().getField("resultPool").get(recipe);
+            if (!(rawPool instanceof List<?> pool)) return "Выход не указан";
+            List<ItemStack> stacks = new ArrayList<>();
+            for (Object entry : pool) {
+                Object stack = entry.getClass().getMethod("getStack").invoke(entry);
+                if (stack instanceof ItemStack item && !item.isEmpty()) stacks.add(item);
+            }
+            return describeOutputs(stacks);
+        }
+        if (recipe instanceof Recipe<?> vanillaRecipe) {
+            ItemStack result = vanillaRecipe.getResultItem(null);
+            return describeOutputs(List.of(result));
+        }
+        return "Выход не указан";
+    }
+
     private static String describeInputs(Object recipe) {
         if (!(recipe instanceof Recipe<?> vanillaRecipe)) {
             return "Входы недоступны";
@@ -1200,6 +1254,11 @@ public final class CreateRecipeCatalog {
             case "filling" -> "Заполнение жидкостью";
             case "emptying" -> "Слив жидкости";
             case "item_application" -> "Нанесение предмета";
+            case "mechanical_crafting" -> "Механический крафт";
+            case "sequenced_assembly" -> "Последовательная сборка";
+            case "conversion" -> "Преобразование";
+            case "toolbox_dyeing" -> "Окрашивание инструментального ящика";
+            case "item_copying" -> "Копирование предмета";
             default -> path;
         };
     }
