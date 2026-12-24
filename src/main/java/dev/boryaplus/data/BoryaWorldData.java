@@ -816,6 +816,23 @@ public final class BoryaWorldData extends SavedData {
         return List.copyOf(createMillstoneJobs);
     }
 
+    public boolean updateCreateMillstoneJobAmount(long jobId, int amount) {
+        CreateMillstoneJob job = findCreateMillstoneJob(jobId);
+        if (job == null || !job.isOpen() || amount < 1 || amount > job.amount) return false;
+        job.amount = amount;
+        job.collectedOutputCount = Math.min(job.collectedOutputCount, job.expectedOutputCount());
+        setDirty();
+        return true;
+    }
+
+    public boolean cancelCreateMillstoneJob(long jobId) {
+        CreateMillstoneJob job = findCreateMillstoneJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "CANCELLED";
+        setDirty();
+        return true;
+    }
+
     public boolean markCreateMillstoneJobRunning(long jobId) {
         CreateMillstoneJob job = findCreateMillstoneJob(jobId);
         if (job == null || !job.isOpen()) return false;
@@ -988,7 +1005,7 @@ public final class BoryaWorldData extends SavedData {
         private final UUID inputEntityId;
         private final String inputItemId;
         private final String expectedOutputId;
-        private final int amount;
+        private int amount;
         private final int outputCountPerInput;
         private final long createdAt;
         private String status;
