@@ -499,6 +499,206 @@ public final class CreateMixerAdapter {
         }
     }
 
+    public static FeedResult feedNearestMixer(
+            ServerLevel level, ServerPlayer requester, BoryaEntity borya,
+            List<BagIngredient> offeredIngredients, int batches,
+            String requiredOutputId, String requiredRecipeId
+    ) {
+        if (!ModCompat.isLoaded(ModCompat.CREATE))
+            return new FeedResult(false, 0, BlockPos.ZERO, "Create не установлен.");
+        if (level == null || requester == null || borya == null || offeredIngredients == null
+                || offeredIngredients.isEmpty() || offeredIngredients.size() > INPUT_SLOTS
+                || batches < 1 || batches > 64 || requester.serverLevel() != level || borya.level() != level
+                || !borya.isAlive() || borya.isSleeping() || borya.вОбмороке())
+            return new FeedResult(false, 0, BlockPos.ZERO, "Некорректный запрос или Боря сейчас не может работать.");
+
+        BlockPos basinPos = findNearestMixerBasin(level, borya.blockPosition(), requester);
+        if (basinPos == null) return new FeedResult(false, 0, BlockPos.ZERO,
+                "Рядом нет доступного Basin с механическим миксером.");
+        if (borya.distanceToSqr(basinPos.getX() + .5, basinPos.getY() + .5, basinPos.getZ() + .5) > 64.0
+                || requester.distanceToSqr(basinPos.getX() + .5, basinPos.getY() + .5, basinPos.getZ() + .5) > 64.0)
+            return new FeedResult(false, 0, basinPos, "Боря и заказчик должны находиться не дальше 8 блоков от Basin.");
+        BlockPos mixerPos = basinPos.above(2);
+        if (!requester.mayInteract(level, basinPos) || !requester.mayInteract(level, mixerPos))
+            return new FeedResult(false, 0, basinPos, "Нет разрешения работать с Basin или механическим миксером.");
+
+        Object basin = level.getBlockEntity(basinPos);
+        Object mixer = level.getBlockEntity(mixerPos);
+        if (basin == null || mixer == null || !isMixerRunning(mixer)
+                || !hasEmptyBasinOutputBuffer(basin) || !hasDownwardOutput(level, basinPos))
+            return new FeedResult(false, 0, basinPos, "Миксер должен вращаться, а Basin должен выводить результат вниз.");
+        IItemHandler items = level.getCapability(Capabilities.ItemHandler.BLOCK, basinPos, null);
+        IFluidHandler fluids = level.getCapability(Capabilities.FluidHandler.BLOCK, basinPos, null);
+        if (items == null || items.getSlots() < 18 || fluids == null)
+            return new FeedResult(false, 0, basinPos, "Не удалось получить штатные хранилища Basin.");
+        for (int slot = 0; slot < items.getSlots(); slot++)
+            if (!items.getStackInSlot(slot).isEmpty())
+                return new FeedResult(false, 0, basinPos, "Basin должен быть пустым перед новым заданием.");
+        for (int tank = 0; tank < fluids.getTanks(); tank++)
+            if (!fluids.getFluidInTank(tank).isEmpty())
+                return new FeedResult(false, 0, basinPos, "Для безопасного задания резервуары Basin должны быть пустыми.");
+
+        BoryaWorldData data = BoryaWorldData.get(level.getServer());
+        String dimensionId = level.dimension().location().toString();
+        boolean activeAtBasin = data.getCreateMixerJobs().stream().anyMatch(job -> job.isOpen()
+                && job.dimensionId().equals(dimensionId) && job.x() == basinPos.getX()
+                && job.y() == basinPos.getY() && job.z() == basinPos.getZ());
+        if (activeAtBasin) return new FeedResult(false, 0, basinPos, "У этого миксера уже отслеживается другое задание.");
+        if (!data.canAddCreateMixerJobs(1))
+            return new FeedResult(false, 0, basinPos, "В очереди недостаточно места для отслеживания результата.");
+
+        Container bag = borya.bag();
+        List<ItemStack> stacks = new ArrayList<>();
+        List<BoryaWorldData.CreateMixerIngredient> savedIngredients = new ArrayList<>();
+        int totalInserted = 0;
+        for (BagIngredient ingredient : offeredIngredients) {
+            if (ingredient == null || ingredient.slot() < 0 || ingredient.slot() >= bag.getContainerSize()
+                    || ingredient.amount() < 1 || ingredient.amount() > 64)
+                return new FeedResult(false, 0, basinPos, "Некорректный слот или количество ингредиента.");
+            ItemStack stored = bag.getItem(ingredient.slot());
+            if (stored.isEmpty() || stored.getCount() < ingredient.amount()
+                    || !ingredient.itemId().equals(BuiltInRegistries.ITEM.getKey(stored.getItem()).toString()))
+                return new FeedResult(false, 0, basinPos, "В мешке Бори изменился один из ингредиентов.");
+            ItemStack offered = stored.copyWithCount(ingredient.amount());
+            for (ItemStack previous : stacks)
+                if (ItemStack.isSameItemSameComponents(previous, offered))
+                    return new FeedResult(false, 0, basinPos, "Один и тот же ингредиент должен быть объединён в один слот.");
+            if (!items.insertItem(stacks.size(), offered.copy(), true).isEmpty())
+                return new FeedResult(false, 0, basinPos, "Basin не принимает один из ингредиентов целиком.");
+            stacks.add(offered);
+            savedIngredients.add(new BoryaWorldData.CreateMixerIngredient(ingredient.itemId(), ingredient.amount()));
+            totalInserted += ingredient.amount();
+        }
+
+        MillingOutput recipeOutput;
+        try {
+            recipeOutput = resolveDeterministicMixingOutput(level, stacks, requiredOutputId, requiredRecipeId);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return new FeedResult(false, 0, basinPos,
+                    "Не удалось безопасно проверить рецепт миксера (" + error.getClass().getSimpleName() + ").");
+        }
+        if (recipeOutput == null)
+            return new FeedResult(false, 0, basinPos,
+                    "Рецепт миксера неоднозначен, содержит жидкости или не совпадает с заданными ингредиентами.");
+        long expectedTotal = (long) batches * recipeOutput.count();
+        long capacity = 0;
+        for (int slot = OUTPUT_START; slot < items.getSlots(); slot++)
+            capacity += Math.min(items.getSlotLimit(slot), recipeOutput.maxStackSize());
+        if (expectedTotal > capacity)
+            return new FeedResult(false, 0, basinPos, "Для всего результата недостаточно свободной ёмкости Basin.");
+
+        List<Integer> insertedBySlot = new ArrayList<>();
+        for (int i = 0; i < stacks.size(); i++) {
+            ItemStack remainder = items.insertItem(i, stacks.get(i).copy(), false);
+            int inserted = stacks.get(i).getCount() - remainder.getCount();
+            insertedBySlot.add(inserted);
+            if (inserted != stacks.get(i).getCount()) {
+                boolean restored = true;
+                for (int slot = 0; slot <= i; slot++) {
+                    int count = insertedBySlot.get(slot);
+                    if (count > 0) {
+                        ItemStack returned = items.extractItem(slot, count, false);
+                        if (returned.getCount() != count) restored = false;
+                    }
+                }
+                return new FeedResult(false, 0, basinPos, restored
+                        ? "Basin не принял весь набор ингредиентов; предметы возвращены в исходные слоты."
+                        : "Basin принял только часть набора. Проверь его входные слоты вручную.");
+            }
+        }
+
+        boolean recipeMatches;
+        try {
+            recipeMatches = nativeBasinRecipeMatches(basin, level, stacks, requiredOutputId, requiredRecipeId);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            recipeMatches = false;
+        }
+        if (!recipeMatches) {
+            boolean restored = true;
+            for (int slot = 0; slot < stacks.size(); slot++) {
+                ItemStack returned = items.extractItem(slot, stacks.get(slot).getCount(), false);
+                if (returned.getCount() != stacks.get(slot).getCount()) restored = false;
+            }
+            return new FeedResult(false, 0, basinPos, restored
+                    ? "Штатная проверка Basin отклонила рецепт; все ингредиенты возвращены."
+                    : "Basin отклонил рецепт и не все ингредиенты удалось вернуть. Проверь его вручную.");
+        }
+
+        BoryaWorldData.CreateMixerJob job = data.addCreateMixerJob(
+                requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
+                savedIngredients, recipeOutput.itemId(), batches, recipeOutput.count(), level.getGameTime());
+        if (job == null) {
+            boolean restored = true;
+            for (int slot = 0; slot < stacks.size(); slot++) {
+                ItemStack returned = items.extractItem(slot, stacks.get(slot).getCount(), false);
+                if (returned.getCount() != stacks.get(slot).getCount()) restored = false;
+            }
+            return new FeedResult(false, 0, basinPos, restored
+                    ? "Не удалось зарегистрировать задание; ингредиенты возвращены."
+                    : "Не удалось зарегистрировать задание и полностью вернуть ингредиенты. Проверь Basin вручную.");
+        }
+
+        for (BagIngredient ingredient : offeredIngredients) {
+            ItemStack current = bag.getItem(ingredient.slot()).copy();
+            current.shrink(ingredient.amount());
+            bag.setItem(ingredient.slot(), current.isEmpty() ? ItemStack.EMPTY : current);
+        }
+        bag.setChanged();
+        IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
+        IntegrationManager.awardSkillExperience(level.getServer(), IntegrationManager.CREATE, "mechanisms", 1);
+        return new FeedResult(true, totalInserted, basinPos,
+                "Боря подал " + savedIngredients.size() + " видов ингредиентов в Basin. Результат будет отслеживаться.",
+                job.id());
+    }
+
+    public record BagIngredient(int slot, String itemId, int amount) {
+        public BagIngredient {
+            itemId = itemId == null ? "" : itemId;
+        }
+    }
+
+    private static MillingOutput resolveDeterministicMixingOutput(
+            ServerLevel level, List<ItemStack> inputs, String requiredOutputId, String requiredRecipeId
+    ) throws ReflectiveOperationException {
+        ClassLoader loader = CreateMixerAdapter.class.getClassLoader();
+        Class<?> allTypesClass = Class.forName("com.simibubi.create.AllRecipeTypes", false, loader);
+        Object mixingType = allTypesClass.getField("MIXING").get(null);
+        Object rawType = allTypesClass.getMethod("getType").invoke(mixingType);
+        if (!(rawType instanceof RecipeType<?> recipeType)) return null;
+        Object rawRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class)
+                .invoke(level.getRecipeManager(), recipeType);
+        if (!(rawRecipes instanceof List<?> recipes)) return null;
+        MillingOutput match = null;
+        int matches = 0;
+        for (Object rawHolder : recipes) {
+            if (!(rawHolder instanceof RecipeHolder<?> holder)
+                    || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
+            Object recipe = holder.value();
+            if (!(recipe instanceof Recipe<?> typedRecipe)
+                    || typedRecipe.getIngredients().size() != inputs.size()) continue;
+            boolean allInputsMatch = typedRecipe.getIngredients().stream().allMatch(ingredient ->
+                    inputs.stream().anyMatch(ingredient::test));
+            if (!allInputsMatch) continue;
+            Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
+            if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
+            Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
+            if (rawFluidOutputs instanceof List<?> fluidResults && !fluidResults.isEmpty()) continue;
+            Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
+            if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) continue;
+            Object processingOutput = outputs.getFirst();
+            float chance = ((Number) processingOutput.getClass().getMethod("getChance").invoke(processingOutput)).floatValue();
+            if (chance < 1.0f) continue;
+            ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack").invoke(processingOutput);
+            ResourceLocation outputId = output.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(output.getItem());
+            if (outputId == null || (requiredOutputId != null && !requiredOutputId.equals(outputId.toString()))
+                    || inputs.stream().anyMatch(input -> outputId.equals(BuiltInRegistries.ITEM.getKey(input.getItem())))
+                    || inputs.stream().anyMatch(input -> !input.getCraftingRemainingItem().isEmpty())) continue;
+            match = new MillingOutput(outputId.toString(), output.getCount(), output.getMaxStackSize());
+            matches++;
+        }
+        return matches == 1 ? match : null;
+    }
+
     private static MixerState readMixerState(Object mixer) {
         if (mixer == null) return new MixerState(false, false, 0, false);
         try {
