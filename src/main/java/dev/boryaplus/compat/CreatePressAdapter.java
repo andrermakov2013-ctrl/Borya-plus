@@ -39,6 +39,13 @@ public final class CreatePressAdapter {
             ServerLevel level, ServerPlayer requester, BoryaEntity borya,
             int bagSlot, int requestedAmount
     ) {
+        return feedNearestPress(level, requester, borya, bagSlot, requestedAmount, null);
+    }
+
+    public static FeedResult feedNearestPress(
+            ServerLevel level, ServerPlayer requester, BoryaEntity borya,
+            int bagSlot, int requestedAmount, String requiredOutputId
+    ) {
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new FeedResult(false, 0, BlockPos.ZERO, "Create не установлен.");
         }
@@ -124,6 +131,10 @@ public final class CreatePressAdapter {
                 return new FeedResult(false, 0, pressPos,
                         "У рецепта нет одного однозначного результата для безопасного отслеживания. Предметы не переданы.");
             }
+            if (requiredOutputId != null && !requiredOutputId.equals(expected.itemId())) {
+                return new FeedResult(false, 0, pressPos,
+                        "Найденный пресс выдаёт другой предмет, чем указан в плане. Материалы не переданы.");
+            }
             ItemStack outputProbeStack = new ItemStack(
                     BuiltInRegistries.ITEM.get(ResourceLocation.parse(expected.itemId())), expected.count());
             ItemEntity outputProbe = new ItemEntity(level, 0, 0, 0, outputProbeStack);
@@ -194,7 +205,8 @@ public final class CreatePressAdapter {
                 level.getServer(), IntegrationManager.CREATE, "mechanisms", 1);
 
         return new FeedResult(true, amount, pressPos,
-                "Боря передал " + amount + " предмет(ов) прессу. Готовые результаты будут проверены и постепенно собраны в его мешок.");
+                "Боря передал " + amount + " предмет(ов) прессу. Готовые результаты будут проверены и постепенно собраны в его мешок.",
+                job.id());
     }
 
     private static ExpectedOutput resolveSingleOutput(Object pressEntity, ItemStack input)
@@ -274,11 +286,16 @@ public final class CreatePressAdapter {
         UNKNOWN
     }
 
-    public record FeedResult(boolean success, int inserted, BlockPos pressPos, String message) {
+    public record FeedResult(boolean success, int inserted, BlockPos pressPos, String message, long jobId) {
+        public FeedResult(boolean success, int inserted, BlockPos pressPos, String message) {
+            this(success, inserted, pressPos, message, 0L);
+        }
+
         public FeedResult {
             inserted = Math.max(0, inserted);
             pressPos = pressPos == null ? BlockPos.ZERO : pressPos;
             message = message == null ? "" : message;
+            jobId = Math.max(0L, jobId);
         }
     }
 }
