@@ -130,15 +130,17 @@ Borya Plus проверяет наличие известных дополнит
 - [ ] Проверить запуск без отдельного McFriend и отсутствие регрессий в существующих мирах.
 
 #### Этап 2 — необязательные интеграции и память
-- Сделать дополнительные моды необязательными в metadata.
-- Реализовать реестр интеграций и безопасное обнаружение.
-- Реализовать постоянную серверную память мира и версионирование данных.
-- Проверить сценарии: впервые установленный мод, удаление, повторная установка, обновление версии.
+- [x] Реализован реестр известных интеграций и безопасная проверка их наличия без жёстких ссылок на классы дополнительных модов.
+- [x] История обнаружения/использования и прогресс интеграций сохраняются в серверных данных мира с версией схемы.
+- [x] Добавлены отдельные уровни навыков интеграций, опыт и список открытых навыков.
+- [x] При загрузке сохранения уровни и опыт нормализуются; старые значения не должны ломать прогресс.
+- [ ] Игровым тестом проверить первое обнаружение, удаление, повторную установку и обновление версий интеграций.
 
 #### Этап 3 — навыки и интерфейс
-- Добавить новые ветки в существующее круговое меню.
-- Сохранить все оригинальные ветки и анимации.
-- Реализовать новые hover-анимации, подсказки, приглушённое состояние и реплики Бори.
+- [x] Планшет показывает состояние интеграций и общий прогресс веток.
+- [ ] Добавить отдельные навыки интеграций в существующее круговое меню, не заменяя оригинальное меню.
+- [ ] Сохранить все оригинальные ветки и анимации; добавить согласованные иконки, hover-анимации, подсказки и приглушённое состояние.
+- [ ] Игровым тестом проверить синхронизацию интерфейса и реплики Бори при удалении/возвращении мода.
 
 #### Этап 4 — игровые адаптеры
 - [x] Create: читать рецепты и сканировать ближайшие производственные станции.
@@ -305,15 +307,17 @@ Adapters must safely disable themselves when a mod is absent. References to depe
 - [ ] Verify launch without a separate McFriend installation and check existing worlds for regressions.
 
 #### Stage 2 — optional integrations and memory
-- Make additional mods optional in metadata.
-- Implement the integration registry and safe detection.
-- Implement persistent server-side world memory and data versioning.
-- Test first installation, removal, reinstallation, and version-update scenarios.
+- [x] Implemented a registry of known integrations and safe presence checks without hard links to optional-mod classes.
+- [x] Integration discovery/use history and progression are stored in versioned server-side world data.
+- [x] Added individual integration skill levels, experience, and unlocked-skill tracking.
+- [x] Normalize stored levels and experience on save load to protect progression from malformed or stale values.
+- [ ] Verify first encounter, removal, reinstallation, and version updates in-game.
 
 #### Stage 3 — skills and interface
-- Add new branches to the existing circular menu.
-- Preserve all original branches and animations.
-- Implement new hover animations, tooltips, dimmed states, and Borya dialogue.
+- [x] The tablet displays integration availability and overall branch progression.
+- [ ] Add individual integration skills to the existing circular menu without replacing the original menu.
+- [ ] Preserve all original branches and animations; add matching icons, hover animations, tooltips, and dimmed states.
+- [ ] Verify UI synchronization and Borya's dialogue when an integration is removed and restored.
 
 #### Stage 4 — gameplay adapters
 - [x] Create: read recipes and scan nearby production stations.
