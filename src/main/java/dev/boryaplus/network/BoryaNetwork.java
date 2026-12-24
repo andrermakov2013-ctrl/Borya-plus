@@ -169,7 +169,7 @@ public final class BoryaNetwork {
         CreateRecipeCatalog.Snapshot createSnapshot =
                 CreateRecipeCatalog.inspect(createLevel, createCenter, 4);
         CreateRecipeCatalog.StorageSnapshot createStorage =
-                CreateRecipeCatalog.inspectNearbyVaults(createLevel, createCenter);
+                CreateRecipeCatalog.inspectNearbyVaults(createLevel, createCenter, player);
         List<BoryaTabletStatePayload.CreateRecipeView> createRows = new ArrayList<>();
         if (createStorage.available()) {
             List<CreateRecipeCatalog.StorageItem> visibleStorageItems = java.util.stream.Stream.concat(
