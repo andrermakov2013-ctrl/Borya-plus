@@ -701,7 +701,7 @@ public final class CreateRecipeCatalog {
                     } catch (ReflectiveOperationException | LinkageError ignored) {
                         // Older Create builds may expose only the local vault inventory.
                     }
-                    if (!level.isLoaded(controller)) continue;
+                    if (!level.isLoaded(controller) || !viewer.mayInteract(level, controller)) continue;
                     IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, controller, null);
                     // Some Create builds expose the combined handler on the controller,
                     // while others expose it from the scanned vault part. Try the local
