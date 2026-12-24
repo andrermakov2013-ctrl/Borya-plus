@@ -856,7 +856,8 @@ public final class BoryaWorldData extends SavedData {
     public boolean cancelCreateProductionPlan(long planId, UUID actorId) {
         if (actorId == null) return false;
         CreateProductionPlan plan = findCreateProductionPlan(planId);
-        if (plan == null || !"PENDING".equals(plan.status) || !plan.requesterId.equals(actorId)) return false;
+        if (plan == null || !"PENDING".equals(plan.status)
+                || (!plan.requesterId.equals(actorId) && !isOwner(actorId))) return false;
         plan.status = "CANCELLED";
         setDirty();
         return true;
