@@ -751,6 +751,13 @@ public final class BoryaCommands {
             return 0;
         }
 
+        if (!data.canAddCreateMaterialOrders(plan.materials().size())) {
+            source.sendFailure(Component.literal(
+                    "В очереди недостаточно места для всего плана материалов. Ни один заказ не добавлен."
+            ));
+            return 0;
+        }
+
         data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
         int created = 0;
         for (CreateRecipeCatalog.MaterialNeed need : plan.materials()) {
