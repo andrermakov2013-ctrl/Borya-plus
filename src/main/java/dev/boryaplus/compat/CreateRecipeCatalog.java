@@ -382,6 +382,86 @@ public final class CreateRecipeCatalog {
         }
     }
 
+    /**
+     * Moves a requested common ingredient from Borya's nested Sophisticated
+     * Backpacks into his primary bag so a machine adapter can consume it from
+     * the original finite inventory. No item is extracted unless the primary
+     * bag can accept the requested amount in a simulation pass first.
+     */
+    public static boolean consolidateMaterialIntoMainBag(
+            net.donila.friend.entity.BoryaEntity borya, String rawItemId, int amount
+    ) {
+        if (borya == null || amount < 1 || amount > 64
+                || !(borya.level() instanceof ServerLevel level)) return false;
+        ResourceLocation itemId = ResourceLocation.tryParse(rawItemId);
+        if (itemId == null || !BuiltInRegistries.ITEM.containsKey(itemId)) return false;
+        Item item = BuiltInRegistries.ITEM.get(itemId);
+        List<DeliveryDestination> destinations = createBagDestinations(borya);
+        if (destinations.isEmpty()) return false;
+        IItemHandler mainBag = destinations.getFirst().handler();
+        if (countInHandler(mainBag, item) >= amount) return true;
+        if (destinations.size() < 2) return false;
+
+        int needed = amount - countInHandler(mainBag, item);
+        List<Extraction> plan = new ArrayList<>();
+        int remaining = needed;
+        for (int i = 1; i < destinations.size() && remaining > 0; i++) {
+            IItemHandler source = destinations.get(i).handler();
+            for (int slot = 0; slot < source.getSlots() && remaining > 0; slot++) {
+                ItemStack present = source.getStackInSlot(slot);
+                if (present.isEmpty() || !present.is(item)) continue;
+                ItemStack simulated = source.extractItem(slot, remaining, true);
+                if (simulated.isEmpty()) continue;
+                int take = Math.min(remaining, simulated.getCount());
+                plan.add(new Extraction(source, slot, take));
+                remaining -= take;
+            }
+        }
+        if (remaining > 0) return false;
+
+        ItemStack destinationProbe = new ItemStack(item, needed);
+        for (int slot = 0; slot < mainBag.getSlots() && !destinationProbe.isEmpty(); slot++) {
+            destinationProbe = mainBag.insertItem(slot, destinationProbe, true);
+        }
+        if (!destinationProbe.isEmpty()) return false;
+
+        int movedTotal = 0;
+        boolean usedBackpack = false;
+        for (Extraction extraction : plan) {
+            ItemStack extracted = extraction.handler().extractItem(
+                    extraction.slot(), extraction.amount(), false);
+            if (extracted.isEmpty()) continue;
+            ItemStack remainder = extracted.copy();
+            for (int slot = 0; slot < mainBag.getSlots() && !remainder.isEmpty(); slot++) {
+                remainder = mainBag.insertItem(slot, remainder, false);
+            }
+            movedTotal += extracted.getCount() - remainder.getCount();
+            if (extracted.getCount() > remainder.getCount()) usedBackpack = true;
+            if (!remainder.isEmpty()) {
+                ItemStack returned = extraction.handler().insertItem(extraction.slot(), remainder, false);
+                if (!returned.isEmpty()) {
+                    level.addFreshEntity(new ItemEntity(level, borya.getX(), borya.getY() + 0.5,
+                            borya.getZ(), returned));
+                }
+            }
+        }
+        if (usedBackpack) {
+            IntegrationManager.recordUse(level.getServer(), IntegrationManager.BACKPACKS);
+            IntegrationManager.awardSkillExperience(
+                    level.getServer(), IntegrationManager.BACKPACKS, "logistics", 2);
+        }
+        return movedTotal > 0 && countInHandler(mainBag, item) >= amount;
+    }
+
+    private static int countInHandler(IItemHandler handler, Item item) {
+        int total = 0;
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            ItemStack stack = handler.getStackInSlot(slot);
+            if (!stack.isEmpty() && stack.is(item)) total = Math.min(Integer.MAX_VALUE, total + stack.getCount());
+        }
+        return total;
+    }
+
     private static long countInVaults(List<VaultInventory> vaults, Item item) {
         long total = 0L;
         for (VaultInventory vault : vaults) {
