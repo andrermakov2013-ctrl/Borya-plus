@@ -1053,11 +1053,14 @@ public final class BoryaWorldData extends SavedData {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         CreateMaterialOrder order = createMaterialOrders.stream()
                 .filter(candidate -> candidate.id() == materialOrderId).findFirst().orElse(null);
+        boolean matchesIngredient = plan != null && order != null && plan.mixerIngredients.stream()
+                .anyMatch(ingredient -> ingredient.itemId().equals(order.itemId())
+                        && ingredient.amount() == order.amount());
         if (plan == null || order == null || !"PENDING".equals(plan.status)
-                || !plan.requesterId.equals(order.requesterId())
-                || !plan.inputItemId.equals(order.itemId()) || plan.inputAmount != order.amount()
-                || plan.materialOrderId > 0) return false;
-        plan.materialOrderId = materialOrderId;
+                || !plan.requesterId.equals(order.requesterId()) || !matchesIngredient
+                || plan.materialOrderIds.contains(materialOrderId)) return false;
+        plan.materialOrderIds.add(materialOrderId);
+        if (plan.materialOrderId == 0L) plan.materialOrderId = materialOrderId;
         setDirty();
         return true;
     }
@@ -1188,7 +1191,9 @@ public final class BoryaWorldData extends SavedData {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !"PENDING".equals(plan.status)
                 || (!plan.requesterId.equals(actorId) && !isOwner(actorId))) return false;
-        if (plan.materialOrderId > 0) cancelCreateMaterialOrder(plan.materialOrderId, actorId);
+        for (long orderId : plan.materialOrderIds) cancelCreateMaterialOrder(orderId, actorId);
+        if (plan.materialOrderId > 0 && !plan.materialOrderIds.contains(plan.materialOrderId))
+            cancelCreateMaterialOrder(plan.materialOrderId, actorId);
         plan.status = "CANCELLED";
         setDirty();
         return true;
@@ -1528,6 +1533,7 @@ public final class BoryaWorldData extends SavedData {
         private long millstoneJobId;
         private long mixerJobId;
         private long materialOrderId;
+        private final List<Long> materialOrderIds = new ArrayList<>();
         private long lastAttemptAt;
         private String lastNotice = "";
 
@@ -1590,6 +1596,12 @@ public final class BoryaWorldData extends SavedData {
             plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
             plan.mixerJobId = Math.max(0L, tag.getLong("MixerJobId"));
             plan.materialOrderId = Math.max(0L, tag.getLong("MaterialOrderId"));
+            for (long orderId : tag.getLongArray("MaterialOrderIds")) {
+                if (orderId > 0L && !plan.materialOrderIds.contains(orderId))
+                    plan.materialOrderIds.add(orderId);
+            }
+            if (plan.materialOrderIds.isEmpty() && plan.materialOrderId > 0L)
+                plan.materialOrderIds.add(plan.materialOrderId);
             plan.lastAttemptAt = Math.max(0L, tag.getLong("LastAttemptAt"));
             plan.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
             return plan;
@@ -1620,6 +1632,7 @@ public final class BoryaWorldData extends SavedData {
             tag.putLong("MillstoneJobId", millstoneJobId);
             tag.putLong("MixerJobId", mixerJobId);
             tag.putLong("MaterialOrderId", materialOrderId);
+            tag.putLongArray("MaterialOrderIds", materialOrderIds.stream().mapToLong(Long::longValue).toArray());
             tag.putLong("LastAttemptAt", lastAttemptAt);
             tag.putString("Notice", lastNotice);
             return tag;
