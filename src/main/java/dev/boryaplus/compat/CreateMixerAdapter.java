@@ -154,19 +154,11 @@ public final class CreateMixerAdapter {
             return new FeedResult(false, 0, basinPos, "Содержимое мешка изменилось во время проверки.");
         }
 
-        BoryaWorldData.CreateMixerJob job = data.addCreateMixerJob(
-                requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
-                BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), recipeOutput.itemId(),
-                amount, recipeOutput.count(), level.getGameTime());
-        if (job == null) return new FeedResult(false, 0, basinPos, "Не удалось зарегистрировать задание.");
-
         ItemStack remainder = items.insertItem(0, offered.copy(), false);
         int inserted = amount - remainder.getCount();
         if (inserted <= 0) {
-            data.cancelCreateMixerJob(job.id());
             return new FeedResult(false, 0, basinPos, "Basin не принял предметы. Мешок Бори не изменён.");
         }
-        if (inserted < amount) data.updateCreateMixerJobAmount(job.id(), inserted);
 
         boolean recipeMatches;
         try {
@@ -177,14 +169,16 @@ public final class CreateMixerAdapter {
         if (!recipeMatches) {
             ItemStack returned = items.extractItem(0, inserted, false);
             if (returned.getCount() == inserted) {
-                data.cancelCreateMixerJob(job.id());
                 return new FeedResult(false, 0, basinPos,
                         "Штатная проверка Basin отклонила рецепт. Все предметы возвращены в мешок.");
             }
             int leftInBasin = inserted - returned.getCount();
             if (leftInBasin > 0) {
-                data.updateCreateMixerJobAmount(job.id(), leftInBasin);
-                data.flagCreateMixerJobNeedsAttention(job.id(),
+                BoryaWorldData.CreateMixerJob attentionJob = data.addCreateMixerJob(
+                        requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
+                        BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), recipeOutput.itemId(),
+                        leftInBasin, recipeOutput.count(), level.getGameTime());
+                if (attentionJob != null) data.flagCreateMixerJobNeedsAttention(attentionJob.id(),
                         "Проверка Basin отклонила рецепт, но не все входы удалось вернуть. Проверь Basin вручную.");
                 ItemStack toBag = current.copy();
                 toBag.shrink(leftInBasin);
@@ -193,6 +187,24 @@ public final class CreateMixerAdapter {
             }
             return new FeedResult(false, leftInBasin, basinPos,
                     "Штатная проверка Basin отклонила рецепт. Проверь оставшийся вход вручную.");
+        }
+
+        BoryaWorldData.CreateMixerJob job = data.addCreateMixerJob(
+                requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
+                BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), recipeOutput.itemId(),
+                inserted, recipeOutput.count(), level.getGameTime());
+        if (job == null) {
+            ItemStack returned = items.extractItem(0, inserted, false);
+            if (returned.getCount() == inserted) {
+                return new FeedResult(false, 0, basinPos, "Не удалось зарегистрировать задание; вход возвращён в мешок.");
+            }
+            int leftInBasin = inserted - returned.getCount();
+            ItemStack toBag = current.copy();
+            toBag.shrink(leftInBasin);
+            bag.setItem(bagSlot, toBag.isEmpty() ? ItemStack.EMPTY : toBag);
+            bag.setChanged();
+            return new FeedResult(false, leftInBasin, basinPos,
+                    "Не удалось зарегистрировать задание. Оставшийся вход Basin требует ручной проверки.");
         }
 
         ItemStack remainingBag = current.copy();
