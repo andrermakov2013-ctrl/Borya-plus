@@ -914,32 +914,39 @@ public final class CreateRecipeCatalog {
     }
 
     /**
-     * Reports actual mechanical-press activity when Create exposes its public
-     * PressingBehaviour. Other kinetic stations report rotation only. Reflection
-     * keeps Create optional for users who install the base mod without it.
+     * Reports real processing state for Create's press, mixer and millstone.
+     * Other kinetic stations report rotation only. Reflection keeps Create
+     * optional for users who install the base mod without it.
      */
     private static String stationStatus(ServerLevel level, BlockPos pos) {
         var blockEntity = level.getBlockEntity(pos);
         if (blockEntity == null) return "Нет блока-объекта";
         try {
             ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
-            if (blockId != null && "mechanical_press".equals(blockId.getPath())) {
-                try {
-                    Object behaviour = blockEntity.getClass().getField("pressingBehaviour").get(blockEntity);
-                    if (behaviour != null && behaviour.getClass().getField("running").getBoolean(behaviour)) {
-                        return "Пресс выполняет операцию";
-                    }
-                } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
-                    // Older or incompatible Create versions fall back to kinetic status.
-                }
-            }
+            String path = blockId == null ? "" : blockId.getPath();
             Method getSpeed = blockEntity.getClass().getMethod("getSpeed");
             Object rawSpeed = getSpeed.invoke(blockEntity);
-            if (rawSpeed instanceof Number speed) {
-                return Math.abs(speed.doubleValue()) > 0.001 ? "Есть вращение" : "Нет вращения";
+            if (!(rawSpeed instanceof Number speed)) return "Состояние не определяется";
+            boolean rotating = Math.abs(speed.doubleValue()) > 0.001;
+
+            if ("mechanical_press".equals(path)) {
+                Object behaviour = blockEntity.getClass().getField("pressingBehaviour").get(blockEntity);
+                boolean running = behaviour != null
+                        && behaviour.getClass().getField("running").getBoolean(behaviour);
+                if (running) return rotating
+                        ? "Пресс выполняет операцию" : "Пресс остановлен во время операции";
+            } else if ("mechanical_mixer".equals(path)) {
+                boolean running = blockEntity.getClass().getField("running").getBoolean(blockEntity);
+                if (running) return rotating
+                        ? "Миксер выполняет операцию" : "Миксер остановлен во время операции";
+            } else if ("millstone".equals(path)) {
+                int timer = blockEntity.getClass().getField("timer").getInt(blockEntity);
+                if (timer > 0) return rotating
+                        ? "Мельница обрабатывает предмет" : "Мельница ожидает вращения";
             }
+            return rotating ? "Есть вращение" : "Нет вращения";
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
-            // Non-kinetic Create components do not expose kinetic speed.
+            // Non-kinetic components and incompatible Create versions fall back safely.
         }
         return "Состояние не определяется";
     }
