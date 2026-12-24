@@ -348,24 +348,27 @@ public final class CreateRecipeCatalog {
                     + BuiltInRegistries.ITEM.get(itemId).getDescription().getString() + ".");
         }
 
-        // Create materials belong to Borya first. Keep the original finite bag
-        // as the destination instead of teleporting resources into the player's inventory.
-        IItemHandler destination = new ContainerItemHandler(borya.bag());
+        // Create materials belong to Borya first: his original finite bag is
+        // the primary destination, followed by any Sophisticated Backpacks he carries.
+        List<DeliveryDestination> destinations = createBagDestinations(borya);
         for (Extraction extraction : plan) {
             ItemStack simulated = extraction.handler().extractItem(extraction.slot(), extraction.amount(), true);
             if (simulated.isEmpty() || simulated.getCount() != extraction.amount()) {
                 return new TransferResult(false, 0, "Содержимое хранилища изменилось. Повтори заказ.");
             }
         }
-        // Simulate the complete requested quantity as one stack. Testing each
-        // source fragment independently would overestimate capacity when the
-        // same material is split across several vault slots.
+        // Simulate the complete requested quantity as one stack across every
+        // destination. This accounts for capacity shared across source fragments.
         ItemStack destinationProbe = new ItemStack(requestedItem, amount);
-        for (int slot = 0; slot < destination.getSlots() && !destinationProbe.isEmpty(); slot++) {
-            destinationProbe = destination.insertItem(slot, destinationProbe, true);
+        for (DeliveryDestination destination : destinations) {
+            IItemHandler handler = destination.handler();
+            for (int slot = 0; slot < handler.getSlots() && !destinationProbe.isEmpty(); slot++) {
+                destinationProbe = handler.insertItem(slot, destinationProbe, true);
+            }
+            if (destinationProbe.isEmpty()) break;
         }
         if (!destinationProbe.isEmpty()) {
-            return new TransferResult(false, 0, "Мой мешок заполнен. Освободи в нём место или улучши вместимость.");
+            return new TransferResult(false, 0, "Мой мешок и рюкзаки заполнены. Освободи место или улучши вместимость.");
         }
 
         List<ExtractedItem> extractedItems = new ArrayList<>();
@@ -387,16 +390,28 @@ public final class CreateRecipeCatalog {
         }
 
         int delivered = 0;
+        boolean usedSophisticatedBackpack = false;
         for (ExtractedItem entry : extractedItems) {
             ItemStack remainderStack = entry.stack().copy();
-            for (int slot = 0; slot < destination.getSlots() && !remainderStack.isEmpty(); slot++) {
-                remainderStack = destination.insertItem(slot, remainderStack, false);
+            for (DeliveryDestination destination : destinations) {
+                IItemHandler handler = destination.handler();
+                for (int slot = 0; slot < handler.getSlots() && !remainderStack.isEmpty(); slot++) {
+                    int before = remainderStack.getCount();
+                    remainderStack = handler.insertItem(slot, remainderStack, false);
+                    if (destination.backpack() && remainderStack.getCount() < before) {
+                        usedSophisticatedBackpack = true;
+                    }
+                }
+                if (remainderStack.isEmpty()) break;
             }
             if (!remainderStack.isEmpty()) {
                 level.addFreshEntity(new ItemEntity(level, borya.getX(), borya.getY() + 0.5,
                         borya.getZ(), remainderStack));
             }
             delivered += entry.stack().getCount() - remainderStack.getCount();
+        }
+        if (usedSophisticatedBackpack) {
+            IntegrationManager.recordUse(level.getServer(), IntegrationManager.BACKPACKS);
         }
 
         synchronized (VAULT_CACHE) {
@@ -473,6 +488,75 @@ public final class CreateRecipeCatalog {
     }
 
     private record VaultInventory(BlockPos controller, IItemHandler handler) {
+    }
+
+    private record DeliveryDestination(IItemHandler handler, boolean backpack) {
+    }
+
+    private static List<DeliveryDestination> createBagDestinations(
+            net.donila.friend.entity.BoryaEntity borya) {
+        List<DeliveryDestination> destinations = new ArrayList<>();
+        destinations.add(new DeliveryDestination(new ContainerItemHandler(borya.bag()), false));
+        if (!ModCompat.isLoaded(ModCompat.SOPHISTICATED_BACKPACKS)) return destinations;
+
+        try {
+            Class<?> wrapperClass = Class.forName(
+                    "net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper",
+                    false, CreateRecipeCatalog.class.getClassLoader());
+            Method fromStack = wrapperClass.getMethod("fromStack", ItemStack.class);
+            Set<java.util.UUID> visited = new java.util.HashSet<>();
+            Container bag = borya.bag();
+            for (int slot = 0; slot < bag.getContainerSize(); slot++) {
+                ItemStack stack = bag.getItem(slot);
+                if (isSophisticatedBackpack(stack)) {
+                    addBackpackDestinations(stack, wrapperClass, fromStack, destinations, visited, 0);
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // Unsupported optional API versions leave the original Borya bag fully usable.
+        }
+        return destinations;
+    }
+
+    private static void addBackpackDestinations(
+            ItemStack backpack,
+            Class<?> wrapperClass,
+            Method fromStack,
+            List<DeliveryDestination> destinations,
+            Set<java.util.UUID> visited,
+            int depth
+    ) throws ReflectiveOperationException {
+        if (backpack.isEmpty() || depth >= 4) return;
+        Object wrapper = fromStack.invoke(null, backpack);
+        if (wrapper == null) return;
+
+        try {
+            Object uuidValue = wrapperClass.getMethod("getContentsUuid").invoke(wrapper);
+            if (uuidValue instanceof java.util.Optional<?> optional
+                    && optional.orElse(null) instanceof java.util.UUID uuid
+                    && !visited.add(uuid)) return;
+        } catch (NoSuchMethodException ignored) {
+            // Older versions may not expose storage UUIDs; the depth cap remains.
+        }
+
+        Object rawHandler = wrapperClass.getMethod("getInventoryHandler").invoke(wrapper);
+        if (!(rawHandler instanceof IItemHandler handler)) return;
+        destinations.add(new DeliveryDestination(handler, true));
+
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            ItemStack nested = handler.getStackInSlot(slot);
+            if (isSophisticatedBackpack(nested)) {
+                addBackpackDestinations(nested, wrapperClass, fromStack, destinations, visited, depth + 1);
+            }
+        }
+    }
+
+    private static boolean isSophisticatedBackpack(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return itemId != null
+                && ModCompat.SOPHISTICATED_BACKPACKS.equals(itemId.getNamespace())
+                && itemId.getPath().contains("backpack");
     }
 
     private record Extraction(IItemHandler handler, int slot, int amount) {
