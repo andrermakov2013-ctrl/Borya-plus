@@ -2,6 +2,7 @@ package dev.boryaplus.resource;
 
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.ModCompat;
+import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.compat.IntegrationManager;
 import net.donila.friend.box.Box;
 import net.donila.friend.task.ДеревянныеВещи;
@@ -157,6 +158,33 @@ public final class ResourceMonitor {
             Container chest = Box.at(level, chestPos);
             if (chest != null) {
                 mergeCounts(totals, countBag(chest));
+            }
+        }
+
+        // Common materials in nearby Create Vaults are part of Borya's
+        // available stock. Protected rare resources remain excluded until
+        // the player explicitly permits their use.
+        CreateRecipeCatalog.StorageSnapshot createStorage =
+                CreateRecipeCatalog.inspectNearbyVaults(level, borya.blockPosition());
+        for (CreateRecipeCatalog.StorageItem stored : createStorage.items()) {
+            if (stored.protectedRare() || stored.count() <= 0) {
+                continue;
+            }
+            net.minecraft.resources.ResourceLocation itemId =
+                    net.minecraft.resources.ResourceLocation.tryParse(stored.itemId());
+            if (itemId == null) {
+                continue;
+            }
+            net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.get(itemId);
+            if (item == net.minecraft.world.item.Items.AIR) {
+                continue;
+            }
+            int remaining = stored.count();
+            int stackLimit = Math.max(1, item.getDefaultMaxStackSize());
+            while (remaining > 0) {
+                int amount = Math.min(remaining, stackLimit);
+                addStackCounts(totals, new ItemStack(item, amount));
+                remaining -= amount;
             }
         }
         return totals;
