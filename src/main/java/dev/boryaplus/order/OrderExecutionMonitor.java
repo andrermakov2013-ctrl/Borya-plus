@@ -143,8 +143,13 @@ public final class OrderExecutionMonitor {
             CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, plan.inputItemId(), plan.inputAmount());
             int slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
             if (slot < 0) {
+                String targetStation = switch (plan.stationType()) {
+                    case "MILLSTONE" -> "мельницу";
+                    case "MIXER" -> "механический миксер";
+                    default -> "пресс";
+                };
                 String notice = "Жду " + plan.inputAmount() + " × " + plan.inputItemId()
-                        + " в мешке Бори перед подачей в " + ("MILLSTONE".equals(plan.stationType()) ? "мельницу." : "пресс.");
+                        + " в мешке Бори перед подачей в " + targetStation + ".";
                 if (data.updateCreateProductionPlanNotice(plan.id(), notice) && !explainedBlocker) {
                     borya.bubble().сказать("План Create #" + plan.id() + ": пока не хватает материалов в моём мешке.");
                     explainedBlocker = true;
@@ -157,7 +162,15 @@ public final class OrderExecutionMonitor {
             String handoffMessage;
             String stationLabel;
             boolean linked;
-            if ("MILLSTONE".equals(plan.stationType())) {
+            if ("MIXER".equals(plan.stationType())) {
+                CreateMixerAdapter.FeedResult result = CreateMixerAdapter.feedNearestMixer(
+                        level, requester, borya, slot, plan.inputAmount(), plan.outputItemId());
+                handedOff = result.success();
+                jobId = result.jobId();
+                handoffMessage = result.message();
+                stationLabel = "механический миксер";
+                linked = handedOff && data.markCreateProductionPlanMixing(plan.id(), jobId);
+            } else if ("MILLSTONE".equals(plan.stationType())) {
                 CreateMillstoneAdapter.FeedResult result = CreateMillstoneAdapter.feedNearestMillstone(
                         level, requester, borya, slot, plan.inputAmount(), plan.outputItemId());
                 handedOff = result.success();
