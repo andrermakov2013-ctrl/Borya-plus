@@ -512,31 +512,6 @@ public final class CreateMixerAdapter {
         }
     }
 
-    private static int insertIntoContainer(Container inventory, ItemStack stack, int requested, boolean commit) {
-        if (stack.isEmpty() || requested < 1) return 0;
-        List<ItemStack> planned = new ArrayList<>(inventory.getContainerSize());
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) planned.add(inventory.getItem(slot).copy());
-        int remaining = Math.min(requested, stack.getCount());
-        for (int slot = 0; slot < planned.size() && remaining > 0; slot++) {
-            if (!inventory.canPlaceItem(slot, stack)) continue;
-            ItemStack existing = planned.get(slot);
-            if (existing.isEmpty()) {
-                int moved = Math.min(remaining, Math.min(inventory.getMaxStackSize(), stack.getMaxStackSize()));
-                planned.set(slot, stack.copyWithCount(moved)); remaining -= moved;
-            } else if (ItemStack.isSameItemSameComponents(existing, stack)) {
-                int limit = Math.min(inventory.getMaxStackSize(), existing.getMaxStackSize());
-                int moved = Math.min(remaining, Math.max(0, limit - existing.getCount()));
-                if (moved > 0) { existing.grow(moved); remaining -= moved; }
-            }
-        }
-        int inserted = Math.min(requested, stack.getCount()) - remaining;
-        if (commit && inserted > 0) {
-            for (int slot = 0; slot < planned.size(); slot++) inventory.setItem(slot, planned.get(slot));
-            inventory.setChanged();
-        }
-        return inserted;
-    }
-
     private static void flagJob(MinecraftServer server, BoryaWorldData data,
                                 BoryaWorldData.CreateMixerJob job, BoryaEntity borya, String notice) {
         if (!data.flagCreateMixerJobNeedsAttention(job.id(), notice)) return;
