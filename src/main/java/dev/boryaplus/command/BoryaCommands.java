@@ -758,7 +758,27 @@ public final class BoryaCommands {
             return 0;
         }
 
+        CreateRecipeCatalog.MaterialNeed autoPressNeed = null;
+        if (plan.pressingRecipe() && plan.materials().size() == 1) {
+            CreateRecipeCatalog.MaterialNeed candidate = plan.materials().get(0);
+            ResourceLocation candidateId = ResourceLocation.tryParse(candidate.itemId());
+            boolean stackFits = candidateId != null && BuiltInRegistries.ITEM.containsKey(candidateId)
+                    && candidate.amount() <= 64
+                    && BuiltInRegistries.ITEM.get(candidateId).getDefaultInstance().getMaxStackSize()
+                    >= candidate.amount();
+            if (stackFits && data.canAddCreateProductionPlans(1)) {
+                autoPressNeed = candidate;
+            }
+        }
+
         data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
+        BoryaWorldData.CreateProductionPlan productionPlan = null;
+        if (autoPressNeed != null) {
+            productionPlan = data.addCreateProductionPlan(
+                    player.getUUID(), player.getGameProfile().getName(), plan.recipeId(),
+                    output.toString(), autoPressNeed.itemId(), autoPressNeed.amount(),
+                    batches, source.getServer().overworld().getGameTime());
+        }
         int created = 0;
         for (CreateRecipeCatalog.MaterialNeed need : plan.materials()) {
             if (CreateRecipeCatalog.isProtectedRareItem(need.itemId())) continue;
@@ -775,14 +795,18 @@ public final class BoryaCommands {
         }
 
         if (created == 0) {
+            if (productionPlan != null) data.cancelCreateProductionPlan(productionPlan.id(), player.getUUID());
             source.sendFailure(Component.literal("Не удалось добавить материалы в очередь. Возможно, очередь переполнена."));
             return 0;
         }
         String recipeId = plan.recipeId();
+        boolean willAutoPress = productionPlan != null;
         source.sendSuccess(() -> Component.literal(
                 "План сбора создан для " + batches + " циклов рецепта " + recipeId
                         + ". Сначала Боря проверит доступные Create Vault. Если там не хватит сырого железа, угля, лазурита, сырого золота или редстоуна, он может отправиться в свою шахту через оригинальную систему Бори. "
-                        + "Для остальных недостающих ингредиентов заказ останется ожидающим. Станки автоматически пока не запускаются."
+                        + (willAutoPress
+                        ? "После сбора единственного ингредиента Боря сам подаст его в ближайший механический пресс и заберёт проверенный результат."
+                        : "Для остальных рецептов материалы будут собраны без автоматического запуска станков.")
         ), false);
         return created;
     }
