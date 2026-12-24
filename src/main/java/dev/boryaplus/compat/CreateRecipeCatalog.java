@@ -351,22 +351,21 @@ public final class CreateRecipeCatalog {
         // Create materials belong to Borya first. Keep the original finite bag
         // as the destination instead of teleporting resources into the player's inventory.
         IItemHandler destination = new ContainerItemHandler(borya.bag());
-        List<ItemStack> simulatedStacks = new ArrayList<>();
         for (Extraction extraction : plan) {
             ItemStack simulated = extraction.handler().extractItem(extraction.slot(), extraction.amount(), true);
             if (simulated.isEmpty() || simulated.getCount() != extraction.amount()) {
                 return new TransferResult(false, 0, "Содержимое хранилища изменилось. Повтори заказ.");
             }
-            simulatedStacks.add(simulated);
         }
-        for (ItemStack stack : simulatedStacks) {
-            ItemStack remainderStack = stack.copy();
-            for (int slot = 0; slot < destination.getSlots() && !remainderStack.isEmpty(); slot++) {
-                remainderStack = destination.insertItem(slot, remainderStack, true);
-            }
-            if (!remainderStack.isEmpty()) {
-                return new TransferResult(false, 0, "Мой мешок заполнен. Освободи в нём место или улучши вместимость.");
-            }
+        // Simulate the complete requested quantity as one stack. Testing each
+        // source fragment independently would overestimate capacity when the
+        // same material is split across several vault slots.
+        ItemStack destinationProbe = new ItemStack(requestedItem, amount);
+        for (int slot = 0; slot < destination.getSlots() && !destinationProbe.isEmpty(); slot++) {
+            destinationProbe = destination.insertItem(slot, destinationProbe, true);
+        }
+        if (!destinationProbe.isEmpty()) {
+            return new TransferResult(false, 0, "Мой мешок заполнен. Освободи в нём место или улучши вместимость.");
         }
 
         List<ExtractedItem> extractedItems = new ArrayList<>();
