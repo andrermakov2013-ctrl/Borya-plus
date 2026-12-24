@@ -149,7 +149,7 @@ public final class BoryaNetwork {
         int openOrderCount = worldData.getOpenOrders().size();
         List<BoryaTabletStatePayload.CreatePlanView> createPlanRows = worldData.getCreateProductionPlans().stream()
                 .sorted(Comparator.comparingInt((BoryaWorldData.CreateProductionPlan plan) -> switch (plan.status()) {
-                    case "PENDING", "PRESSING" -> 0;
+                    case "PENDING", "PRESSING", "MILLING", "MIXING" -> 0;
                     case "NEEDS_ATTENTION" -> 1;
                     case "COMPLETED" -> 2;
                     default -> 3;
@@ -159,13 +159,15 @@ public final class BoryaNetwork {
                     String status = switch (plan.status()) {
                         case "PENDING" -> "Ожидает материалов";
                         case "PRESSING" -> "В механическом прессе";
+                        case "MILLING" -> "В мельнице";
+                        case "MIXING" -> "В миксере";
                         case "COMPLETED" -> "Готово";
                         case "NEEDS_ATTENTION" -> "Нужна проверка";
                         case "CANCELLED" -> "Отменён";
                         default -> plan.status();
                     };
                     int progress = switch (plan.status()) {
-                        case "PRESSING" -> 70;
+                        case "PRESSING", "MILLING", "MIXING" -> 70;
                         case "COMPLETED" -> 100;
                         default -> 0;
                     };
