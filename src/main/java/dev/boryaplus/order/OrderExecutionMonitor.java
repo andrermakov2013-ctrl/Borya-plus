@@ -104,8 +104,8 @@ public final class OrderExecutionMonitor {
 
     /**
      * Create material orders are fulfilled only when Borya is beside their
-     * requester, a loaded nearby vault contains the full amount, and the
-     * requester has enough inventory space. No rare materials are withdrawn.
+     * requester, a loaded nearby vault contains the full amount, and his own
+     * finite bag has enough room. No rare materials are withdrawn.
      */
     private static void executeCreateMaterialOrders(
             MinecraftServer server,
@@ -126,17 +126,18 @@ public final class OrderExecutionMonitor {
             }
 
             CreateRecipeCatalog.TransferResult result = CreateRecipeCatalog.deliverFromNearbyVaults(
-                    level, borya.blockPosition(), requester, order.itemId(), order.amount());
+                    level, borya.blockPosition(), requester, borya, order.itemId(), order.amount());
             if (!result.success()) continue;
             if (!data.completeCreateMaterialOrder(order.id())) continue;
 
             String itemName = net.minecraft.core.registries.BuiltInRegistries.ITEM
                     .getOptional(net.minecraft.resources.ResourceLocation.tryParse(order.itemId()))
                     .map(item -> item.getDescription().getString()).orElse(order.itemId());
-            borya.bubble().сказать("Нашёл в хранилище Create " + result.delivered()
-                    + " × " + itemName + " и передал тебе.");
-            requester.sendSystemMessage(Component.literal("Боря доставил заказ Create #"
-                    + order.id() + ": " + result.delivered() + " × " + itemName + "."));
+            borya.bubble().сказать("Забрал из хранилища Create " + result.delivered()
+                    + " × " + itemName + " и положил к себе в мешок.");
+            requester.sendSystemMessage(Component.literal("Боря выполнил заказ Create #"
+                    + order.id() + ": забрал " + result.delivered() + " × " + itemName
+                    + " в свой инвентарь."));
         }
     }
 

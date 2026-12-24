@@ -13,9 +13,9 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 
 import java.lang.reflect.Method;
@@ -308,13 +308,13 @@ public final class CreateRecipeCatalog {
      * Only loaded vaults are inspected and connected vault parts are de-duplicated.
      */
     public static TransferResult deliverFromNearbyVaults(ServerLevel level, BlockPos center,
-                                                           ServerPlayer recipient, String rawItemId,
-                                                           int amount) {
+                                                           ServerPlayer requester, net.donila.friend.entity.BoryaEntity borya,
+                                                           String rawItemId, int amount) {
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new TransferResult(false, 0, "Create не установлен.");
         }
-        if (level == null || center == null || recipient == null || amount < 1
-                || recipient.serverLevel() != level) {
+        if (level == null || center == null || requester == null || borya == null || amount < 1
+                || requester.serverLevel() != level || borya.level() != level) {
             return new TransferResult(false, 0, "Некорректный запрос на доставку.");
         }
         ResourceLocation itemId = ResourceLocation.tryParse(rawItemId);
@@ -323,7 +323,7 @@ public final class CreateRecipeCatalog {
             return new TransferResult(false, 0, "Этот предмет нельзя заказывать через автоматическую доставку Create.");
         }
         Item requestedItem = BuiltInRegistries.ITEM.get(itemId);
-        List<VaultInventory> vaults = findNearbyVaults(level, center, recipient);
+        List<VaultInventory> vaults = findNearbyVaults(level, center, requester);
         if (vaults.isEmpty()) {
             return new TransferResult(false, 0, "Рядом нет доступных хранилищ Create.");
         }
@@ -348,7 +348,9 @@ public final class CreateRecipeCatalog {
                     + BuiltInRegistries.ITEM.get(itemId).getDescription().getString() + ".");
         }
 
-        InvWrapper destination = new InvWrapper(recipient.getInventory());
+        // Create materials belong to Borya first. Keep the original finite bag
+        // as the destination instead of teleporting resources into the player's inventory.
+        IItemHandler destination = new ContainerItemHandler(borya.bag());
         List<ItemStack> simulatedStacks = new ArrayList<>();
         for (Extraction extraction : plan) {
             ItemStack simulated = extraction.handler().extractItem(extraction.slot(), extraction.amount(), true);
@@ -363,7 +365,7 @@ public final class CreateRecipeCatalog {
                 remainderStack = destination.insertItem(slot, remainderStack, true);
             }
             if (!remainderStack.isEmpty()) {
-                return new TransferResult(false, 0, "Освободи место в своём инвентаре, чтобы Боря мог передать материалы.");
+                return new TransferResult(false, 0, "Мой мешок заполнен. Освободи в нём место или улучши вместимость.");
             }
         }
 
@@ -392,8 +394,8 @@ public final class CreateRecipeCatalog {
                 remainderStack = destination.insertItem(slot, remainderStack, false);
             }
             if (!remainderStack.isEmpty()) {
-                level.addFreshEntity(new ItemEntity(level, recipient.getX(), recipient.getY() + 0.5,
-                        recipient.getZ(), remainderStack));
+                level.addFreshEntity(new ItemEntity(level, borya.getX(), borya.getY() + 0.5,
+                        borya.getZ(), remainderStack));
             }
             delivered += entry.stack().getCount() - remainderStack.getCount();
         }
@@ -478,6 +480,74 @@ public final class CreateRecipeCatalog {
     }
 
     private record ExtractedItem(IItemHandler handler, int slot, ItemStack stack) {
+    }
+
+    /**
+     * Adapts the original McFriend Container bag to NeoForge's item-handler
+     * contract. Simulation is side-effect free; extraction is disabled because
+     * this adapter is used only as a destination for Create deliveries.
+     */
+    private static final class ContainerItemHandler implements IItemHandler {
+        private final Container container;
+
+        private ContainerItemHandler(Container container) {
+            this.container = container;
+        }
+
+        @Override
+        public int getSlots() {
+            return container.getContainerSize();
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            return slot >= 0 && slot < getSlots() ? container.getItem(slot) : ItemStack.EMPTY;
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            if (stack.isEmpty() || slot < 0 || slot >= getSlots() || !container.canPlaceItem(slot, stack)) {
+                return stack;
+            }
+
+            ItemStack existing = container.getItem(slot);
+            if (!existing.isEmpty() && !ItemStack.isSameItemSameComponents(existing, stack)) {
+                return stack;
+            }
+
+            int limit = Math.min(container.getMaxStackSize(), stack.getMaxStackSize());
+            int current = existing.isEmpty() ? 0 : existing.getCount();
+            int accepted = Math.min(stack.getCount(), Math.max(0, limit - current));
+            if (accepted <= 0) return stack;
+
+            if (!simulate) {
+                ItemStack updated = existing.isEmpty() ? stack.copy() : existing.copy();
+                if (existing.isEmpty()) updated.setCount(accepted);
+                else updated.grow(accepted);
+                container.setItem(slot, updated);
+                container.setChanged();
+            }
+
+            if (accepted == stack.getCount()) return ItemStack.EMPTY;
+            ItemStack remainder = stack.copy();
+            remainder.shrink(accepted);
+            return remainder;
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return ItemStack.EMPTY;
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return container.getMaxStackSize();
+        }
+
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+            return slot >= 0 && slot < getSlots() && container.canPlaceItem(slot, stack);
+        }
     }
 
     private static StorageSnapshot scanNearbyVaults(ServerLevel level, BlockPos center) {
