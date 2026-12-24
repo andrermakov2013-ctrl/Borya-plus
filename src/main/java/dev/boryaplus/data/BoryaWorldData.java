@@ -1042,6 +1042,16 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    public boolean markCreateProductionPlanAttempted(long planId, long gameTime) {
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        if (plan == null || !"PENDING".equals(plan.status)) return false;
+        long now = Math.max(0L, gameTime);
+        if (plan.lastAttemptAt > 0L && now - plan.lastAttemptAt < 20L) return false;
+        plan.lastAttemptAt = now;
+        setDirty();
+        return true;
+    }
+
     public boolean markCreateProductionPlanPressing(long planId, long pressJobId) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !"PENDING".equals(plan.status) || pressJobId < 1) return false;
@@ -1457,6 +1467,7 @@ public final class BoryaWorldData extends SavedData {
         private long millstoneJobId;
         private long mixerJobId;
         private long materialOrderId;
+        private long lastAttemptAt;
         private String lastNotice = "";
 
         private CreateProductionPlan(long id, UUID requesterId, String requesterName,
@@ -1501,6 +1512,7 @@ public final class BoryaWorldData extends SavedData {
             plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
             plan.mixerJobId = Math.max(0L, tag.getLong("MixerJobId"));
             plan.materialOrderId = Math.max(0L, tag.getLong("MaterialOrderId"));
+            plan.lastAttemptAt = Math.max(0L, tag.getLong("LastAttemptAt"));
             plan.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
             return plan;
         }
@@ -1522,6 +1534,7 @@ public final class BoryaWorldData extends SavedData {
             tag.putLong("MillstoneJobId", millstoneJobId);
             tag.putLong("MixerJobId", mixerJobId);
             tag.putLong("MaterialOrderId", materialOrderId);
+            tag.putLong("LastAttemptAt", lastAttemptAt);
             tag.putString("Notice", lastNotice);
             return tag;
         }
@@ -1541,6 +1554,7 @@ public final class BoryaWorldData extends SavedData {
         public long millstoneJobId() { return millstoneJobId; }
         public long mixerJobId() { return mixerJobId; }
         public long materialOrderId() { return materialOrderId; }
+        public long lastAttemptAt() { return lastAttemptAt; }
         public String lastNotice() { return lastNotice; }
         public boolean isOpen() { return "PENDING".equals(status) || "PRESSING".equals(status)
                 || "MILLING".equals(status) || "MIXING".equals(status); }
