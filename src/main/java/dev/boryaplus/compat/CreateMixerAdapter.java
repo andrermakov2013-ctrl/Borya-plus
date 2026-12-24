@@ -84,7 +84,7 @@ public final class CreateMixerAdapter {
         Object basin = level.getBlockEntity(basinPos);
         Object mixer = level.getBlockEntity(mixerPos);
         if (basin == null || mixer == null || !isMixerRunning(mixer)
-                || !hasDownwardOutput(level.getBlockState(basinPos))) {
+                || !hasDownwardOutput(level, basinPos)) {
             return new FeedResult(false, 0, basinPos,
                     "Миксер должен вращаться, а Basin должен выводить результат вниз.");
         }
@@ -301,14 +301,24 @@ public final class CreateMixerAdapter {
         return false;
     }
 
-    private static boolean hasDownwardOutput(BlockState state) {
+    private static boolean hasDownwardOutput(ServerLevel level, BlockPos basinPos) {
         try {
+            BlockState state = level.getBlockState(basinPos);
             Class<?> basinBlock = Class.forName(
                     "com.simibubi.create.content.processing.basin.BasinBlock", false,
                     CreateMixerAdapter.class.getClassLoader());
             Object property = basinBlock.getField("FACING").get(null);
             Object direction = BlockState.class.getMethod("getValue", Property.class).invoke(state, property);
-            return direction == net.minecraft.core.Direction.DOWN;
+            if (direction != net.minecraft.core.Direction.DOWN) return false;
+
+            // Basin sends outputs to an inventory/handler below it when one exists.
+            // Require a plain support block so the tracked result remains in Basin output slots.
+            BlockPos outputPos = basinPos.below();
+            if (!level.isLoaded(outputPos) || level.getBlockEntity(outputPos) != null) return false;
+            if (level.getCapability(Capabilities.ItemHandler.BLOCK, outputPos,
+                    net.minecraft.core.Direction.UP) != null) return false;
+            return level.getCapability(Capabilities.FluidHandler.BLOCK, outputPos,
+                    net.minecraft.core.Direction.UP) == null;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return false;
         }
@@ -335,9 +345,11 @@ public final class CreateMixerAdapter {
                     if (!level.isLoaded(cursor) || !requester.mayInteract(level, cursor)
                             || !BASIN_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(cursor).getBlock()))) continue;
                     BlockPos mixerPos = cursor.above(2);
-                    if (!level.isLoaded(mixerPos) || !requester.mayInteract(level, mixerPos)
+                    if (!level.isLoaded(mixerPos) || !level.isLoaded(cursor.below())
+                            || !requester.mayInteract(level, mixerPos)
                             || !MIXER_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(mixerPos).getBlock()))
-                            || level.getBlockEntity(cursor) == null || level.getBlockEntity(mixerPos) == null) continue;
+                            || level.getBlockEntity(cursor) == null || level.getBlockEntity(mixerPos) == null
+                            || !hasDownwardOutput(level, cursor)) continue;
                     long dx = (long) cursor.getX() - center.getX();
                     long dy = (long) cursor.getY() - center.getY();
                     long dz = (long) cursor.getZ() - center.getZ();
@@ -361,7 +373,7 @@ public final class CreateMixerAdapter {
             if (!level.isLoaded(pos) || !level.isLoaded(pos.above(2))) continue;
             if (!BASIN_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()))
                     || !MIXER_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos.above(2)).getBlock()))
-                    || !hasDownwardOutput(level.getBlockState(pos))) {
+                    || !hasDownwardOutput(level, pos)) {
                 flagJob(server, data, job, borya, "Basin или миксер был перемещён/изменён. Автосбор остановлен.");
                 continue;
             }
