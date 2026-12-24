@@ -141,6 +141,15 @@ public final class CreatePressAdapter {
         amount = Math.min(amount, Math.max(1, expected.maxStackSize() / expected.count()));
         ItemStack offered = stored.copyWithCount(amount);
         BoryaWorldData data = BoryaWorldData.get(level.getServer());
+        String dimensionId = level.dimension().location().toString();
+        boolean existingJobAtPress = data.getCreatePressJobs().stream().anyMatch(job -> job.isOpen()
+                && job.dimensionId().equals(dimensionId)
+                && job.pressX() == pressPos.getX() && job.pressY() == pressPos.getY()
+                && job.pressZ() == pressPos.getZ());
+        if (existingJobAtPress) {
+            return new FeedResult(false, 0, pressPos,
+                    "У этого пресса уже отслеживается предыдущий заказ. Сначала дождись результата.");
+        }
         if (!data.canAddCreatePressJobs(1)) {
             return new FeedResult(false, 0, pressPos,
                     "В очереди недостаточно места для отслеживания результата. Мешок не изменён.");
@@ -158,6 +167,7 @@ public final class CreatePressAdapter {
         double z = itemSpace.getZ() + 0.5;
         ItemEntity input = new ItemEntity(level, x, y, z, offered.copy());
         input.setPickUpDelay(PICKUP_DELAY_TICKS);
+        input.setDeltaMovement(0.0, 0.0, 0.0);
         if (!level.addFreshEntity(input)) {
             return new FeedResult(false, 0, pressPos,
                     "Не удалось разместить предмет под прессом. Мешок не изменён.");
