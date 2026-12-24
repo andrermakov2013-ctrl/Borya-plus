@@ -137,7 +137,7 @@ public final class OrderExecutionMonitor {
                             dev.boryaplus.compat.CreateMiningAdapter.tryStartForMaterial(
                                     level, requester, borya, order.itemId());
                     if (mining.started()) {
-                        String miningNotice = mining.message() + " Цель: " + mining.target().toShortString();
+                        String miningNotice = mining.message();
                         boolean miningNoticeChanged = data.updateCreateMaterialOrderNotice(
                                 order.id(), miningNotice);
                         if (miningNoticeChanged && !explainedBlocker) {
