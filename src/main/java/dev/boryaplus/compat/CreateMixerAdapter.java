@@ -483,7 +483,7 @@ public final class CreateMixerAdapter {
                     flagJob(server, data, job, borya, "Не удалось проверить состояние механического миксера.");
                 continue;
             }
-            if (input.isEmpty() || outputCount > 0) data.markCreateMixerJobRunning(job.id());
+            if (inputEmpty || outputCount > 0) data.markCreateMixerJobRunning(job.id());
 
             ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
             boolean requesterCanAccess = requester != null && requester.serverLevel() == level
