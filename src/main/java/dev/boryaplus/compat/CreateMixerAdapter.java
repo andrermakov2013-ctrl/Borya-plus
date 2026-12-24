@@ -319,7 +319,7 @@ public final class CreateMixerAdapter {
                     || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe)
-                    || typedRecipe.getIngredients().size() != inputs.size()
+                    || typedRecipe.getIngredients().size() < inputs.size()
                     || !typedRecipe.getIngredients().stream().allMatch(ingredient ->
                     inputs.stream().anyMatch(ingredient::test))) continue;
             Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
@@ -721,7 +721,7 @@ public final class CreateMixerAdapter {
                     || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe)
-                    || typedRecipe.getIngredients().size() != inputs.size()) continue;
+                    || typedRecipe.getIngredients().size() < inputs.size()) continue;
             boolean allInputsMatch = typedRecipe.getIngredients().stream().allMatch(ingredient ->
                     inputs.stream().anyMatch(ingredient::test));
             if (!allInputsMatch) continue;
