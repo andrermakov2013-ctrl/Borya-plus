@@ -1358,7 +1358,7 @@ public final class BoryaWorldData extends SavedData {
 
         private static CreateMixerJob load(CompoundTag tag) {
             UUID requester = UUID.fromString(tag.getString("Requester"));
-            String dimension = tag.getString("Dimension), output = tag.getString("OutputItem");
+            String dimension = tag.getString("Dimension"), output = tag.getString("OutputItem");
             int amount = tag.getInt("Amount"), outputCount = tag.getInt("OutputCountPerInput");
             List<CreateMixerIngredient> ingredients = new ArrayList<>();
             ListTag ingredientList = tag.getList("Ingredients", Tag.TAG_COMPOUND);
