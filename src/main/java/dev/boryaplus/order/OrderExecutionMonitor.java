@@ -130,6 +130,23 @@ public final class OrderExecutionMonitor {
             CreateRecipeCatalog.TransferResult result = CreateRecipeCatalog.deliverFromNearbyVaults(
                     level, borya.blockPosition(), requester, borya, order.itemId(), order.amount());
             if (!result.success()) {
+                boolean mayNeedWorldMining = result.message().contains("недостаточно")
+                        || result.message().contains("нет доступных хранилищ Create");
+                if (mayNeedWorldMining) {
+                    dev.boryaplus.compat.CreateMiningAdapter.MiningResult mining =
+                            dev.boryaplus.compat.CreateMiningAdapter.tryStartForMaterial(
+                                    level, requester, borya, order.itemId());
+                    if (mining.started()) {
+                        String miningNotice = mining.message() + " Цель: " + mining.target().toShortString();
+                        boolean miningNoticeChanged = data.updateCreateMaterialOrderNotice(
+                                order.id(), miningNotice);
+                        if (miningNoticeChanged && !explainedBlocker) {
+                            borya.bubble().сказать(mining.message());
+                            explainedBlocker = true;
+                        }
+                        continue;
+                    }
+                }
                 boolean noticeChanged = data.updateCreateMaterialOrderNotice(order.id(), result.message());
                 if (noticeChanged && !explainedBlocker) {
                     borya.bubble().сказать("Пока не могу выполнить заказ Create #" + order.id()
@@ -139,6 +156,9 @@ public final class OrderExecutionMonitor {
                 continue;
             }
             if (!data.completeCreateMaterialOrder(order.id())) continue;
+            if (data.getCreateMaterialOrders().stream().noneMatch(BoryaWorldData.CreateMaterialOrder::isOpen)) {
+                dev.boryaplus.compat.CreateMiningAdapter.clearMiningPreference(borya);
+            }
 
             // Award progression only after the vault transfer has succeeded and
             // the persistent order has been marked complete.
