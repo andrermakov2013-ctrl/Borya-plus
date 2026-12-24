@@ -276,12 +276,13 @@ public final class CreateMillstoneAdapter {
                     if (boryaNearby) borya.bubble().сказать("Забрал готовый результат из мельницы.");
                 }
             } else if (input.isEmpty() && state.timer() <= 0
-                    && level.getGameTime() - job.createdAt() >= 600L
-                    && job.collectedOutputCount() < job.expectedOutputCount()) {
+                    && outputCount + job.collectedOutputCount() < job.expectedOutputCount()
+                    && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya,
                         "Вход мельницы исчез, но ожидаемый результат не найден полностью. Проверь выходные слоты.");
-            } else if (level.getGameTime() - job.createdAt() >= 24000L) {
-                flagJob(server, data, job, borya, "Задание мельницы выполняется слишком долго. Проверь механизм.");
+            } else if ((!input.isEmpty() || state.timer() > 0) && state.speed() <= 0.001f
+                    && level.getGameTime() - job.createdAt() >= 24000L) {
+                flagJob(server, data, job, borya, "Задание мельницы слишком долго ждёт вращения. Проверь механизм.");
             }
         }
     }
