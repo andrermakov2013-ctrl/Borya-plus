@@ -114,7 +114,15 @@ public final class ResourceMonitor {
     /** Returns null when no Borya entity currently exists in the vanilla dimensions. */
     public static Map<String, Integer> getCurrentSupplyCounts(MinecraftServer server) {
         BoryaEntity borya = findBorya(server);
-        return borya == null ? null : countAvailableResources(borya);
+        if (borya == null) return null;
+        UUID ownerId = BoryaWorldData.get(server).getOwnerId();
+        ServerPlayer viewer = ownerId == null ? null : server.getPlayerList().getPlayer(ownerId);
+        return countAvailableResources(borya, viewer);
+    }
+
+    public static Map<String, Integer> getCurrentSupplyCounts(MinecraftServer server, ServerPlayer viewer) {
+        BoryaEntity borya = findBorya(server);
+        return borya == null ? null : countAvailableResources(borya, viewer);
     }
 
     /**
@@ -124,6 +132,15 @@ public final class ResourceMonitor {
      * can be returned by the home's chest scan.
      */
     public static Map<String, Integer> countAvailableResources(BoryaEntity borya) {
+        ServerPlayer viewer = null;
+        if (borya.level() instanceof ServerLevel level) {
+            UUID ownerId = BoryaWorldData.get(level.getServer()).getOwnerId();
+            viewer = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
+        }
+        return countAvailableResources(borya, viewer);
+    }
+
+    public static Map<String, Integer> countAvailableResources(BoryaEntity borya, ServerPlayer viewer) {
         Container boryaBag = borya.bag();
         Map<String, Integer> totals = countBag(boryaBag);
         if (!(borya.level() instanceof ServerLevel level)) {
@@ -167,8 +184,6 @@ public final class ResourceMonitor {
         // Vault contents are permission-filtered for the world owner. If the
         // owner is offline or in another dimension, do not inspect or count
         // Create storage on behalf of an unrelated player.
-        java.util.UUID ownerId = BoryaWorldData.get(level.getServer()).getOwnerId();
-        ServerPlayer viewer = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
         CreateRecipeCatalog.StorageSnapshot createStorage = viewer != null && viewer.serverLevel() == level
                 ? CreateRecipeCatalog.inspectNearbyVaults(level, borya.blockPosition(), viewer)
                 : new CreateRecipeCatalog.StorageSnapshot(false, List.of(), 0, "Владелец мира не в сети");
