@@ -920,6 +920,7 @@ public final class BoryaCommands {
         }
         String recipeId = plan.recipeId();
         boolean willAutoProcess = productionPlan != null;
+        boolean automaticMixerPlan = productionPlan != null && "MIXER".equals(productionPlan.stationType());
         String automaticStationName = productionPlan == null ? "" : switch (productionPlan.stationType()) {
             case "MILLSTONE" -> "мельницу";
             case "MIXER" -> "механический миксер";
@@ -929,7 +930,7 @@ public final class BoryaCommands {
                 "План сбора создан для " + batches + " циклов рецепта " + recipeId
                         + ". Сначала Боря проверит доступные Create Vault. Если там не хватит сырого железа, угля, лазурита, сырого золота или редстоуна, он может отправиться в свою шахту через оригинальную систему Бори. "
                         + (willAutoProcess
-                        ? ("MIXER".equals(productionPlan.stationType())
+                        ? (automaticMixerPlan
                                 ? "После сбора всех ингредиентов Боря сам подаст их в ближайший механический миксер и заберёт проверенный результат."
                                 : "После сбора ингредиента Боря сам подаст его в ближайшую " + automaticStationName
                                         + " и заберёт проверенный результат.")
