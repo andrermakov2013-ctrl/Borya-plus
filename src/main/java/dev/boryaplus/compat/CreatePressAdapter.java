@@ -59,11 +59,17 @@ public final class CreatePressAdapter {
                     "Боря и заказчик должны находиться не дальше 8 блоков от пресса.");
         }
 
-        BlockPos itemPos = pressPos.below();
-        if (!level.isLoaded(itemPos) || level.getBlockState(itemPos).isAir()
-                || !requester.mayInteract(level, itemPos)) {
+        // Create scans grounded item entities in the air block immediately
+        // below the press. The block two levels below must support the item.
+        BlockPos itemSpace = pressPos.below();
+        BlockPos supportPos = pressPos.below(2);
+        if (!level.isLoaded(itemSpace) || !level.isLoaded(supportPos)
+                || !level.getBlockState(itemSpace).getCollisionShape(level, itemSpace).isEmpty()
+                || level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty()
+                || !requester.mayInteract(level, itemSpace)
+                || !requester.mayInteract(level, supportPos)) {
             return new FeedResult(false, 0, pressPos,
-                    "Под прессом нет загруженной доступной площадки для предмета.");
+                    "Под прессом нет свободного места с опорным блоком для предмета.");
         }
 
         var pressEntity = level.getBlockEntity(pressPos);
@@ -83,9 +89,9 @@ public final class CreatePressAdapter {
         int amount = Math.min(requestedAmount, stored.getCount());
         ItemStack offered = stored.copy();
         offered.setCount(amount);
-        double x = itemPos.getX() + 0.5;
-        double y = itemPos.getY() + 0.05;
-        double z = itemPos.getZ() + 0.5;
+        double x = itemSpace.getX() + 0.5;
+        double y = itemSpace.getY() + 0.05;
+        double z = itemSpace.getZ() + 0.5;
         ItemEntity probe = new ItemEntity(level, x, y, z, offered.copy());
 
         try {
