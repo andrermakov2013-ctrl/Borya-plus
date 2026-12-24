@@ -924,6 +924,11 @@ public final class CreateRecipeCatalog {
         try {
             ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
             String path = blockId == null ? "" : blockId.getPath();
+            if ("crushing_wheel_controller".equals(path)) {
+                Object occupied = blockEntity.getClass().getMethod("hasEntity").invoke(blockEntity);
+                if (Boolean.TRUE.equals(occupied)) return "Дробилка обрабатывает предмет";
+            }
+
             Method getSpeed = blockEntity.getClass().getMethod("getSpeed");
             Object rawSpeed = getSpeed.invoke(blockEntity);
             if (!(rawSpeed instanceof Number speed)) return "Состояние не определяется";
