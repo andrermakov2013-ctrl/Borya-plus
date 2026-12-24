@@ -139,7 +139,22 @@ public final class AeronauticsTransportAdapter {
     }
 
     private static boolean isAircraft(Entity entity) {
-        return entity != null && entity.isAlive() && entity.getClass().getName().equals(AIRCRAFT_ENTITY);
+        if (entity == null || !entity.isAlive()) {
+            return false;
+        }
+        try {
+            // Use assignability rather than an exact class-name comparison:
+            // Aeronautics addons may subclass the supported propeller-bearing
+            // contraption while retaining the same inherited passenger-seat API.
+            Class<?> aircraftType = Class.forName(
+                    AIRCRAFT_ENTITY, false, entity.getClass().getClassLoader()
+            );
+            return aircraftType.isInstance(entity);
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            // Keep the adapter safely disabled if Aeronautics is absent or its
+            // entity class cannot be resolved by this runtime class loader.
+            return false;
+        }
     }
 
     private static int firstFreeSeat(Entity vehicle) {
