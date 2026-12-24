@@ -76,11 +76,11 @@ public final class CreateMixerAdapter {
                 || requester.distanceToSqr(basinPos.getX() + 0.5, basinPos.getY() + 0.5, basinPos.getZ() + 0.5) > 64.0) {
             return new FeedResult(false, 0, basinPos, "Боря и заказчик должны находиться не дальше 8 блоков от Basin.");
         }
-        if (!requester.mayInteract(level, basinPos)) {
-            return new FeedResult(false, 0, basinPos, "Нет разрешения работать с этим Basin.");
+        BlockPos mixerPos = basinPos.above(2);
+        if (!requester.mayInteract(level, basinPos) || !requester.mayInteract(level, mixerPos)) {
+            return new FeedResult(false, 0, basinPos, "Нет разрешения работать с Basin или механическим миксером.");
         }
 
-        BlockPos mixerPos = basinPos.above(2);
         Object basin = level.getBlockEntity(basinPos);
         Object mixer = level.getBlockEntity(mixerPos);
         if (basin == null || mixer == null || !isMixerRunning(mixer)
@@ -323,7 +323,7 @@ public final class CreateMixerAdapter {
                     if (!level.isLoaded(cursor) || !requester.mayInteract(level, cursor)
                             || !BASIN_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(cursor).getBlock()))) continue;
                     BlockPos mixerPos = cursor.above(2);
-                    if (!level.isLoaded(mixerPos)
+                    if (!level.isLoaded(mixerPos) || !requester.mayInteract(level, mixerPos)
                             || !MIXER_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(mixerPos).getBlock()))
                             || level.getBlockEntity(cursor) == null || level.getBlockEntity(mixerPos) == null) continue;
                     long dx = (long) cursor.getX() - center.getX();
@@ -408,7 +408,7 @@ public final class CreateMixerAdapter {
 
             ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
             boolean requesterCanAccess = requester != null && requester.serverLevel() == level
-                    && requester.mayInteract(level, pos);
+                    && requester.mayInteract(level, pos) && requester.mayInteract(level, pos.above(2));
             boolean boryaNearby = requesterCanAccess && borya != null && borya.level() == level
                     && borya.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
             if (boryaNearby && outputCount > 0 && !state.running()) {
