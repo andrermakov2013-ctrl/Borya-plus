@@ -338,31 +338,49 @@ public final class CreateRecipeCatalog {
             Class<?> typeEnum = Class.forName(ALL_TYPES, false, loader);
             Class<?> processingClass = Class.forName(PROCESSING_RECIPE, false, loader);
             Method getType = typeEnum.getMethod("getType");
+            Method getId = typeEnum.getMethod("getId");
             Method getAllRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class);
             Method getOutputs = processingClass.getMethod("getRollableResultsAsItemStacks");
             Method getFluids = processingClass.getMethod("getFluidIngredients");
             List<RecipeHolder<?>> matches = new ArrayList<>();
+            boolean mechanicalCraftingMatch = false;
             Object[] constants = typeEnum.getEnumConstants();
             if (constants == null) {
                 return new MaterialPlan(false, "", List.of(), "Не удалось прочитать типы рецептов Create.");
             }
             for (Object constant : constants) {
                 Object rawType = getType.invoke(constant);
-                if (!(rawType instanceof RecipeType<?> recipeType)) continue;
+                Object rawId = getId.invoke(constant);
+                if (!(rawType instanceof RecipeType<?> recipeType) || rawId == null) continue;
+                String typePath = rawId.toString();
+                typePath = typePath.substring(typePath.lastIndexOf(':') + 1);
+                boolean mechanicalCraftingType = "mechanical_crafting".equals(typePath);
                 Object rawRecipes = getAllRecipes.invoke(level.getRecipeManager(), recipeType);
                 if (!(rawRecipes instanceof List<?> recipes)) continue;
                 for (Object rawHolder : recipes) {
                     if (!(rawHolder instanceof RecipeHolder<?> holder)) continue;
-                    Object recipe = holder.value();
-                    if (!processingClass.isInstance(recipe)) continue;
-                    Object rawOutputs = getOutputs.invoke(recipe);
-                    if (!(rawOutputs instanceof List<?> outputs)) continue;
+                    Object rawRecipe = holder.value();
+                    boolean processing = processingClass.isInstance(rawRecipe);
+                    boolean mechanicalCrafting = mechanicalCraftingType && rawRecipe instanceof Recipe<?>;
+                    if (!processing && !mechanicalCrafting) continue;
+                    List<ItemStack> outputs = new ArrayList<>();
+                    if (processing) {
+                        Object rawOutputs = getOutputs.invoke(rawRecipe);
+                        if (rawOutputs instanceof List<?> list) {
+                            for (Object entry : list) {
+                                if (entry instanceof ItemStack stack && !stack.isEmpty()) outputs.add(stack);
+                            }
+                        }
+                    } else if (rawRecipe instanceof Recipe<?> shapedRecipe) {
+                        ItemStack result = shapedRecipe.getResultItem(level.registryAccess());
+                        if (!result.isEmpty()) outputs.add(result);
+                    }
                     boolean matchesOutput = outputs.stream()
-                            .filter(ItemStack.class::isInstance)
-                            .map(ItemStack.class::cast)
-                            .anyMatch(stack -> !stack.isEmpty()
-                                    && outputId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem())));
-                    if (matchesOutput) matches.add(holder);
+                            .anyMatch(stack -> outputId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem())));
+                    if (matchesOutput) {
+                        matches.add(holder);
+                        mechanicalCraftingMatch = mechanicalCrafting;
+                    }
                 }
             }
             if (matches.isEmpty()) {
@@ -378,10 +396,13 @@ public final class CreateRecipeCatalog {
                 return new MaterialPlan(false, holder.id().toString(), List.of(),
                         "У этого рецепта нельзя прочитать предметные ингредиенты.");
             }
-            Object fluids = getFluids.invoke(holder.value());
-            if (fluids instanceof List<?> fluidList && !fluidList.isEmpty()) {
-                return new MaterialPlan(false, holder.id().toString(), List.of(),
-                        "Рецепт требует жидкости. Автоматический план пока поддерживает только твёрдые ингредиенты.");
+            boolean processingRecipe = processingClass.isInstance(holder.value());
+            if (processingRecipe) {
+                Object fluids = getFluids.invoke(holder.value());
+                if (fluids instanceof List<?> fluidList && !fluidList.isEmpty()) {
+                    return new MaterialPlan(false, holder.id().toString(), List.of(),
+                            "Рецепт требует жидкости. Автоматический план пока поддерживает только твёрдые ингредиенты.");
+                }
             }
 
             List<VaultInventory> vaults = findNearbyVaults(level, center, requester);
@@ -507,7 +528,8 @@ public final class CreateRecipeCatalog {
                 // Older or incompatible Create versions do not expose these recipe classes.
             }
             return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()),
-                    "", pressingRecipe, deterministicMillingRecipe, deterministicMixerRecipe);
+                    "", pressingRecipe, deterministicMillingRecipe, deterministicMixerRecipe,
+                    mechanicalCraftingMatch);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new MaterialPlan(false, "", List.of(),
                     "Не удалось составить план Create (" + error.getClass().getSimpleName() + ").");
@@ -616,19 +638,25 @@ public final class CreateRecipeCatalog {
     }
 
     public record MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
-                               String message, boolean pressingRecipe, boolean millingRecipe, boolean mixerRecipe) {
+                               String message, boolean pressingRecipe, boolean millingRecipe,
+                               boolean mixerRecipe, boolean mechanicalCraftingRecipe) {
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials, String message) {
-            this(available, recipeId, materials, message, false, false, false);
+            this(available, recipeId, materials, message, false, false, false, false);
         }
 
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe) {
-            this(available, recipeId, materials, message, pressingRecipe, false, false);
+            this(available, recipeId, materials, message, pressingRecipe, false, false, false);
         }
 
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe) {
-            this(available, recipeId, materials, message, pressingRecipe, millingRecipe, false);
+            this(available, recipeId, materials, message, pressingRecipe, millingRecipe, false, false);
+        }
+
+        public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
+                            String message, boolean pressingRecipe, boolean millingRecipe, boolean mixerRecipe) {
+            this(available, recipeId, materials, message, pressingRecipe, millingRecipe, mixerRecipe, false);
         }
 
         public MaterialPlan {
