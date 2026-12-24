@@ -137,66 +137,6 @@ tasks.register('prepareUpstreamMcFriend') {
             }
         }
 
-        // Expose a narrow, validated entry point for Borya Plus resource orders.
-        // The original MineGoal still performs navigation, swings, block breaking,
-        // drops and pickup; this hook only prioritizes a visible vanilla ore target.
-        def friendEntityFile = new File(upstreamJavaDir.get().asFile,
-            'net/donila/friend/entity/FriendEntity.java')
-        if (!friendEntityFile.isFile()) {
-            throw new GradleException('FriendEntity.java was not found in the pinned upstream source.')
-        }
-        def friendEntitySource = friendEntityFile.getText('UTF-8')
-        def miningTargetField = '    private BlockPos miningTarget;'
-        def miningTargetFieldWithOrder = '    private BlockPos miningTarget;\n    private String requestedMiningBlockId;'
-        def miningTargetMethodAnchor = '    private BlockPos pickMiningTarget() {'
-        def miningTargetMethod = '''    /** Selects a visible vanilla ore for an explicit Borya Plus resource order. */
-    public boolean requestMiningTarget(BlockPos pos) {
-        if (pos == null || !this.level().hasChunkAt(pos) || !this.hasPickaxe()
-                || !Eyes.isOre(this.level().getBlockState(pos))
-                || this.distanceToSqr(Vec3.atCenterOf(pos)) > 576.0
-                || !this.canWalkTo(pos)) {
-            return false;
-        }
-        net.minecraft.resources.ResourceLocation blockId =
-            net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(this.level().getBlockState(pos).getBlock());
-        if (blockId == null || !"minecraft".equals(blockId.getNamespace())) {
-            return false;
-        }
-        this.requestedMiningBlockId = blockId.toString();
-        this.spotted.add(pos.immutable());
-        this.shelved.remove(pos);
-        this.miningTarget = pos.immutable();
-        return true;
-    }
-
-    /** Stops filtering future ore targets after the resource order is fulfilled. */
-    public void clearRequestedMiningTarget() {
-        this.requestedMiningBlockId = null;
-    }
-
-    public String getRequestedMiningBlockId() {
-        return this.requestedMiningBlockId;
-    }
-
-    private BlockPos pickMiningTarget() {'''
-        def spottedCandidates = '        List<BlockPos> candidates = new ArrayList<>(this.spotted);'
-        def filteredCandidates = '''        List<BlockPos> candidates = new ArrayList<>(this.spotted);
-        if (this.requestedMiningBlockId != null) {
-            candidates.removeIf(pos -> !this.requestedMiningBlockId.equals(
-                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(
-                    this.level().getBlockState(pos).getBlock()).toString()));
-        }'''
-        if (!friendEntitySource.contains(miningTargetField)
-                || !friendEntitySource.contains(miningTargetMethodAnchor)
-                || !friendEntitySource.contains(spottedCandidates)) {
-            throw new GradleException('FriendEntity mining target hooks changed upstream; refusing to skip resource-order mining support.')
-        }
-        friendEntitySource = friendEntitySource
-            .replace(miningTargetField, miningTargetFieldWithOrder)
-            .replace(miningTargetMethodAnchor, miningTargetMethod)
-            .replace(spottedCandidates, filteredCandidates)
-        friendEntityFile.setText(friendEntitySource, 'UTF-8')
-
         // Borya Plus keeps the upstream knockout/revival behavior, but removes the
         // upstream rule that silently ignores every hit caused by a player.
         def boryaEntityFile = new File(upstreamJavaDir.get().asFile,
