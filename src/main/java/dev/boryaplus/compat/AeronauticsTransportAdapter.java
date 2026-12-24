@@ -58,6 +58,9 @@ public final class AeronauticsTransportAdapter {
             if (!addPassengerToSeat(vehicle, borya, seatIndex)) continue;
 
             IntegrationManager.recordUse(player.server, IntegrationManager.AERONAUTICS);
+            IntegrationManager.awardSkillExperience(
+                    player.server, IntegrationManager.AERONAUTICS, "assembly", 5
+            );
             ACTIVE_FLIGHTS.put(borya.getUUID(), new FlightSession(
                     borya.getUUID(), level.dimension(), borya.position()
             ));
@@ -78,6 +81,11 @@ public final class AeronauticsTransportAdapter {
         }
         borya.stopRiding();
         ACTIVE_FLIGHTS.remove(borya.getUUID());
+        if (!borya.isPassenger()) {
+            IntegrationManager.awardSkillExperience(
+                    player.server, IntegrationManager.AERONAUTICS, "safety", 2
+            );
+        }
         return new ActionResult(true, "Боря покинул воздушную конструкцию.");
     }
 
