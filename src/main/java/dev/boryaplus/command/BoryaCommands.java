@@ -799,6 +799,11 @@ public final class BoryaCommands {
                     player.getUUID(), player.getGameProfile().getName(),
                     need.itemId(), need.amount(), source.getServer().overworld().getGameTime());
             if (order == null) break;
+            if (productionPlan != null && need.itemId().equals(productionPlan.inputItemId())
+                    && !data.attachCreateMaterialOrderToPlan(productionPlan.id(), order.id())) {
+                data.cancelCreateProductionPlan(productionPlan.id(), player.getUUID());
+                productionPlan = null;
+            }
             created++;
             source.sendSuccess(() -> Component.literal(
                     "Заказ Create #" + order.id() + ": " + need.amount() + " × "
