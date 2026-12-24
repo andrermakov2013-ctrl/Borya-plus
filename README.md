@@ -1,10 +1,14 @@
 # Borya Plus
 
+[Русский](#русский) · [English](#english)
+
+## Русский
+
 **Borya Plus — самостоятельный мод для Minecraft 1.21.1 на NeoForge.**
 
 Borya Plus развивается как единый мод с оригинальным Борей внутри. Отдельная установка McFriend не потребуется. Главная задача — сохранить персонажа, его характер, модель, анимации, мимику, диалоги и существующие игровые системы, дополнив их новыми возможностями.
 
-## Базовый мод и дополнительные интеграции
+### Базовый мод и дополнительные интеграции
 
 Сам Borya Plus должен работать без дополнительных технических модов. По желанию игрока можно подключить интеграции:
 
@@ -12,11 +16,11 @@ Borya Plus развивается как единый мод с оригинал
 - Create: Aeronautics — физические конструкции и воздушный транспорт.
 - Sable — компонент, связанный с физической системой Aeronautics.
 - Sophisticated Backpacks и Sophisticated Core — рюкзаки и улучшения.
-- Create: Steam 'n' Rails — железнодорожные системы (для 1.21.1 NeoForge используется отдельный порт с mod ID railways; совместимость версий проверяется отдельно).
+- Create: Steam 'n' Rails — железнодорожные системы (для 1.21.1 NeoForge используется отдельный порт с mod ID `railways`; совместимость версий проверяется отдельно).
 
 Отсутствие интеграции не должно мешать запуску Borya Plus или базовым занятиям Бори.
 
-## Память интеграций
+### Память интеграций
 
 Borya Plus будет хранить в собственных данных мира:
 - какие интеграции Боря уже встречал;
@@ -26,11 +30,11 @@ Borya Plus будет хранить в собственных данных ми
 
 Если мод исчезнет из сборки, ранее открытая ветка останется в меню приглушённой, прогресс сохранится, а Боря сообщит, что мод пропал. После повторной установки прежний прогресс восстановится. Интеграции, с которыми Боря ещё не сталкивался, не будут показываться как пустые ветки.
 
-## Интерфейс
+### Интерфейс
 
 Новые ветки будут встроены в оригинальное круговое меню навыков. Их иконки и hover-анимации должны соответствовать стилю оригинального интерфейса. Оригинальные иконки, анимации, глаза, мимика и диалоги не должны исчезать или заменяться.
 
-## Цели проекта
+### Цели проекта
 
 - Сохранить оригинального Борю и его существующие механики.
 - Расширить инвентарь, экипировку, добычу, крафт и задания.
@@ -38,7 +42,7 @@ Borya Plus будет хранить в собственных данных ми
 - Добавить логистику, рюкзаки, транспорт и железнодорожные системы через отдельные адаптеры.
 - Сохранять прогресс интеграций независимо от наличия соответствующего мода.
 
-## Техническая база
+### Техническая база
 
 - Minecraft: 1.21.1
 - NeoForge: 21.1.x
@@ -47,7 +51,7 @@ Borya Plus будет хранить в собственных данных ми
 - Mod ID: boryaplus
 - Версия проекта: 0.1.0
 
-### Сборка
+#### Сборка
 
 При установленной Java 21 и Gradle 8.10.2 из корня проекта:
 
@@ -57,8 +61,95 @@ gradle build
 
 GitHub Actions настроен на автоматическую сборку при push и pull request в ветку main.
 
-## Текущий статус
+### Текущий статус
 
 Оригинальная основа Бори уже подключена к самостоятельной сборке: Gradle получает закреплённый исходный commit, включает общий код, NeoForge 1.21.1-адаптер и ресурсы, а точка входа Borya Plus запускает оригинальные игровые системы. В генерируемой копии пространство имён перенесено с `mcfriend` на `boryaplus`, поэтому отдельный McFriend не нужен. Сборка Minecraft 1.21.1 / NeoForge 21.1.266 / Java 21 успешно прошла GitHub Actions. Проверка непосредственно в игре ещё не выполнена.
 
-Новые функции Borya Plus остаются в разработке: расширенные настройки общения, дополнительные реплики и анекдоты, контроль запасов, планшет заказов, новые навыки и реальные адаптеры Create / Backpacks / Aeronautics / Steam 'n' Rails. Подробный статус и этапы указаны в технической дорожной карте: docs/TECHNICAL_ROADMAP.md.
+Новые функции Borya Plus остаются в разработке: расширенные настройки общения, дополнительные реплики и анекдоты, контроль запасов, планшет заказов, новые навыки и реальные адаптеры Create / Backpacks / Aeronautics / Steam 'n' Rails. Подробный статус и этапы указаны в технической дорожной карте: [docs/TECHNICAL_ROADMAP.md](docs/TECHNICAL_ROADMAP.md).
+
+### Авторы и лицензия
+
+Borya Plus основан на оригинальном моде **«Боря» (McFriend)**.
+
+- **DoNila** — автор оригинального мода и персонажа Боря.
+- **norwenkenji** и участники оригинального проекта — порт и общая кодовая база McFriend.
+- **Borya Plus** — дальнейшие изменения и дополнительные функции этого проекта.
+
+Оригинальные права и условия сохранены в корневом файле [LICENSE](LICENSE). Публичное разрешение автора на развитие и портирование, включая условие о полном отказе от монетизации, описано в [docs/AUTHOR_PERMISSION.md](docs/AUTHOR_PERMISSION.md). Borya Plus и производные от оригинального мода не продаются и не монетизируются. Сторонние библиотеки и ресурсы остаются под лицензиями их правообладателей.
+
+---
+
+## English
+
+**Borya Plus is a standalone Minecraft 1.21.1 mod for NeoForge.**
+
+Borya Plus is developed as a single mod that includes the original Borya character. A separate McFriend installation is not required. The main goal is to preserve the character, personality, model, animations, facial expressions, dialogue, and existing gameplay systems while expanding them with new features.
+
+### Base mod and optional integrations
+
+Borya Plus must run without additional technical mods. Players may optionally install integrations:
+
+- Create — machinery and production chains.
+- Create: Aeronautics — physics-based structures and air transport.
+- Sable — a component associated with Aeronautics' physics system.
+- Sophisticated Backpacks and Sophisticated Core — backpacks and upgrades.
+- Create: Steam 'n' Rails — railway systems (the 1.21.1 NeoForge setup uses a separate port with mod ID `railways`; version compatibility is checked separately).
+
+Missing integrations must not prevent Borya Plus from launching or Borya from performing his basic activities.
+
+### Integration memory
+
+Borya Plus stores the following information in its own world data:
+- which integrations Borya has encountered;
+- which integrations he has used;
+- skill levels, experience, and unlocked abilities;
+- knowledge and progress gained while working with additional mods.
+
+If an integration is removed from the modpack, its previously unlocked skill branch remains visible but dimmed, its progress is preserved, and Borya reports that the mod is missing. Reinstalling the integration restores the branch and its previous progress. Integrations Borya has never encountered are not displayed as empty branches.
+
+### Interface
+
+New branches are intended to be integrated into the original circular skill menu. Their icons and hover animations must match the original interface style. Original icons, animations, eyes, facial expressions, and dialogue must not be removed or replaced.
+
+### Project goals
+
+- Preserve the original Borya character and existing mechanics.
+- Expand inventory, equipment, gathering, crafting, and tasks.
+- Add engineering skills and interaction with actual Create machinery.
+- Add logistics, backpacks, transport, and railway systems through separate adapters.
+- Preserve integration progress even when the corresponding mod is absent.
+
+### Technical stack
+
+- Minecraft: 1.21.1
+- NeoForge: 21.1.x
+- Java: 21
+- ModDevGradle: 2.0.78
+- Mod ID: boryaplus
+- Project version: 0.1.0
+
+#### Building
+
+With Java 21 and Gradle 8.10.2 installed, run this command from the project root:
+
+```bash
+gradle build
+```
+
+GitHub Actions is configured to build the project automatically on pushes and pull requests targeting the `main` branch.
+
+### Current status
+
+The original Borya implementation is connected to the standalone build. Gradle retrieves a pinned upstream commit and includes the common code, the NeoForge 1.21.1 adapter, and the resources. The Borya Plus entry point launches the original gameplay systems. In the generated source copy, the internal namespace is relocated from `mcfriend` to `boryaplus`, so a separate McFriend installation is unnecessary. The Minecraft 1.21.1 / NeoForge 21.1.266 / Java 21 build has passed GitHub Actions. In-game testing has not yet been completed.
+
+Additional Borya Plus features are still in development: expanded conversation settings, more dialogue and jokes, supply monitoring, the order tablet, new skills, and functional Create / Backpacks / Aeronautics / Steam 'n' Rails adapters. Detailed stages and status are documented in the [technical roadmap](docs/TECHNICAL_ROADMAP.md).
+
+### Authors and license
+
+Borya Plus is based on the original **Borya (McFriend)** mod.
+
+- **DoNila** — original mod author and creator of the Borya character.
+- **norwenkenji** and the original project contributors — McFriend port and shared codebase.
+- **Borya Plus** — further development and additional changes made in this project.
+
+The original rights and terms are preserved in the root [LICENSE](LICENSE) file. The author's public permission to develop and port the mod, including the condition that it must not be monetized, is described in [docs/AUTHOR_PERMISSION.md](docs/AUTHOR_PERMISSION.md). Borya Plus and derivatives of the original mod are not sold or monetized. Third-party libraries and resources remain subject to their respective owners' licenses.
