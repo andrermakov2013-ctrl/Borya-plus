@@ -378,8 +378,8 @@ public final class CreateRecipeCatalog {
                         "com.simibubi.create.content.kinetics.millstone.MillingRecipe", false, loader);
                 Class<?> mixingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.mixer.MixingRecipe", false, loader);
-                if ((millingRecipeClass.isInstance(holder.value()) || mixingRecipeClass.isInstance(holder.value()))
-                        && recipe.getIngredients().size() == 1 && needs.size() == 1) {
+                if (millingRecipeClass.isInstance(holder.value()) && recipe.getIngredients().size() == 1
+                        && needs.size() == 1) {
                     MaterialNeed onlyNeed = needs.values().iterator().next();
                     ResourceLocation inputId = ResourceLocation.tryParse(onlyNeed.itemId());
                     Item inputItem = inputId == null ? null : BuiltInRegistries.ITEM.getOptional(inputId).orElse(null);
@@ -393,12 +393,38 @@ public final class CreateRecipeCatalog {
                                     .invoke(processingOutput)).floatValue();
                             ItemStack resultStack = (ItemStack) processingOutput.getClass()
                                     .getMethod("getStack").invoke(processingOutput);
-                            boolean deterministic = chance >= 1.0f && !resultStack.isEmpty()
+                            deterministicMillingRecipe = chance >= 1.0f && !resultStack.isEmpty()
                                     && !outputId.equals(inputId)
                                     && outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
-                            deterministicMillingRecipe = deterministic && millingRecipeClass.isInstance(holder.value());
-                            deterministicMixerRecipe = deterministic && mixingRecipeClass.isInstance(holder.value());
                         }
+                    }
+                }
+                if (mixingRecipeClass.isInstance(holder.value()) && !recipe.getIngredients().isEmpty()
+                        && !needs.isEmpty()) {
+                    boolean allIngredientsRepresented = recipe.getIngredients().stream().allMatch(ingredient ->
+                            needs.values().stream().anyMatch(need -> {
+                                ResourceLocation id = ResourceLocation.tryParse(need.itemId());
+                                Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+                                return item != null && ingredient.test(item.getDefaultInstance());
+                            }));
+                    boolean allNeedsUsed = needs.values().stream().allMatch(need -> {
+                        ResourceLocation id = ResourceLocation.tryParse(need.itemId());
+                        Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+                        return item != null && recipe.getIngredients().stream()
+                                .anyMatch(ingredient -> ingredient.test(item.getDefaultInstance()));
+                    });
+                    Object rawResults = holder.value().getClass().getMethod("getRollableResults").invoke(holder.value());
+                    Object rawFluidResults = holder.value().getClass().getMethod("getFluidResults").invoke(holder.value());
+                    boolean noFluidOutputs = !(rawFluidResults instanceof List<?> fluidResults) || fluidResults.isEmpty();
+                    if (allIngredientsRepresented && allNeedsUsed
+                            && rawResults instanceof List<?> outputs && outputs.size() == 1 && noFluidOutputs) {
+                        Object processingOutput = outputs.getFirst();
+                        float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                                .invoke(processingOutput)).floatValue();
+                        ItemStack resultStack = (ItemStack) processingOutput.getClass()
+                                .getMethod("getStack").invoke(processingOutput);
+                        deterministicMixerRecipe = chance >= 1.0f && !resultStack.isEmpty()
+                                && !outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
                     }
                 }
             } catch (ClassNotFoundException | LinkageError ignored) {
