@@ -84,7 +84,7 @@ public final class CreateMixerAdapter {
         Object basin = level.getBlockEntity(basinPos);
         Object mixer = level.getBlockEntity(mixerPos);
         if (basin == null || mixer == null || !isMixerRunning(mixer)
-                || !hasDownwardOutput(level, basinPos)) {
+                || !hasEmptyBasinOutputBuffer(basin) || !hasDownwardOutput(level, basinPos)) {
             return new FeedResult(false, 0, basinPos,
                     "Миксер должен вращаться, а Basin должен выводить результат вниз.");
         }
@@ -301,6 +301,18 @@ public final class CreateMixerAdapter {
         return false;
     }
 
+    private static boolean hasEmptyBasinOutputBuffer(Object basin) {
+        if (basin == null) return false;
+        try {
+            Field outputBuffer = basin.getClass().getDeclaredField("spoutputBuffer");
+            if (!outputBuffer.trySetAccessible()) return false;
+            Object raw = outputBuffer.get(basin);
+            return raw instanceof List<?> outputs && outputs.isEmpty();
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return false;
+        }
+    }
+
     private static boolean hasDownwardOutput(ServerLevel level, BlockPos basinPos) {
         try {
             BlockState state = level.getBlockState(basinPos);
@@ -375,6 +387,11 @@ public final class CreateMixerAdapter {
                     || !MIXER_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos.above(2)).getBlock()))
                     || !hasDownwardOutput(level, pos)) {
                 flagJob(server, data, job, borya, "Basin или миксер был перемещён/изменён. Автосбор остановлен.");
+                continue;
+            }
+            Object basinEntity = level.getBlockEntity(pos);
+            if (!hasEmptyBasinOutputBuffer(basinEntity)) {
+                flagJob(server, data, job, borya, "Внутренний буфер Basin содержит неучтённый выход.");
                 continue;
             }
             IItemHandler items = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
