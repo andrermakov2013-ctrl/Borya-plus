@@ -700,6 +700,20 @@ public final class CreateMixerAdapter {
             ItemStack offered = offeredStacks.get(slot);
             int inserted = slot < insertedCounts.size() ? insertedCounts.get(slot) : 0;
             if (inserted > 0) {
+                // Remove the full inserted amount from the source bag before restoring
+                // what extraction actually returned. Any unextracted remainder stays
+                // accounted for as material inside the Basin.
+                int bagSlot = findBagSlotForIngredient(bag, offered);
+                if (bagSlot < 0) {
+                    fullyRestored = false;
+                } else {
+                    ItemStack original = bag.getItem(bagSlot).copy();
+                    int accounted = Math.min(inserted, original.getCount());
+                    original.shrink(accounted);
+                    bag.setItem(bagSlot, original.isEmpty() ? ItemStack.EMPTY : original);
+                    if (accounted != inserted) fullyRestored = false;
+                }
+
                 ItemStack extracted = basin.extractItem(slot, inserted, false);
                 if (!extracted.isEmpty()) {
                     int returnedToBag = CreateRecipeCatalog.insertIntoBoryaBag(
@@ -710,25 +724,14 @@ public final class CreateMixerAdapter {
                                 borya.getX(), borya.getY() + 0.5, borya.getZ(), extracted);
                         drop.setPickUpDelay(10);
                         level.addFreshEntity(drop);
+                        fullyRestored = false;
                     }
                 }
             }
 
             ItemStack remaining = basin.getStackInSlot(slot);
-            int stillInBasin = !remaining.isEmpty()
-                    && ItemStack.isSameItemSameComponents(remaining, offered)
-                    ? remaining.getCount() : 0;
-            if (stillInBasin > 0) {
-                int bagSlot = findBagSlotForIngredient(bag, offered);
-                if (bagSlot >= 0) {
-                    ItemStack original = bag.getItem(bagSlot).copy();
-                    int accounted = Math.min(stillInBasin, original.getCount());
-                    original.shrink(accounted);
-                    bag.setItem(bagSlot, original.isEmpty() ? ItemStack.EMPTY : original);
-                    if (accounted != stillInBasin) fullyRestored = false;
-                } else {
-                    fullyRestored = false;
-                }
+            if (!remaining.isEmpty() && ItemStack.isSameItemSameComponents(remaining, offered)) {
+                fullyRestored = false;
             }
         }
         bag.setChanged();
