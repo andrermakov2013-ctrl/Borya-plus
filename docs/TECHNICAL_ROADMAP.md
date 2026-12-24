@@ -149,7 +149,9 @@ Borya Plus проверяет наличие известных дополнит
 - [x] Create: строить план сбора твёрдых ингредиентов для однозначного рецепта по фактическому каталогу Create; выбирать альтернативы с учётом запасов Бори и доступных Vault, затем создавать отдельные поручения на материалы.
   - Команда: `/borya create gather <output> <batches>`.
   - Планировщик отказывается от рецептов с жидкостными входами, неоднозначных результатов и защищённых редких материалов. Он не считает рецепт выполненным и не запускает станки.
-  - Исполнитель поручений переносит материалы из доступных Vault в конечный инвентарь Бори и вложенные рюкзаки. Если материала нет в Vault, поручение остаётся ожидающим; добыча из мира для произвольных ингредиентов ещё не подключена.
+  - Исполнитель поручений переносит материалы из доступных Vault в конечный инвентарь Бори и вложенные рюкзаки.
+  - [x] При нехватке в Vault подключён оригинальный поход Бори в шахту для сырого железа, угля, лазурита, сырого золота и редстоуна. Используются оригинальные правила поиска жил, навигации, инструментов и подбора предметов; отдельное самодельное ломание блоков не добавлено.
+  - Ограничение: поход добывает жилы по оригинальным правилам и не гарантирует конкретный заказанный ресурс; может принести другие виды руды. Медь, кварц, слитки, произвольные блоки и защищённые редкие ресурсы этим адаптером не добываются. Для остальных ингредиентов заказ остаётся ожидающим.
 - [x] Create: передавать подходящие предметы из мешка Бори ближайшему механическому прессу через штатную симуляцию рецепта Create и размещение ItemEntity в зоне обработки. Проверяются права доступа, загруженность чанков, наличие опорной площадки и фактическое принятие предмета миром.
   - Команда: `/borya create press <slot> <amount>` (слот мешка нумеруется с нуля).
   - Сам цикл запускает и выполняет Create через PressingBehaviour; Borya Plus не меняет таймеры и внутренние поля пресса.
@@ -335,7 +337,9 @@ Adapters must safely disable themselves when a mod is absent. References to depe
 - [x] Create: build a solid-ingredient gathering plan for one unambiguous recipe from Create's actual recipe registry; choose ingredient alternatives using Borya's carried stock and accessible Vaults, then create individual material-fetch orders.
   - Command: `/borya create gather <output> <batches>`.
   - The planner rejects recipes with fluid inputs, ambiguous outputs, and protected rare materials. It does not mark a recipe as completed or start machines.
-  - The order executor transfers materials from accessible Vaults into Borya's finite inventory and nested backpacks. If a material is absent from Vaults, its order remains pending; arbitrary world mining for missing recipe ingredients is not connected yet.
+  - The order executor transfers materials from accessible Vaults into Borya's finite inventory and nested backpacks.
+  - [x] When Vault stock is insufficient, connect the original Borya mine expedition for raw iron, coal, lapis lazuli, raw gold, and redstone. The original vein search, navigation, tools, and item pickup remain in control; no custom block-breaking implementation is added.
+  - Limitation: the expedition mines veins according to its original rules and does not guarantee the exact requested resource; it may collect other ores too. Copper, quartz, ingots, arbitrary blocks, and protected rare resources are not mined by this adapter. Other missing ingredients remain pending.
 - [x] Create: hand compatible items from Borya's bag to the nearest mechanical press using Create's native recipe simulation and a real ItemEntity in its processing area. The adapter checks access permissions, loaded chunks, a valid support area, and successful entity insertion.
   - Command: `/borya create press <slot> <amount>` (bag slots are zero-based).
   - Create's own PressingBehaviour starts and completes the cycle; Borya Plus does not modify press timers or internal fields.
