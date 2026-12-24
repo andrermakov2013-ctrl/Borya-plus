@@ -156,9 +156,9 @@ public final class OrderExecutionMonitor {
                 continue;
             }
             if (!data.completeCreateMaterialOrder(order.id())) continue;
-            if (data.getCreateMaterialOrders().stream().noneMatch(BoryaWorldData.CreateMaterialOrder::isOpen)) {
-                dev.boryaplus.compat.CreateMiningAdapter.clearMiningPreference(borya);
-            }
+            // Release the previous material filter after each fulfilled order. If
+            // another order is waiting, it can establish its own ore preference.
+            dev.boryaplus.compat.CreateMiningAdapter.clearMiningPreference(borya);
 
             // Award progression only after the vault transfer has succeeded and
             // the persistent order has been marked complete.
