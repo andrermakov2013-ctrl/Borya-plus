@@ -2,14 +2,25 @@ package dev.boryaplus.order;
 
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.CreateRecipeCatalog;
+import dev.boryaplus.compat.CreatePressAdapter;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.wood.Request;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -31,11 +42,12 @@ public final class OrderExecutionMonitor {
 
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
+        BoryaWorldData data = BoryaWorldData.get(server);
+        executeCreatePressJobs(server, data);
         if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0) {
             return;
         }
 
-        BoryaWorldData data = BoryaWorldData.get(server);
         List<BoryaWorldData.OrderRecord> running = data.getOpenOrders().stream()
                 .filter(order -> "IN_PROGRESS".equals(order.status()))
                 .filter(order -> "WOOD".equals(order.executionAction())
@@ -100,6 +112,156 @@ public final class OrderExecutionMonitor {
                 boolean delivered = data.finishFoodExecution(order.id(), executorId, foodAfter);
                 notifyPlayers(server, order, delivered);
             }
+        }
+    }
+
+    /**
+     * Press jobs are inspected every server tick because a fast Create press can
+     * complete its native cycle in only a few ticks. Each input has its own UUID
+     * and expected result, so only a verified output is moved into Borya's bag.
+     */
+    private static void executeCreatePressJobs(MinecraftServer server, BoryaWorldData data) {
+        List<BoryaWorldData.CreatePressJob> jobs = data.getCreatePressJobs().stream()
+                .filter(BoryaWorldData.CreatePressJob::isOpen).toList();
+        if (jobs.isEmpty()) return;
+
+        BoryaEntity borya = ResourceMonitor.findBorya(server);
+        for (BoryaWorldData.CreatePressJob job : jobs) {
+            ResourceLocation dimensionId = ResourceLocation.tryParse(job.dimensionId());
+            if (dimensionId == null) continue;
+            ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimensionId));
+            if (level == null) continue;
+            BlockPos pressPos = new BlockPos(job.pressX(), job.pressY(), job.pressZ());
+            if (!level.isLoaded(pressPos)) continue;
+
+            CreatePressAdapter.PressState pressState = CreatePressAdapter.readPressState(level, pressPos);
+            long age = Math.max(0L, level.getGameTime() - job.createdAt());
+            if (pressState == CreatePressAdapter.PressState.RUNNING) {
+                data.markCreatePressJobStarted(job.id());
+                continue;
+            }
+
+            Entity rawInput = level.getEntity(job.inputEntityId());
+            if (!(rawInput instanceof ItemEntity input) || !input.isAlive()) {
+                if (pressState != CreatePressAdapter.PressState.RUNNING && age >= START_GRACE_TICKS) {
+                    flagPressJobNeedsAttention(server, data, job, borya,
+                            "Входной предмет исчез до подтверждения результата. Проверь зону под прессом.");
+                }
+                continue;
+            }
+
+            String currentItemId = BuiltInRegistries.ITEM.getKey(input.getItem().getItem()).toString();
+            if (job.expectedOutputId().equals(currentItemId)) {
+                if (borya == null || borya.level() != level || !borya.isAlive()
+                        || borya.distanceToSqr(pressPos.getX() + 0.5, pressPos.getY() + 0.5,
+                        pressPos.getZ() + 0.5) > 64.0) {
+                    data.updateCreatePressJobNotice(job.id(),
+                            "Результат готов и ждёт, пока Боря вернётся к прессу.");
+                    continue;
+                }
+                ItemStack output = input.getItem().copy();
+                if (!insertFully(borya.bag(), output)) {
+                    String notice = "Результат готов, но мешок Бори заполнен. Освободи место у пресса.";
+                    if (data.updateCreatePressJobNotice(job.id(), notice)) {
+                        borya.bubble().сказать(notice);
+                    }
+                    continue;
+                }
+                input.discard();
+                if (data.completeCreatePressJob(job.id())) {
+                    IntegrationManager.awardSkillExperience(
+                            server, IntegrationManager.CREATE, "mechanisms", 1);
+                    String outputName = BuiltInRegistries.ITEM.getKey(output.getItem()).toString();
+                    borya.bubble().сказать("Готовый результат пресса (" + outputName + ") я забрал в свой мешок.");
+                    ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
+                    if (requester != null) {
+                        requester.sendSystemMessage(Component.literal(
+                                "Заказ пресса #" + job.id() + " выполнен: результат помещён в мешок Бори."));
+                    }
+                }
+                continue;
+            }
+
+            if (!job.inputItemId().equals(currentItemId)) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "После обработки появился неожиданный предмет. Я не стал забирать его автоматически.");
+                continue;
+            }
+
+            if (pressState == CreatePressAdapter.PressState.UNKNOWN && age >= START_GRACE_TICKS) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "Не удалось проверить состояние пресса. Входной предмет оставлен на месте.");
+            } else if (!job.sawRunning() && age >= START_GRACE_TICKS) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "Пресс не начал цикл. Проверь кинетическое питание и предмет под прессом.");
+            } else if (age >= 24000L) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "Цикл пресса слишком долго не завершался. Проверь механизм и предмет под ним.");
+            }
+        }
+    }
+
+    private static boolean insertFully(Container inventory, ItemStack stack) {
+        if (stack.isEmpty() || !hasCapacity(inventory, stack)) return false;
+        ItemStack remaining = stack.copy();
+        for (int slot = 0; slot < inventory.getContainerSize() && !remaining.isEmpty(); slot++) {
+            if (!inventory.canPlaceItem(slot, remaining)) continue;
+            ItemStack existing = inventory.getItem(slot);
+            int limit = Math.min(inventory.getMaxStackSize(), remaining.getMaxStackSize());
+            if (existing.isEmpty()) {
+                int moved = Math.min(limit, remaining.getCount());
+                inventory.setItem(slot, remaining.copyWithCount(moved));
+                remaining.shrink(moved);
+            } else if (ItemStack.isSameItemSameComponents(existing, remaining)) {
+                int moved = Math.min(Math.max(0, limit - existing.getCount()), remaining.getCount());
+                if (moved > 0) {
+                    existing.grow(moved);
+                    inventory.setItem(slot, existing);
+                    remaining.shrink(moved);
+                }
+            }
+        }
+        if (!remaining.isEmpty()) return false;
+        inventory.setChanged();
+        return true;
+    }
+
+    private static boolean hasCapacity(Container inventory, ItemStack stack) {
+        int capacity = 0;
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            if (!inventory.canPlaceItem(slot, stack)) continue;
+            ItemStack existing = inventory.getItem(slot);
+            int limit = Math.min(inventory.getMaxStackSize(), stack.getMaxStackSize());
+            if (existing.isEmpty()) {
+                capacity += limit;
+            } else if (ItemStack.isSameItemSameComponents(existing, stack)) {
+                capacity += Math.max(0, Math.min(inventory.getMaxStackSize(), existing.getMaxStackSize())
+                        - existing.getCount());
+            }
+            if (capacity >= stack.getCount()) return true;
+        }
+        return false;
+    }
+
+    private static void flagPressJobNeedsAttention(MinecraftServer server, BoryaWorldData data,
+                                                    BoryaWorldData.CreatePressJob job,
+                                                    BoryaEntity borya, String notice) {
+        if (!data.flagCreatePressJobNeedsAttention(job.id(), notice)) return;
+        ResourceLocation dimensionId = ResourceLocation.tryParse(job.dimensionId());
+        if (dimensionId != null) {
+            ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimensionId));
+            if (level != null) {
+                Entity entity = level.getEntity(job.inputEntityId());
+                if (entity instanceof ItemEntity item) item.setPickUpDelay(0);
+            }
+        }
+        ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
+        if (requester != null) {
+            requester.sendSystemMessage(Component.literal("Заказ пресса #" + job.id() + ": " + notice));
+        }
+        if (borya != null && borya.level() instanceof ServerLevel level
+                && dimensionId != null && level.dimension().location().equals(dimensionId)) {
+            borya.bubble().сказать(notice);
         }
     }
 
