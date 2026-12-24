@@ -454,12 +454,12 @@ public final class CreateRecipeCatalog {
     }
 
     private static int countInHandler(IItemHandler handler, Item item) {
-        int total = 0;
+        long total = 0L;
         for (int slot = 0; slot < handler.getSlots(); slot++) {
             ItemStack stack = handler.getStackInSlot(slot);
-            if (!stack.isEmpty() && stack.is(item)) total = Math.min(Integer.MAX_VALUE, total + stack.getCount());
+            if (!stack.isEmpty() && stack.is(item)) total += stack.getCount();
         }
-        return total;
+        return (int) Math.min(Integer.MAX_VALUE, total);
     }
 
     private static long countInVaults(List<VaultInventory> vaults, Item item) {
