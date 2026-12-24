@@ -367,7 +367,15 @@ public final class CreateRecipeCatalog {
                 return new MaterialPlan(false, holder.id().toString(), List.of(),
                         "У рецепта не найдено предметных ингредиентов.");
             }
-            return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()), "");
+            boolean pressingRecipe = false;
+            try {
+                Class<?> pressingRecipeClass = Class.forName(
+                        "com.simibubi.create.content.kinetics.press.PressingRecipe", false, loader);
+                pressingRecipe = pressingRecipeClass.isInstance(holder.value());
+            } catch (ClassNotFoundException ignored) {
+                // Older or incompatible Create versions do not expose this recipe class.
+            }
+            return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()), "", pressingRecipe);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new MaterialPlan(false, "", List.of(),
                     "Не удалось составить план Create (" + error.getClass().getSimpleName() + ").");
@@ -395,7 +403,12 @@ public final class CreateRecipeCatalog {
         }
     }
 
-    public record MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials, String message) {
+    public record MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
+                               String message, boolean pressingRecipe) {
+        public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials, String message) {
+            this(available, recipeId, materials, message, false);
+        }
+
         public MaterialPlan {
             recipeId = recipeId == null ? "" : recipeId;
             materials = materials == null ? List.of() : List.copyOf(materials);
