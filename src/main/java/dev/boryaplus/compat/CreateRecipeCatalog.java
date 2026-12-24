@@ -373,7 +373,30 @@ public final class CreateRecipeCatalog {
             try {
                 Class<?> pressingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.press.PressingRecipe", false, loader);
-                pressingRecipe = pressingRecipeClass.isInstance(holder.value()) && recipe.getIngredients().size() == 1;
+                if (pressingRecipeClass.isInstance(holder.value())
+                        && recipe.getIngredients().size() == 1 && needs.size() == 1) {
+                    MaterialNeed onlyNeed = needs.values().iterator().next();
+                    ResourceLocation inputId = ResourceLocation.tryParse(onlyNeed.itemId());
+                    Item inputItem = inputId == null ? null
+                            : BuiltInRegistries.ITEM.getOptional(inputId).orElse(null);
+                    Object rawResults = holder.value().getClass().getMethod("getRollableResults")
+                            .invoke(holder.value());
+                    Object rawFluidResults = holder.value().getClass().getMethod("getFluidResults")
+                            .invoke(holder.value());
+                    boolean noFluidOutputs = !(rawFluidResults instanceof List<?> fluidResults)
+                            || fluidResults.isEmpty();
+                    if (inputItem != null && inputItem.getDefaultInstance().getCraftingRemainingItem().isEmpty()
+                            && rawResults instanceof List<?> outputs && outputs.size() == 1 && noFluidOutputs) {
+                        Object processingOutput = outputs.getFirst();
+                        float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                                .invoke(processingOutput)).floatValue();
+                        ItemStack resultStack = (ItemStack) processingOutput.getClass()
+                                .getMethod("getStack").invoke(processingOutput);
+                        pressingRecipe = chance >= 1.0f && !resultStack.isEmpty()
+                                && !outputId.equals(inputId)
+                                && outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
+                    }
+                }
                 Class<?> millingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.millstone.MillingRecipe", false, loader);
                 Class<?> mixingRecipeClass = Class.forName(
