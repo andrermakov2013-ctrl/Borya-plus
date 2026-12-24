@@ -906,10 +906,30 @@ public final class CreateRecipeCatalog {
                         hit.role(),
                         hit.x(),
                         hit.y(),
-                        hit.z()
+                        hit.z(),
+                        stationStatus(level, new BlockPos(hit.x(), hit.y(), hit.z()))
                 ))
                 .toList();
         return new StationScan(hits.size(), rows);
+    }
+
+    /**
+     * Reports kinetic motion only; it does not claim that a recipe is being
+     * processed. Create classes are accessed reflectively to keep the base mod optional.
+     */
+    private static String stationStatus(ServerLevel level, BlockPos pos) {
+        var blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) return "Нет блока-объекта";
+        try {
+            Method getSpeed = blockEntity.getClass().getMethod("getSpeed");
+            Object rawSpeed = getSpeed.invoke(blockEntity);
+            if (rawSpeed instanceof Number speed) {
+                return Math.abs(speed.doubleValue()) > 0.001 ? "Есть вращение" : "Нет вращения";
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // Non-kinetic Create components do not expose kinetic speed.
+        }
+        return "Состояние не определяется";
     }
 
     private static String trim(String value, int maxLength) {
@@ -935,10 +955,11 @@ public final class CreateRecipeCatalog {
         }
     }
 
-    public record StationView(String name, String role, int x, int y, int z) {
+    public record StationView(String name, String role, int x, int y, int z, String status) {
         public StationView {
             name = name == null ? "" : name;
             role = role == null ? "" : role;
+            status = status == null ? "Состояние неизвестно" : status;
         }
 
         public String coordinates() {
