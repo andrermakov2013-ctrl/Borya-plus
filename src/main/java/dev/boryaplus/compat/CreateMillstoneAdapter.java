@@ -173,7 +173,8 @@ public final class CreateMillstoneAdapter {
         IntegrationManager.awardSkillExperience(
                 level.getServer(), IntegrationManager.CREATE, "mechanisms", 1);
         return new FeedResult(true, inserted, millstonePos,
-                "Боря подал " + inserted + " предмет(ов) в мельницу. Результат будет отслеживаться и собран в его мешок.");
+                "Боря подал " + inserted + " предмет(ов) в мельницу. Результат будет отслеживаться и собран в его мешок.",
+                job.id());
     }
 
     /** Tracks native millstone processing and collects only the reserved deterministic output. */
@@ -273,8 +274,11 @@ public final class CreateMillstoneAdapter {
                     && job.collectedOutputCount() >= job.expectedOutputCount()) {
                 if (data.completeCreateMillstoneJob(job.id())) {
                     IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
+                    long completedPlanId = data.completeCreateProductionPlanForMillstoneJob(job.id());
                     if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                            "Задание мельницы #" + job.id() + " выполнено: результат собран в мешок Бори."));
+                            completedPlanId > 0
+                                    ? "План Create #" + completedPlanId + " выполнен: результат мельницы собран в мешок Бори."
+                                    : "Задание мельницы #" + job.id() + " выполнено: результат собран в мешок Бори."));
                     if (boryaNearby) borya.bubble().сказать("Забрал готовый результат из мельницы.");
                 }
             } else if (input.isEmpty() && state.timer() <= 0
@@ -330,6 +334,7 @@ public final class CreateMillstoneAdapter {
     private static void flagJob(MinecraftServer server, BoryaWorldData data,
                                 BoryaWorldData.CreateMillstoneJob job, BoryaEntity borya, String notice) {
         if (!data.flagCreateMillstoneJobNeedsAttention(job.id(), notice)) return;
+        data.flagCreateProductionPlanForMillstoneJob(job.id(), notice);
         ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
         if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                 "Задание мельницы #" + job.id() + ": " + notice));
@@ -419,11 +424,16 @@ public final class CreateMillstoneAdapter {
     private record MillingOutput(String itemId, int count, int maxStackSize) {
     }
 
-    public record FeedResult(boolean success, int inserted, BlockPos millstonePos, String message) {
+    public record FeedResult(boolean success, int inserted, BlockPos millstonePos, String message, long jobId) {
+        public FeedResult(boolean success, int inserted, BlockPos millstonePos, String message) {
+            this(success, inserted, millstonePos, message, 0L);
+        }
+
         public FeedResult {
             inserted = Math.max(0, inserted);
             millstonePos = millstonePos == null ? BlockPos.ZERO : millstonePos;
             message = message == null ? "" : message;
+            jobId = Math.max(0L, jobId);
         }
     }
 }
