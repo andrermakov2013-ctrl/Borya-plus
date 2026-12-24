@@ -323,13 +323,23 @@ public final class CreateRecipeCatalog {
             return new TransferResult(false, 0, "Этот предмет нельзя заказывать через автоматическую доставку Create.");
         }
         Item requestedItem = BuiltInRegistries.ITEM.get(itemId);
+        List<DeliveryDestination> destinations = createBagDestinations(borya);
+        int alreadyAvailable = countItems(destinations, requestedItem);
+        if (alreadyAvailable >= amount) {
+            return new TransferResult(true, 0, amount, "");
+        }
+
+        int amountToFetch = amount - alreadyAvailable;
         List<VaultInventory> vaults = findNearbyVaults(level, center, requester);
         if (vaults.isEmpty()) {
-            return new TransferResult(false, 0, "Рядом нет доступных хранилищ Create.");
+            String prefix = alreadyAvailable > 0
+                    ? "У меня уже есть " + alreadyAvailable + ", но " : "";
+            return new TransferResult(false, 0, alreadyAvailable,
+                    prefix + "рядом нет доступных хранилищ Create.");
         }
 
         List<Extraction> plan = new ArrayList<>();
-        int remaining = amount;
+        int remaining = amountToFetch;
         for (VaultInventory vault : vaults) {
             IItemHandler source = vault.handler();
             for (int slot = 0; slot < source.getSlots() && remaining > 0; slot++) {
@@ -344,13 +354,16 @@ public final class CreateRecipeCatalog {
             if (remaining == 0) break;
         }
         if (remaining > 0) {
-            return new TransferResult(false, 0, "В хранилищах Create недостаточно "
-                    + BuiltInRegistries.ITEM.get(itemId).getDescription().getString() + ".");
+            String prefix = alreadyAvailable > 0
+                    ? "У меня уже есть " + alreadyAvailable + ", но " : "";
+            return new TransferResult(false, 0, alreadyAvailable,
+                    prefix + "в хранилищах Create недостаточно "
+                            + BuiltInRegistries.ITEM.get(itemId).getDescription().getString() + ".");
+
         }
 
         // Create materials belong to Borya first: his original finite bag is
         // the primary destination, followed by any Sophisticated Backpacks he carries.
-        List<DeliveryDestination> destinations = createBagDestinations(borya);
         for (Extraction extraction : plan) {
             ItemStack simulated = extraction.handler().extractItem(extraction.slot(), extraction.amount(), true);
             if (simulated.isEmpty() || simulated.getCount() != extraction.amount()) {
@@ -359,7 +372,7 @@ public final class CreateRecipeCatalog {
         }
         // Simulate the complete requested quantity as one stack across every
         // destination. This accounts for capacity shared across source fragments.
-        ItemStack destinationProbe = new ItemStack(requestedItem, amount);
+        ItemStack destinationProbe = new ItemStack(requestedItem, amountToFetch);
         for (DeliveryDestination destination : destinations) {
             IItemHandler handler = destination.handler();
             for (int slot = 0; slot < handler.getSlots() && !destinationProbe.isEmpty(); slot++) {
@@ -368,7 +381,8 @@ public final class CreateRecipeCatalog {
             if (destinationProbe.isEmpty()) break;
         }
         if (!destinationProbe.isEmpty()) {
-            return new TransferResult(false, 0, "Мой мешок и рюкзаки заполнены. Освободи место или улучши вместимость.");
+            return new TransferResult(false, 0, alreadyAvailable,
+                    "Мой мешок и рюкзаки заполнены. Освободи место или улучши вместимость.");
         }
 
         List<ExtractedItem> extractedItems = new ArrayList<>();
@@ -422,7 +436,7 @@ public final class CreateRecipeCatalog {
             VAULT_CACHE.clear();
         }
         IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
-        return new TransferResult(true, delivered, "");
+        return new TransferResult(true, delivered, alreadyAvailable, "");
     }
 
     private static List<VaultInventory> findNearbyVaults(
@@ -484,9 +498,14 @@ public final class CreateRecipeCatalog {
         return id == null || isProtectedRare(id.getPath());
     }
 
-    public record TransferResult(boolean success, int delivered, String message) {
+    public record TransferResult(boolean success, int delivered, int alreadyAvailable, String message) {
+        public TransferResult(boolean success, int delivered, String message) {
+            this(success, delivered, 0, message);
+        }
+
         public TransferResult {
             delivered = Math.max(0, delivered);
+            alreadyAvailable = Math.max(0, alreadyAvailable);
             message = message == null ? "" : message;
         }
     }
@@ -520,6 +539,21 @@ public final class CreateRecipeCatalog {
             // Unsupported optional API versions leave the original Borya bag fully usable.
         }
         return destinations;
+    }
+
+    private static int countItems(List<DeliveryDestination> destinations, Item requestedItem) {
+        long total = 0L;
+        for (DeliveryDestination destination : destinations) {
+            IItemHandler handler = destination.handler();
+            for (int slot = 0; slot < handler.getSlots(); slot++) {
+                ItemStack stack = handler.getStackInSlot(slot);
+                if (!stack.isEmpty() && stack.is(requestedItem)) {
+                    total += stack.getCount();
+                    if (total >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+                }
+            }
+        }
+        return (int) total;
     }
 
     private static void addBackpackDestinations(
