@@ -225,12 +225,24 @@ public final class CreatePressAdapter {
         Object holder = optional.get();
         Method value = holder.getClass().getMethod("value");
         Object recipe = value.invoke(holder);
-        Method getOutputs = recipe.getClass().getMethod("getRollableResultsAsItemStacks");
-        Object rawOutputs = getOutputs.invoke(recipe);
-        if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1
-                || !(outputs.getFirst() instanceof ItemStack output) || output.isEmpty()) {
-            return null;
-        }
+        // Only reserve outputs that Create guarantees on every successful cycle.
+        // A rollable result with a probability below 100% cannot be tracked as a
+        // fixed amount, and fluid side-effects are not collected by this adapter.
+        Object rawFluidInputs = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
+        if (rawFluidInputs instanceof List<?> fluidInputs && !fluidInputs.isEmpty()) return null;
+        Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
+        if (rawFluidOutputs instanceof List<?> fluidOutputs && !fluidOutputs.isEmpty()) return null;
+
+        Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
+        if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) return null;
+        Object processingOutput = outputs.getFirst();
+        float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                .invoke(processingOutput)).floatValue();
+        if (chance < 1.0f) return null;
+        ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack")
+                .invoke(processingOutput);
+        if (output.isEmpty() || !input.getCraftingRemainingItem().isEmpty()) return null;
+
         ResourceLocation inputId = BuiltInRegistries.ITEM.getKey(input.getItem());
         ResourceLocation outputId = BuiltInRegistries.ITEM.getKey(output.getItem());
         if (inputId == null || outputId == null || inputId.equals(outputId)) return null;
