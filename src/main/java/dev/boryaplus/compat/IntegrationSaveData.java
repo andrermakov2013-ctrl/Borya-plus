@@ -76,8 +76,11 @@ public final class IntegrationSaveData extends SavedData {
                         IntegrationSkillCatalog.MAX_LEVEL, skillTag.getInt("Level")));
                 long maxStoredExperience = skillLevel >= IntegrationSkillCatalog.MAX_LEVEL
                         ? 0L : IntegrationSkillCatalog.experienceToNextLevel(skillLevel) - 1L;
-                long skillExperience = Math.max(0L,
-                        Math.min(maxStoredExperience, skillTag.getLong("Experience")));
+                long storedExperience = skillTag.getLong("Experience");
+                long skillExperience = Math.max(0L, Math.min(maxStoredExperience, storedExperience));
+                if (skillLevel != skillTag.getInt("Level") || skillExperience != storedExperience) {
+                    data.setDirty();
+                }
                 progress.skills.put(skillId, new MutableSkillProgress(skillLevel, skillExperience));
             }
             data.integrations.put(id, progress);
@@ -181,13 +184,19 @@ public final class IntegrationSaveData extends SavedData {
         }
         MutableProgress branch = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
         MutableSkillProgress skill = branch.skills.computeIfAbsent(skillId, ignored -> new MutableSkillProgress());
-        skill.level = Math.max(0, Math.min(IntegrationSkillCatalog.MAX_LEVEL, skill.level));
+        int normalizedLevel = Math.max(0, Math.min(IntegrationSkillCatalog.MAX_LEVEL, skill.level));
+        long normalizedExperience = normalizedLevel >= IntegrationSkillCatalog.MAX_LEVEL
+                ? 0L : Math.max(0L, Math.min(
+                IntegrationSkillCatalog.experienceToNextLevel(normalizedLevel) - 1L, skill.experience));
+        if (skill.level != normalizedLevel || skill.experience != normalizedExperience) {
+            skill.level = normalizedLevel;
+            skill.experience = normalizedExperience;
+            setDirty();
+        }
         if (skill.level >= IntegrationSkillCatalog.MAX_LEVEL) {
-            skill.experience = 0L;
             return getSkillProgress(integrationId, skillId);
         }
         long required = IntegrationSkillCatalog.experienceToNextLevel(skill.level);
-        skill.experience = Math.max(0L, Math.min(required - 1L, skill.experience));
         long remaining = amount;
         while (remaining > 0 && skill.level < IntegrationSkillCatalog.MAX_LEVEL) {
             required = IntegrationSkillCatalog.experienceToNextLevel(skill.level);
