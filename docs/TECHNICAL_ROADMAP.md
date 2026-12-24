@@ -142,7 +142,7 @@ Borya Plus проверяет наличие известных дополнит
 
 #### Этап 4 — игровые адаптеры
 - [x] Create: читать рецепты и сканировать ближайшие производственные станции.
-- [x] Create: показывать состояние реальной обработки на прессе, миксере, мельнице и дробилке; для мельницы дополнительно определять ожидающий вход и готовый выход через её публичные поля инвентаря. Для остальных кинетических станций отображать вращение. Это диагностика, а не автоматическое производство.
+- [x] Create: показывать состояние реальной обработки на прессе, миксере, мельнице и дробилке; для мельницы дополнительно показывать количество предметов во входном и выходном инвентаре через её публичные поля. Для остальных кинетических станций отображать вращение. Это диагностика, а не автоматическое производство.
 - [x] Create: читать запасы Vault и переносить заказанные обычные материалы в собственный мешок Бори и вложенные Sophisticated Backpacks; проверять полное количество, вместимость и права доступа. GitHub Actions компилирует код, игровая проверка ещё не выполнена.
 - [ ] Create: выполнять реальные производственные этапы на прессах, мельницах, миксерах и других механизмах с проверкой входов и выходов.
   - Исследованы реальные API Create 6 для 1.21.1: мельница принимает предметы через публичный ItemHandler capability (входной слот и отдельные выходные слоты), а сама запускает MillingRecipe по кинетическому тиканью; прямое изменение таймера не требуется и не допускается.
@@ -317,7 +317,7 @@ Adapters must safely disable themselves when a mod is absent. References to depe
 
 #### Stage 4 — gameplay adapters
 - [x] Create: read recipes and scan nearby production stations.
-- [x] Create: report actual processing state on presses, mixers, millstones, and crushing wheels; the millstone also reports pending input and ready output using its public inventory fields. Other kinetic stations report rotation only. This is diagnostics, not automated production.
+- [x] Create: report actual processing state on presses, mixers, millstones, and crushing wheels; the millstone also reports item counts in its input and output inventories using its public fields. Other kinetic stations report rotation only. This is diagnostics, not automated production.
 - [x] Create: read Vault stock and move requested common materials into Borya's own bag and nested Sophisticated Backpacks; validate full quantities, capacity, and access permissions. GitHub Actions compiles the code; in-game behavior is not yet verified.
 - [ ] Create: execute real production stages on presses, millstones, mixers, and other machines, with input/output verification.
   - Investigated the actual Create 6 APIs for 1.21.1: the millstone accepts items through its public ItemHandler capability (separate input and output slots) and runs MillingRecipe processing through its normal kinetic tick; its timer must not be manipulated directly.
