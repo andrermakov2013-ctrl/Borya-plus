@@ -382,7 +382,7 @@ public final class BoryaTabletScreen extends Screen {
             graphics.drawString(this.font, "Производственные рецепты не найдены.", left + 25, top + 76, 0xFFE2D8C8, false);
         } else {
             int y = top + 73;
-            for (int i = 0; i < Math.min(4, recipes.size()); i++) {
+            for (int i = 0; i < Math.min(2, recipes.size()); i++) {
                 BoryaTabletStatePayload.CreateRecipeView recipe = recipes.get(i);
                 graphics.drawString(this.font, recipe.category() + " • " + recipe.recipeId(),
                         left + 25, y, 0xFFE7C36E, false);
@@ -397,7 +397,7 @@ public final class BoryaTabletScreen extends Screen {
         }
 
         List<BoryaTabletStatePayload.CreateStationView> stations = this.state.createStations();
-        int stationY = top + 176;
+        int stationY = top + 145;
         graphics.drawString(this.font, "НАЙДЕННЫЕ СТАНЦИИ", left + 25, stationY, 0xFFFFFF, false);
         if (stations.isEmpty()) {
             graphics.drawString(this.font, "В радиусе 12 блоков станции не найдены.",
@@ -414,7 +414,7 @@ public final class BoryaTabletScreen extends Screen {
             }
         }
         graphics.drawString(this.font, "Диагностика вращения; рецепты автоматически не запускаются.",
-                left + 25, top + 211, 0xFFB7B0A3, false);
+                left + 25, top + 199, 0xFFB7B0A3, false);
     }
 
     private void drawActivity(GuiGraphics graphics, int left, int top) {
