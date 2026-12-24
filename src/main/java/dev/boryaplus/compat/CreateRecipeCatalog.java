@@ -914,13 +914,25 @@ public final class CreateRecipeCatalog {
     }
 
     /**
-     * Reports kinetic motion only; it does not claim that a recipe is being
-     * processed. Create classes are accessed reflectively to keep the base mod optional.
+     * Reports actual mechanical-press activity when Create exposes its public
+     * PressingBehaviour. Other kinetic stations report rotation only. Reflection
+     * keeps Create optional for users who install the base mod without it.
      */
     private static String stationStatus(ServerLevel level, BlockPos pos) {
         var blockEntity = level.getBlockEntity(pos);
         if (blockEntity == null) return "Нет блока-объекта";
         try {
+            ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
+            if (blockId != null && "mechanical_press".equals(blockId.getPath())) {
+                try {
+                    Object behaviour = blockEntity.getClass().getField("pressingBehaviour").get(blockEntity);
+                    if (behaviour != null && behaviour.getClass().getField("running").getBoolean(behaviour)) {
+                        return "Пресс выполняет операцию";
+                    }
+                } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+                    // Older or incompatible Create versions fall back to kinetic status.
+                }
+            }
             Method getSpeed = blockEntity.getClass().getMethod("getSpeed");
             Object rawSpeed = getSpeed.invoke(blockEntity);
             if (rawSpeed instanceof Number speed) {
