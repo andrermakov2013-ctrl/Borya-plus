@@ -802,6 +802,19 @@ public final class BoryaWorldData extends SavedData {
         return createProductionPlans.stream().filter(CreateProductionPlan::isOpen).toList();
     }
 
+    public boolean attachCreateMaterialOrderToPlan(long planId, long materialOrderId) {
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        CreateMaterialOrder order = createMaterialOrders.stream()
+                .filter(candidate -> candidate.id() == materialOrderId).findFirst().orElse(null);
+        if (plan == null || order == null || !"PENDING".equals(plan.status)
+                || !plan.requesterId.equals(order.requesterId())
+                || !plan.inputItemId.equals(order.itemId()) || plan.inputAmount != order.amount()
+                || plan.materialOrderId > 0) return false;
+        plan.materialOrderId = materialOrderId;
+        setDirty();
+        return true;
+    }
+
     public boolean markCreateProductionPlanPressing(long planId, long pressJobId) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !"PENDING".equals(plan.status) || pressJobId < 1) return false;
@@ -858,6 +871,7 @@ public final class BoryaWorldData extends SavedData {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !"PENDING".equals(plan.status)
                 || (!plan.requesterId.equals(actorId) && !isOwner(actorId))) return false;
+        if (plan.materialOrderId > 0) cancelCreateMaterialOrder(plan.materialOrderId, actorId);
         plan.status = "CANCELLED";
         setDirty();
         return true;
@@ -988,6 +1002,7 @@ public final class BoryaWorldData extends SavedData {
         private final long createdAt;
         private String status;
         private long pressJobId;
+        private long materialOrderId;
         private String lastNotice = "";
 
         private CreateProductionPlan(long id, UUID requesterId, String requesterName,
@@ -1024,6 +1039,7 @@ public final class BoryaWorldData extends SavedData {
                     tag.getString("RequesterName"), recipe, output, input, amount, batches,
                     tag.getLong("CreatedAt"), tag.getString("Status"));
             plan.pressJobId = Math.max(0L, tag.getLong("PressJobId"));
+            plan.materialOrderId = Math.max(0L, tag.getLong("MaterialOrderId"));
             plan.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
             return plan;
         }
@@ -1041,6 +1057,7 @@ public final class BoryaWorldData extends SavedData {
             tag.putLong("CreatedAt", createdAt);
             tag.putString("Status", status);
             tag.putLong("PressJobId", pressJobId);
+            tag.putLong("MaterialOrderId", materialOrderId);
             tag.putString("Notice", lastNotice);
             return tag;
         }
@@ -1056,6 +1073,7 @@ public final class BoryaWorldData extends SavedData {
         public long createdAt() { return createdAt; }
         public String status() { return status; }
         public long pressJobId() { return pressJobId; }
+        public long materialOrderId() { return materialOrderId; }
         public String lastNotice() { return lastNotice; }
         public boolean isOpen() { return "PENDING".equals(status) || "PRESSING".equals(status); }
     }
