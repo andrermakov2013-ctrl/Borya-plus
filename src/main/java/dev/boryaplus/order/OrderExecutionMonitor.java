@@ -148,21 +148,39 @@ public final class OrderExecutionMonitor {
                     || borya.distanceToSqr(requester) > 36.0) continue;
             if (!data.markCreateProductionPlanAttempted(plan.id(), level.getGameTime())) continue;
 
-            CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, plan.inputItemId(), plan.inputAmount());
-            int slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
-            if (slot < 0) {
-                String targetStation = switch (plan.stationType()) {
-                    case "MILLSTONE" -> "мельницу";
-                    case "MIXER" -> "механический миксер";
-                    default -> "пресс";
-                };
-                String notice = "Жду " + plan.inputAmount() + " × " + plan.inputItemId()
-                        + " в мешке Бори перед подачей в " + targetStation + ".";
-                if (data.updateCreateProductionPlanNotice(plan.id(), notice) && !explainedBlocker) {
-                    borya.bubble().сказать("План Create #" + plan.id() + ": пока не хватает материалов в моём мешке.");
-                    explainedBlocker = true;
+            int slot = -1;
+            List<CreateMixerAdapter.BagIngredient> mixerFeeds = new ArrayList<>();
+            if ("MIXER".equals(plan.stationType())) {
+                boolean allReady = true;
+                for (BoryaWorldData.CreateMixerIngredient ingredient : plan.mixerIngredients()) {
+                    CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, ingredient.itemId(), ingredient.amount());
+                    int ingredientSlot = findOrConsolidateBagSlot(
+                            borya.bag(), ingredient.itemId(), ingredient.amount());
+                    if (ingredientSlot < 0) { allReady = false; break; }
+                    mixerFeeds.add(new CreateMixerAdapter.BagIngredient(
+                            ingredientSlot, ingredient.itemId(), ingredient.amount()));
                 }
-                continue;
+                if (!allReady) {
+                    String notice = "Жду все ингредиенты рецепта в мешке Бори перед подачей в механический миксер.";
+                    if (data.updateCreateProductionPlanNotice(plan.id(), notice) && !explainedBlocker) {
+                        borya.bubble().сказать("План Create #" + plan.id() + ": пока не хватает одного или нескольких ингредиентов.");
+                        explainedBlocker = true;
+                    }
+                    continue;
+                }
+            } else {
+                CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, plan.inputItemId(), plan.inputAmount());
+                slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
+                if (slot < 0) {
+                    String targetStation = "MILLSTONE".equals(plan.stationType()) ? "мельницу" : "пресс";
+                    String notice = "Жду " + plan.inputAmount() + " × " + plan.inputItemId()
+                            + " в мешке Бори перед подачей в " + targetStation + ".";
+                    if (data.updateCreateProductionPlanNotice(plan.id(), notice) && !explainedBlocker) {
+                        borya.bubble().сказать("План Create #" + plan.id() + ": пока не хватает материалов в моём мешке.");
+                        explainedBlocker = true;
+                    }
+                    continue;
+                }
             }
 
             boolean handedOff;
@@ -172,7 +190,8 @@ public final class OrderExecutionMonitor {
             boolean linked;
             if ("MIXER".equals(plan.stationType())) {
                 CreateMixerAdapter.FeedResult result = CreateMixerAdapter.feedNearestMixer(
-                        level, requester, borya, slot, plan.inputAmount(), plan.outputItemId());
+                        level, requester, borya, mixerFeeds, plan.batches(),
+                        plan.outputItemId(), plan.recipeId());
                 handedOff = result.success();
                 jobId = result.jobId();
                 handoffMessage = result.message();
