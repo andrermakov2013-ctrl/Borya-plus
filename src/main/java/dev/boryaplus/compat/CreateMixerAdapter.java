@@ -251,26 +251,34 @@ public final class CreateMixerAdapter {
         Class<?> basinClass = Class.forName("com.simibubi.create.content.processing.basin.BasinBlockEntity", false, loader);
         Class<?> basinRecipeClass = Class.forName("com.simibubi.create.content.processing.basin.BasinRecipe", false, loader);
         Method match = basinRecipeClass.getMethod("match", basinClass, Recipe.class);
-        Object mixer = level.getBlockEntity(BlockPos.containing(
-                ((net.minecraft.world.level.block.entity.BlockEntity) basin).getBlockPos().getX() + 0.5,
-                ((net.minecraft.world.level.block.entity.BlockEntity) basin).getBlockPos().getY() + 2.5,
-                ((net.minecraft.world.level.block.entity.BlockEntity) basin).getBlockPos().getZ() + 0.5));
-        if (mixer == null) return false;
         MillingOutput expected = resolveDeterministicMixingOutput(level, input, null, null);
         if (expected == null) return false;
-        Object allTypes = Class.forName("com.simibubi.create.AllRecipeTypes", false, loader).getField("MIXING").get(null);
-        Object rawType = allTypes.getClass().getMethod("getType").invoke(allTypes);
+
+        Class<?> allTypesClass = Class.forName("com.simibubi.create.AllRecipeTypes", false, loader);
+        Object mixingType = allTypesClass.getField("MIXING").get(null);
+        Object rawType = allTypesClass.getMethod("getType").invoke(mixingType);
         Method getAllRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class);
         Object rawRecipes = getAllRecipes.invoke(level.getRecipeManager(), rawType);
         if (!(rawRecipes instanceof List<?> recipes)) return false;
+
         for (Object rawHolder : recipes) {
             if (!(rawHolder instanceof RecipeHolder<?> holder)) continue;
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe) || typedRecipe.getIngredients().size() != 1
                     || !typedRecipe.getIngredients().getFirst().test(input)) continue;
-            if (!expected.itemId().equals(resolveDeterministicMixingOutput(level, input, expected.itemId(),
-                    holder.id().toString()).itemId())) continue;
-            return Boolean.TRUE.equals(match.invoke(null, basin, recipe));
+            Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
+            if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
+            Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
+            if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) continue;
+            Object processingOutput = outputs.getFirst();
+            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                    .invoke(processingOutput)).floatValue();
+            ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack").invoke(processingOutput);
+            if (chance >= 1.0f && !output.isEmpty()
+                    && expected.itemId().equals(BuiltInRegistries.ITEM.getKey(output.getItem()).toString())
+                    && output.getCount() == expected.count()) {
+                return Boolean.TRUE.equals(match.invoke(null, basin, recipe));
+            }
         }
         return false;
     }
