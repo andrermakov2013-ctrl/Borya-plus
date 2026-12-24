@@ -164,8 +164,14 @@ public final class ResourceMonitor {
         // Common materials in nearby Create Vaults are part of Borya's
         // available stock. Protected rare resources remain excluded until
         // the player explicitly permits their use.
-        CreateRecipeCatalog.StorageSnapshot createStorage =
-                CreateRecipeCatalog.inspectNearbyVaults(level, borya.blockPosition());
+        // Vault contents are permission-filtered for the world owner. If the
+        // owner is offline or in another dimension, do not inspect or count
+        // Create storage on behalf of an unrelated player.
+        java.util.UUID ownerId = BoryaWorldData.get(level.getServer()).getOwnerId();
+        ServerPlayer viewer = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
+        CreateRecipeCatalog.StorageSnapshot createStorage = viewer != null && viewer.serverLevel() == level
+                ? CreateRecipeCatalog.inspectNearbyVaults(level, borya.blockPosition(), viewer)
+                : CreateRecipeCatalog.StorageSnapshot.empty();
         for (CreateRecipeCatalog.StorageItem stored : createStorage.items()) {
             if (stored.protectedRare() || stored.count() <= 0) {
                 continue;
