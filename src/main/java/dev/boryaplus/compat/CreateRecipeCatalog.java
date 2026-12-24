@@ -412,6 +412,10 @@ public final class CreateRecipeCatalog {
         }
         if (usedSophisticatedBackpack) {
             IntegrationManager.recordUse(level.getServer(), IntegrationManager.BACKPACKS);
+            IntegrationManager.awardSkillExperience(
+                    level.getServer(), IntegrationManager.BACKPACKS, "capacity", 2);
+            IntegrationManager.awardSkillExperience(
+                    level.getServer(), IntegrationManager.BACKPACKS, "logistics", 5);
         }
 
         synchronized (VAULT_CACHE) {
