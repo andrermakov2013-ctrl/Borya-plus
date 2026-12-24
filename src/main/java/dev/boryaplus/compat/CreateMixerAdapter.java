@@ -228,6 +228,8 @@ public final class CreateMixerAdapter {
                     || !typedRecipe.getIngredients().getFirst().test(input)) continue;
             Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
             if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
+            Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
+            if (rawFluidOutputs instanceof List<?> fluidResults && !fluidResults.isEmpty()) continue;
             Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
             if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) continue;
             Object processingOutput = outputs.getFirst();
