@@ -257,7 +257,8 @@ public final class BoryaNetwork {
                         station.role(),
                         station.x(),
                         station.y(),
-                        station.z()
+                        station.z(),
+                        station.status()
                 ))
                 .toList();
 
