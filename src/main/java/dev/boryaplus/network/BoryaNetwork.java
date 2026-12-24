@@ -191,8 +191,10 @@ public final class BoryaNetwork {
                     })
                     .collect(java.util.stream.Collectors.joining(", "));
             if (storageContents.isBlank()) {
-                storageContents = createStorage.message().isBlank()
-                        ? "Хранилища пусты или недоступны" : createStorage.message();
+                storageContents = createStorage.vaults() == 0
+                        ? (createStorage.message().isBlank()
+                                ? "Рядом нет доступных хранилищ Create" : createStorage.message())
+                        : "Найденные хранилища пусты";
             }
             if (storageContents.length() > 100) {
                 storageContents = storageContents.substring(0, 99) + "…";
