@@ -435,8 +435,11 @@ public final class CreateMixerAdapter {
                     && job.collectedOutputCount() >= job.expectedOutputCount()) {
                 if (data.completeCreateMixerJob(job.id())) {
                     IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
+                    long completedPlanId = data.completeCreateProductionPlanForMixerJob(job.id());
                     if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                            "Задание миксера #" + job.id() + " выполнено: результат собран в мешок Бори."));
+                            completedPlanId > 0
+                                    ? "План Create #" + completedPlanId + " выполнен: результат миксера собран в мешок Бори."
+                                    : "Задание миксера #" + job.id() + " выполнено: результат собран в мешок Бори."));
                     if (boryaNearby) borya.bubble().сказать("Забрал готовый результат из миксера.");
                 }
             } else if (inputEmpty && !state.running() && state.runningTicks() == 0
@@ -488,6 +491,7 @@ public final class CreateMixerAdapter {
     private static void flagJob(MinecraftServer server, BoryaWorldData data,
                                 BoryaWorldData.CreateMixerJob job, BoryaEntity borya, String notice) {
         if (!data.flagCreateMixerJobNeedsAttention(job.id(), notice)) return;
+        data.flagCreateProductionPlanForMixerJob(job.id(), notice);
         ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
         if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                 "Задание миксера #" + job.id() + ": " + notice));
