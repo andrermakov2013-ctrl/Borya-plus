@@ -394,6 +394,7 @@ public final class CreateRecipeCatalog {
                             ItemStack resultStack = (ItemStack) processingOutput.getClass()
                                     .getMethod("getStack").invoke(processingOutput);
                             boolean deterministic = chance >= 1.0f && !resultStack.isEmpty()
+                                    && !outputId.equals(inputId)
                                     && outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
                             deterministicMillingRecipe = deterministic && millingRecipeClass.isInstance(holder.value());
                             deterministicMixerRecipe = deterministic && mixingRecipeClass.isInstance(holder.value());
