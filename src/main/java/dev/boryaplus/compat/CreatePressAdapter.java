@@ -63,9 +63,13 @@ public final class CreatePressAdapter {
         // below the press. The block two levels below must support the item.
         BlockPos itemSpace = pressPos.below();
         BlockPos supportPos = pressPos.below(2);
+        ResourceLocation supportId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(supportPos).getBlock());
+        boolean reservedProcessingSurface = supportId != null && "create".equals(supportId.getNamespace())
+                && (supportId.getPath().equals("basin") || supportId.getPath().startsWith("belt"));
         if (!level.isLoaded(itemSpace) || !level.isLoaded(supportPos)
                 || !level.getBlockState(itemSpace).getCollisionShape(level, itemSpace).isEmpty()
                 || level.getBlockState(supportPos).getCollisionShape(level, supportPos).isEmpty()
+                || reservedProcessingSurface
                 || !requester.mayInteract(level, itemSpace)
                 || !requester.mayInteract(level, supportPos)) {
             return new FeedResult(false, 0, pressPos,
