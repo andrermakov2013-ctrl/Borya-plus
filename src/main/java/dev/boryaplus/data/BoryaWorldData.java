@@ -507,6 +507,25 @@ public final class BoryaWorldData extends SavedData {
         return List.copyOf(createMaterialOrders);
     }
 
+    /** Stores a concise explanation for a pending order without dirtying the save every tick. */
+    public boolean updateCreateMaterialOrderNotice(long orderId, String notice) {
+        CreateMaterialOrder order = createMaterialOrders.stream()
+                .filter(candidate -> candidate.id() == orderId)
+                .findFirst().orElse(null);
+        if (order == null || !order.isOpen()) return false;
+        String safeNotice = safeCreateOrderNotice(notice);
+        if (order.lastNotice.equals(safeNotice)) return false;
+        order.lastNotice = safeNotice;
+        setDirty();
+        return true;
+    }
+
+    private static String safeCreateOrderNotice(String notice) {
+        if (notice == null || notice.isBlank()) return "";
+        String normalized = notice.replaceAll("[\\r\\n\\t]+", " ").trim();
+        return normalized.length() <= 120 ? normalized : normalized.substring(0, 119) + "…";
+    }
+
     /** Marks a material order complete only after its items were transferred. */
     public boolean completeCreateMaterialOrder(long orderId) {
         CreateMaterialOrder order = createMaterialOrders.stream()
@@ -514,6 +533,7 @@ public final class BoryaWorldData extends SavedData {
                 .findFirst().orElse(null);
         if (order == null || !order.isOpen()) return false;
         order.status = "COMPLETED";
+        order.lastNotice = "";
         setDirty();
         return true;
     }
@@ -545,6 +565,7 @@ public final class BoryaWorldData extends SavedData {
         private final int amount;
         private final long createdAt;
         private String status;
+        private String lastNotice = "";
 
         private CreateMaterialOrder(long id, UUID requesterId, String requesterName,
                                     String itemId, int amount, long createdAt, String status) {
@@ -564,8 +585,10 @@ public final class BoryaWorldData extends SavedData {
             int amount = tag.getInt("Amount");
             if (item.isBlank() || item.length() > 128 || amount < 1 || amount > 100000)
                 throw new IllegalArgumentException("Invalid Create material order");
-            return new CreateMaterialOrder(tag.getLong("Id"), requester, tag.getString("RequesterName"),
-                    item, amount, tag.getLong("CreatedAt"), tag.getString("Status"));
+            CreateMaterialOrder order = new CreateMaterialOrder(tag.getLong("Id"), requester,
+                    tag.getString("RequesterName"), item, amount, tag.getLong("CreatedAt"), tag.getString("Status"));
+            order.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
+            return order;
         }
 
         private CompoundTag save() {
@@ -577,6 +600,7 @@ public final class BoryaWorldData extends SavedData {
             tag.putInt("Amount", amount);
             tag.putLong("CreatedAt", createdAt);
             tag.putString("Status", status);
+            tag.putString("Notice", lastNotice);
             return tag;
         }
 
@@ -587,6 +611,7 @@ public final class BoryaWorldData extends SavedData {
         public int amount() { return amount; }
         public long createdAt() { return createdAt; }
         public String status() { return status; }
+        public String lastNotice() { return lastNotice; }
         public String statusLabel() {
             return switch (status) {
                 case "CANCELLED" -> "отменён";

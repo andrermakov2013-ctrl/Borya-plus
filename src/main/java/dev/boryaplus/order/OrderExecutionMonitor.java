@@ -127,7 +127,10 @@ public final class OrderExecutionMonitor {
 
             CreateRecipeCatalog.TransferResult result = CreateRecipeCatalog.deliverFromNearbyVaults(
                     level, borya.blockPosition(), requester, borya, order.itemId(), order.amount());
-            if (!result.success()) continue;
+            if (!result.success()) {
+                data.updateCreateMaterialOrderNotice(order.id(), result.message());
+                continue;
+            }
             if (!data.completeCreateMaterialOrder(order.id())) continue;
 
             String itemName = net.minecraft.core.registries.BuiltInRegistries.ITEM

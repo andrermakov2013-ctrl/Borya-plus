@@ -227,12 +227,17 @@ public final class BoryaNetwork {
             if (orderSummary.length() > 100) {
                 orderSummary = orderSummary.substring(0, 99) + "…";
             }
+            String orderHint = pendingCreateOrders.stream()
+                    .map(BoryaWorldData.CreateMaterialOrder::lastNotice)
+                    .filter(notice -> !notice.isBlank())
+                    .findFirst()
+                    .orElse("Боря забирает материалы из хранилища Create в свой мешок и рюкзаки.");
             createRows.add(new BoryaTabletStatePayload.CreateRecipeView(
                     "Заказы",
                     "Материалы Create",
                     "Ожидают доставки",
                     orderSummary,
-                    "Боря доставляет материалы из доступного хранилища, когда находится рядом с игроком"
+                    orderHint
             ));
         }
         int recipeRowsLimit = Math.max(0, 4 - createRows.size());
