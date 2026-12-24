@@ -65,7 +65,9 @@ GitHub Actions настроен на автоматическую сборку �
 
 Оригинальная основа Бори уже подключена к самостоятельной сборке: Gradle получает закреплённый исходный commit, включает общий код, NeoForge 1.21.1-адаптер и ресурсы, а точка входа Borya Plus запускает оригинальные игровые системы. В генерируемой копии пространство имён перенесено с `mcfriend` на `boryaplus`, поэтому отдельный McFriend не нужен. Сборка Minecraft 1.21.1 / NeoForge 21.1.266 / Java 21 успешно прошла GitHub Actions. Проверка непосредственно в игре ещё не выполнена.
 
-Новые функции Borya Plus остаются в разработке: расширенные настройки общения, дополнительные реплики и анекдоты, контроль запасов, планшет заказов, новые навыки и реальные адаптеры Create / Backpacks / Aeronautics / Steam 'n' Rails. Подробный статус и этапы указаны в технической дорожной карте: [docs/TECHNICAL_ROADMAP.md](docs/TECHNICAL_ROADMAP.md).
+Уже реализованы серверная память мира и игроков, очередь поручений, отслеживание выполнения сбора дерева и поиска еды, монитор запасов с порогами, планшет с данными о задачах и ресурсах, а также обнаружение и сохранение прогресса необязательных интеграций. Для Create доступны чтение рецептов, диагностика станций и доставка обычных материалов из доступных Vault. Посадка Бори на пассажирские места поездов Create и поддерживаемых воздушных конструкций реализована через отдельные адаптеры.
+
+**Важные ограничения:** полноценное автоматическое производство на механизмах Create ещё не реализовано. Поддержка логистики и улучшений Sophisticated Backpacks, расширенная работа со станциями Aeronautics и Steam 'n' Rails требуют дальнейшей разработки и проверки. GitHub Actions подтверждает компиляцию, но не заменяет тестирование в Minecraft. Подробный статус и этапы указаны в технической дорожной карте: [docs/TECHNICAL_ROADMAP.md](docs/TECHNICAL_ROADMAP.md).
 
 ### Авторы и лицензия
 
@@ -142,7 +144,9 @@ GitHub Actions is configured to build the project automatically on pushes and pu
 
 The original Borya implementation is connected to the standalone build. Gradle retrieves a pinned upstream commit and includes the common code, the NeoForge 1.21.1 adapter, and the resources. The Borya Plus entry point launches the original gameplay systems. In the generated source copy, the internal namespace is relocated from `mcfriend` to `boryaplus`, so a separate McFriend installation is unnecessary. The Minecraft 1.21.1 / NeoForge 21.1.266 / Java 21 build has passed GitHub Actions. In-game testing has not yet been completed.
 
-Additional Borya Plus features are still in development: expanded conversation settings, more dialogue and jokes, supply monitoring, the order tablet, new skills, and functional Create / Backpacks / Aeronautics / Steam 'n' Rails adapters. Detailed stages and status are documented in the [technical roadmap](docs/TECHNICAL_ROADMAP.md).
+Implemented systems include world- and player-scoped memory, a persistent order queue, progress tracking for wood gathering and food searches, configurable supply monitoring, a tablet showing tasks and resources, and persistent discovery/progression for optional integrations. Create support currently includes recipe reading, station diagnostics, and delivery of common materials from accessible Vaults. Separate adapters support Borya taking passenger seats on Create trains and supported Aeronautics contraptions.
+
+**Important limitations:** fully automated processing on Create machinery is not implemented yet. Sophisticated Backpacks logistics and upgrade support, expanded Aeronautics station handling, and Steam 'n' Rails station/logistics support still require development and testing. GitHub Actions confirms compilation, not in-game behavior. See the [technical roadmap](docs/TECHNICAL_ROADMAP.md) for the detailed status and remaining stages.
 
 ### Authors and license
 
