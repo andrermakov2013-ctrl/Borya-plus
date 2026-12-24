@@ -319,11 +319,7 @@ public final class CreateMixerAdapter {
                     || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe)
-                    || typedRecipe.getIngredients().size() < inputs.size()
-                    || !typedRecipe.getIngredients().stream().allMatch(ingredient ->
-                    inputs.stream().anyMatch(ingredient::test))
-                    || !inputs.stream().allMatch(input ->
-                    typedRecipe.getIngredients().stream().anyMatch(ingredient -> ingredient.test(input)))) continue;
+                    || !matchesMixerIngredientMultiset(typedRecipe.getIngredients(), inputs)) continue;
             Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
             if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
             Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
@@ -764,12 +760,7 @@ public final class CreateMixerAdapter {
                     || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe)
-                    || typedRecipe.getIngredients().size() < inputs.size()) continue;
-            boolean allInputsMatch = typedRecipe.getIngredients().stream().allMatch(ingredient ->
-                    inputs.stream().anyMatch(ingredient::test))
-                    && inputs.stream().allMatch(input ->
-                    typedRecipe.getIngredients().stream().anyMatch(ingredient -> ingredient.test(input)));
-            if (!allInputsMatch) continue;
+                    || !matchesMixerIngredientMultiset(typedRecipe.getIngredients(), inputs)) continue;
             Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
             if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
             Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
@@ -788,6 +779,58 @@ public final class CreateMixerAdapter {
             matches++;
         }
         return matches == 1 ? match : null;
+    }
+
+    /**
+     * Verifies the complete multiset of Basin inputs, including repeated
+     * ingredients and batch counts. A simple "every ingredient matches some
+     * stack" check incorrectly accepted recipes such as A+A+B when only A+B
+     * had been supplied.
+     */
+    private static boolean matchesMixerIngredientMultiset(
+            List<net.minecraft.world.item.crafting.Ingredient> ingredients, List<ItemStack> inputs
+    ) {
+        if (ingredients == null || inputs == null || ingredients.isEmpty() || inputs.isEmpty()
+                || ingredients.size() > 9 || inputs.size() > INPUT_SLOTS) return false;
+        int totalInputCount = 0;
+        for (ItemStack input : inputs) {
+            if (input == null || input.isEmpty()) return false;
+            totalInputCount += input.getCount();
+        }
+        if (totalInputCount < ingredients.size() || totalInputCount % ingredients.size() != 0) return false;
+        int batches = totalInputCount / ingredients.size();
+        if (batches < 1 || batches > 64) return false;
+
+        int[] capacities = new int[inputs.size()];
+        for (int i = 0; i < inputs.size(); i++) {
+            if (inputs.get(i).getCount() % batches != 0) return false;
+            capacities[i] = inputs.get(i).getCount() / batches;
+        }
+        int capacityTotal = java.util.Arrays.stream(capacities).sum();
+        if (capacityTotal != ingredients.size()) return false;
+
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < ingredients.size(); i++) order.add(i);
+        order.sort(Comparator.comparingInt(index -> ingredients.get(index).getItems().length));
+        return assignMixerIngredients(ingredients, inputs, order, capacities, 0);
+    }
+
+    private static boolean assignMixerIngredients(
+            List<net.minecraft.world.item.crafting.Ingredient> ingredients,
+            List<ItemStack> inputs, List<Integer> order, int[] capacities, int depth
+    ) {
+        if (depth == order.size()) {
+            for (int capacity : capacities) if (capacity != 0) return false;
+            return true;
+        }
+        var ingredient = ingredients.get(order.get(depth));
+        for (int slot = 0; slot < inputs.size(); slot++) {
+            if (capacities[slot] <= 0 || !ingredient.test(inputs.get(slot))) continue;
+            capacities[slot]--;
+            if (assignMixerIngredients(ingredients, inputs, order, capacities, depth + 1)) return true;
+            capacities[slot]++;
+        }
+        return false;
     }
 
     private static MixerState readMixerState(Object mixer) {
