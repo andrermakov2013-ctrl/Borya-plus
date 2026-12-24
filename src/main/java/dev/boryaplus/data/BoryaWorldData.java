@@ -814,13 +814,25 @@ public final class BoryaWorldData extends SavedData {
                                              int x, int y, int z, String inputItemId,
                                              String outputItemId, int amount,
                                              int outputCountPerInput, long createdAt) {
+        return addCreateMixerJob(requesterId, dimensionId, x, y, z,
+                List.of(new CreateMixerIngredient(inputItemId, amount)), outputItemId,
+                amount, outputCountPerInput, createdAt);
+    }
+
+    public CreateMixerJob addCreateMixerJob(UUID requesterId, String dimensionId,
+                                             int x, int y, int z, List<CreateMixerIngredient> ingredients,
+                                             String outputItemId, int batches,
+                                             int outputCountPerInput, long createdAt) {
         if (requesterId == null || ResourceLocation.tryParse(dimensionId) == null
-                || ResourceLocation.tryParse(inputItemId) == null || ResourceLocation.tryParse(outputItemId) == null
-                || amount < 1 || amount > 64 || outputCountPerInput < 1 || outputCountPerInput > 64
-                || (long) amount * outputCountPerInput > 4096L || !canAddCreateMixerJobs(1)) return null;
+                || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
+                || ingredients.stream().anyMatch(ingredient -> ingredient == null
+                || ingredient.amount() != batches)
+                || ResourceLocation.tryParse(outputItemId) == null
+                || batches < 1 || batches > 64 || outputCountPerInput < 1 || outputCountPerInput > 64
+                || (long) batches * outputCountPerInput > 4096L || !canAddCreateMixerJobs(1)) return null;
         if (createMixerJobs.size() >= MAX_STORED_ORDERS) createMixerJobs.removeIf(job -> !job.isOpen());
         CreateMixerJob job = new CreateMixerJob(nextCreateMixerJobId++, requesterId, dimensionId,
-                x, y, z, inputItemId, outputItemId, amount, outputCountPerInput,
+                x, y, z, List.copyOf(ingredients), outputItemId, batches, outputCountPerInput,
                 Math.max(0L, createdAt), "PENDING");
         createMixerJobs.add(job);
         setDirty();
@@ -1295,12 +1307,20 @@ public final class BoryaWorldData extends SavedData {
         public boolean isOpen() { return "PENDING".equals(status) || "STARTED".equals(status); }
     }
 
+    public record CreateMixerIngredient(String itemId, int amount) {
+        public CreateMixerIngredient {
+            if (ResourceLocation.tryParse(itemId) == null || amount < 1 || amount > 64)
+                throw new IllegalArgumentException("Invalid Create mixer ingredient");
+        }
+    }
+
     public static final class CreateMixerJob {
         private final long id;
         private final UUID requesterId;
         private final String dimensionId;
         private final int x, y, z;
         private final String inputItemId;
+        private final List<CreateMixerIngredient> ingredients;
         private final String outputItemId;
         private int amount;
         private final int outputCountPerInput;
@@ -1312,9 +1332,22 @@ public final class BoryaWorldData extends SavedData {
         private CreateMixerJob(long id, UUID requesterId, String dimensionId, int x, int y, int z,
                                String inputItemId, String outputItemId, int amount,
                                int outputCountPerInput, long createdAt, String status) {
-            this.id = Math.max(1L, id); this.requesterId = requesterId; this.dimensionId = dimensionId;
-            this.x = x; this.y = y; this.z = z; this.inputItemId = inputItemId; this.outputItemId = outputItemId;
-            this.amount = Math.max(1, Math.min(64, amount));
+            this(id, requesterId, dimensionId, x, y, z,
+                    List.of(new CreateMixerIngredient(inputItemId, amount)), outputItemId,
+                    amount, outputCountPerInput, createdAt, status);
+        }
+
+        private CreateMixerJob(long id, UUID requesterId, String dimensionId, int x, int y, int z,
+                               List<CreateMixerIngredient> ingredients, String outputItemId, int batches,
+                               int outputCountPerInput, long createdAt, String status) {
+            this.id = Math.max(1L, id);
+            this.requesterId = requesterId;
+            this.dimensionId = dimensionId;
+            this.x = x; this.y = y; this.z = z;
+            this.ingredients = List.copyOf(ingredients);
+            this.inputItemId = this.ingredients.getFirst().itemId();
+            this.outputItemId = outputItemId;
+            this.amount = Math.max(1, Math.min(64, batches));
             this.outputCountPerInput = Math.max(1, Math.min(64, outputCountPerInput));
             this.createdAt = Math.max(0L, createdAt);
             this.status = switch (status) {
@@ -1325,14 +1358,23 @@ public final class BoryaWorldData extends SavedData {
 
         private static CreateMixerJob load(CompoundTag tag) {
             UUID requester = UUID.fromString(tag.getString("Requester"));
-            String dimension = tag.getString("Dimension"), input = tag.getString("InputItem"), output = tag.getString("OutputItem");
+            String dimension = tag.getString("Dimension), output = tag.getString("OutputItem");
             int amount = tag.getInt("Amount"), outputCount = tag.getInt("OutputCountPerInput");
-            if (ResourceLocation.tryParse(dimension) == null || ResourceLocation.tryParse(input) == null
-                    || ResourceLocation.tryParse(output) == null || amount < 1 || amount > 64
-                    || outputCount < 1 || outputCount > 64 || (long) amount * outputCount > 4096L)
+            List<CreateMixerIngredient> ingredients = new ArrayList<>();
+            ListTag ingredientList = tag.getList("Ingredients", Tag.TAG_COMPOUND);
+            for (int i = 0; i < ingredientList.size() && ingredients.size() < 9; i++) {
+                CompoundTag ingredient = ingredientList.getCompound(i);
+                ingredients.add(new CreateMixerIngredient(ingredient.getString("Item"), ingredient.getInt("Amount")));
+            }
+            // Older worlds stored only InputItem/Amount. Preserve those active jobs.
+            if (ingredients.isEmpty()) ingredients.add(new CreateMixerIngredient(tag.getString("InputItem"), amount));
+            if (ResourceLocation.tryParse(dimension) == null || ResourceLocation.tryParse(output) == null
+                    || amount < 1 || amount > 64 || outputCount < 1 || outputCount > 64
+                    || ingredients.size() > 9 || ingredients.stream().anyMatch(ingredient -> ingredient.amount() != amount)
+                    || (long) amount * outputCount > 4096L)
                 throw new IllegalArgumentException("Invalid Create mixer job");
             CreateMixerJob job = new CreateMixerJob(tag.getLong("Id"), requester, dimension,
-                    tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), input, output,
+                    tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), ingredients, output,
                     amount, outputCount, tag.getLong("CreatedAt"), tag.getString("Status"));
             job.collectedOutputCount = Math.max(0, Math.min(job.expectedOutputCount(), tag.getInt("CollectedOutputCount")));
             job.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
@@ -1345,6 +1387,14 @@ public final class BoryaWorldData extends SavedData {
             tag.putString("Dimension", dimensionId); tag.putInt("X", x); tag.putInt("Y", y); tag.putInt("Z", z);
             tag.putString("InputItem", inputItemId); tag.putString("OutputItem", outputItemId);
             tag.putInt("Amount", amount); tag.putInt("OutputCountPerInput", outputCountPerInput);
+            ListTag ingredientList = new ListTag();
+            for (CreateMixerIngredient ingredient : ingredients) {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Item", ingredient.itemId());
+                entry.putInt("Amount", ingredient.amount());
+                ingredientList.add(entry);
+            }
+            tag.put("Ingredients", ingredientList);
             tag.putLong("CreatedAt", createdAt); tag.putString("Status", status);
             tag.putInt("CollectedOutputCount", collectedOutputCount); tag.putString("Notice", lastNotice);
             return tag;
@@ -1353,7 +1403,9 @@ public final class BoryaWorldData extends SavedData {
         public long id() { return id; } public UUID requesterId() { return requesterId; }
         public String dimensionId() { return dimensionId; } public int x() { return x; }
         public int y() { return y; } public int z() { return z; }
-        public String inputItemId() { return inputItemId; } public String outputItemId() { return outputItemId; }
+        public String inputItemId() { return inputItemId; }
+        public List<CreateMixerIngredient> ingredients() { return ingredients; }
+        public String outputItemId() { return outputItemId; }
         public int amount() { return amount; } public int outputCountPerInput() { return outputCountPerInput; }
         public int expectedOutputCount() { return amount * outputCountPerInput; }
         public int collectedOutputCount() { return collectedOutputCount; }
