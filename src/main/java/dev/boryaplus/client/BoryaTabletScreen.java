@@ -15,9 +15,10 @@ import net.minecraft.util.Mth;
 import java.util.List;
 
 /**
- * First functional Borya tablet: shows the live task, location, meters, bag contents,
- * and stock totals reported by the logical server. It is intentionally read-only
- * until the expanded Borya Plus order queue and executor are ready.
+ * Borya Plus tablet: displays the live task, location, meters, bag contents,
+ * stock totals, persistent orders, integration progression, and Create diagnostics
+ * reported by the logical server. Actions that mutate world state remain server-side
+ * and are exposed through validated commands or the original request interface.
  */
 public final class BoryaTabletScreen extends Screen {
     private static final int PANEL_WIDTH = 374;
