@@ -924,7 +924,8 @@ public final class CreateRecipeCatalog {
         try {
             ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
             String path = blockId == null ? "" : blockId.getPath();
-            if ("crushing_wheel_controller".equals(path)) {
+            boolean createBlock = blockId != null && "create".equals(blockId.getNamespace());
+            if (createBlock && "crushing_wheel_controller".equals(path)) {
                 Object occupied = blockEntity.getClass().getMethod("hasEntity").invoke(blockEntity);
                 if (Boolean.TRUE.equals(occupied)) return "Дробилка обрабатывает предмет";
             }
