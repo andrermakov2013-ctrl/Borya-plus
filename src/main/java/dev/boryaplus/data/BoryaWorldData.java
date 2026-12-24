@@ -1016,18 +1016,26 @@ public final class BoryaWorldData extends SavedData {
                                                          String recipeId, String outputItemId,
                                                          String inputItemId, int inputAmount,
                                                          int batches, String stationType, long createdAt) {
+        return addCreateProductionPlan(requesterId, requesterName, recipeId, outputItemId,
+                List.of(new CreateMixerIngredient(inputItemId, inputAmount)), batches, stationType, createdAt);
+    }
+
+    public CreateProductionPlan addCreateProductionPlan(UUID requesterId, String requesterName,
+                                                         String recipeId, String outputItemId,
+                                                         List<CreateMixerIngredient> ingredients,
+                                                         int batches, String stationType, long createdAt) {
         if (requesterId == null || ResourceLocation.tryParse(recipeId) == null
                 || ResourceLocation.tryParse(outputItemId) == null
-                || ResourceLocation.tryParse(inputItemId) == null
+                || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
+                || ingredients.stream().anyMatch(ingredient -> ingredient == null)
                 || !("PRESS".equals(stationType) || "MILLSTONE".equals(stationType) || "MIXER".equals(stationType))
-                || inputAmount < 1 || inputAmount > 64 || batches < 1 || batches > 64
-                || !canAddCreateProductionPlans(1)) return null;
+                || batches < 1 || batches > 64 || !canAddCreateProductionPlans(1)) return null;
         if (createProductionPlans.size() >= MAX_STORED_ORDERS) {
             createProductionPlans.removeIf(plan -> !plan.isOpen());
         }
         CreateProductionPlan plan = new CreateProductionPlan(nextCreateProductionPlanId++, requesterId,
-                requesterName == null ? "" : requesterName, recipeId, outputItemId, inputItemId,
-                inputAmount, batches, Math.max(0L, createdAt), stationType, "PENDING");
+                requesterName == null ? "" : requesterName, recipeId, outputItemId,
+                List.copyOf(ingredients), batches, Math.max(0L, createdAt), stationType, "PENDING");
         createProductionPlans.add(plan);
         setDirty();
         return plan;
@@ -1511,6 +1519,7 @@ public final class BoryaWorldData extends SavedData {
         private final String outputItemId;
         private final String inputItemId;
         private final int inputAmount;
+        private final List<CreateMixerIngredient> mixerIngredients;
         private final int batches;
         private final long createdAt;
         private final String stationType;
@@ -1525,13 +1534,23 @@ public final class BoryaWorldData extends SavedData {
         private CreateProductionPlan(long id, UUID requesterId, String requesterName,
                                      String recipeId, String outputItemId, String inputItemId,
                                      int inputAmount, int batches, long createdAt, String stationType, String status) {
+            this(id, requesterId, requesterName, recipeId, outputItemId,
+                    List.of(new CreateMixerIngredient(inputItemId, inputAmount)),
+                    batches, createdAt, stationType, status);
+        }
+
+        private CreateProductionPlan(long id, UUID requesterId, String requesterName,
+                                     String recipeId, String outputItemId,
+                                     List<CreateMixerIngredient> ingredients, int batches,
+                                     long createdAt, String stationType, String status) {
             this.id = Math.max(1L, id);
             this.requesterId = requesterId;
             this.requesterName = requesterName == null ? "" : requesterName;
             this.recipeId = recipeId;
             this.outputItemId = outputItemId;
-            this.inputItemId = inputItemId;
-            this.inputAmount = Math.max(1, Math.min(64, inputAmount));
+            this.mixerIngredients = List.copyOf(ingredients);
+            this.inputItemId = this.mixerIngredients.getFirst().itemId();
+            this.inputAmount = this.mixerIngredients.getFirst().amount();
             this.batches = Math.max(1, Math.min(64, batches));
             this.createdAt = Math.max(0L, createdAt);
             this.stationType = switch (stationType) {
@@ -1552,13 +1571,20 @@ public final class BoryaWorldData extends SavedData {
             String input = tag.getString("InputItem");
             int amount = tag.getInt("InputAmount");
             int batches = tag.getInt("Batches");
+            List<CreateMixerIngredient> ingredients = new ArrayList<>();
+            ListTag ingredientList = tag.getList("MixerIngredients", Tag.TAG_COMPOUND);
+            for (int i = 0; i < ingredientList.size() && ingredients.size() < 9; i++) {
+                CompoundTag ingredient = ingredientList.getCompound(i);
+                ingredients.add(new CreateMixerIngredient(ingredient.getString("Item"), ingredient.getInt("Amount")));
+            }
+            if (ingredients.isEmpty()) ingredients.add(new CreateMixerIngredient(input, amount));
             if (ResourceLocation.tryParse(recipe) == null || ResourceLocation.tryParse(output) == null
                     || ResourceLocation.tryParse(input) == null || amount < 1 || amount > 64
-                    || batches < 1 || batches > 64) {
+                    || batches < 1 || batches > 64 || ingredients.size() > 9) {
                 throw new IllegalArgumentException("Invalid Create production plan");
             }
             CreateProductionPlan plan = new CreateProductionPlan(tag.getLong("Id"), requester,
-                    tag.getString("RequesterName"), recipe, output, input, amount, batches,
+                    tag.getString("RequesterName"), recipe, output, ingredients, batches,
                     tag.getLong("CreatedAt"), tag.getString("StationType"), tag.getString("Status"));
             plan.pressJobId = Math.max(0L, tag.getLong("PressJobId"));
             plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
@@ -1579,6 +1605,14 @@ public final class BoryaWorldData extends SavedData {
             tag.putString("InputItem", inputItemId);
             tag.putInt("InputAmount", inputAmount);
             tag.putInt("Batches", batches);
+            ListTag ingredientList = new ListTag();
+            for (CreateMixerIngredient ingredient : mixerIngredients) {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Item", ingredient.itemId());
+                entry.putInt("Amount", ingredient.amount());
+                ingredientList.add(entry);
+            }
+            tag.put("MixerIngredients", ingredientList);
             tag.putLong("CreatedAt", createdAt);
             tag.putString("StationType", stationType);
             tag.putString("Status", status);
@@ -1598,6 +1632,7 @@ public final class BoryaWorldData extends SavedData {
         public String outputItemId() { return outputItemId; }
         public String inputItemId() { return inputItemId; }
         public int inputAmount() { return inputAmount; }
+        public List<CreateMixerIngredient> mixerIngredients() { return mixerIngredients; }
         public int batches() { return batches; }
         public long createdAt() { return createdAt; }
         public String status() { return status; }
