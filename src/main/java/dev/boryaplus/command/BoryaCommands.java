@@ -835,8 +835,6 @@ public final class BoryaCommands {
             ));
             return 0;
         }
-        dev.boryaplus.compat.CreateMiningAdapter.clearMiningPreference(
-                ResourceMonitor.findBorya(source.getServer()));
         source.sendSuccess(() -> Component.literal("Заказ Create #" + orderId + " отменён."), false);
         return 1;
     }
