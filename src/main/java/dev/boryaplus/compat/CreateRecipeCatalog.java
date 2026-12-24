@@ -323,7 +323,7 @@ public final class CreateRecipeCatalog {
             return new TransferResult(false, 0, "Этот предмет нельзя заказывать через автоматическую доставку Create.");
         }
         Item requestedItem = BuiltInRegistries.ITEM.get(itemId);
-        List<VaultInventory> vaults = findNearbyVaults(level, center);
+        List<VaultInventory> vaults = findNearbyVaults(level, center, recipient);
         if (vaults.isEmpty()) {
             return new TransferResult(false, 0, "Рядом нет доступных хранилищ Create.");
         }
@@ -405,7 +405,8 @@ public final class CreateRecipeCatalog {
         return new TransferResult(true, delivered, "");
     }
 
-    private static List<VaultInventory> findNearbyVaults(ServerLevel level, BlockPos center) {
+    private static List<VaultInventory> findNearbyVaults(
+            ServerLevel level, BlockPos center, ServerPlayer recipient) {
         List<VaultInventory> result = new ArrayList<>();
         Set<BlockPos> controllers = new java.util.HashSet<>();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -419,6 +420,10 @@ public final class CreateRecipeCatalog {
                     if (blockId == null || !"create".equals(blockId.getNamespace())
                             || !"item_vault".equals(blockId.getPath())) continue;
                     BlockPos pos = cursor.immutable();
+                    // Respect the requester's normal block-interaction permissions.
+                    // This lets claim/protection integrations veto access before
+                    // the item-handler capability is queried or mutated.
+                    if (!recipient.mayInteract(level, pos)) continue;
                     var blockEntity = level.getBlockEntity(pos);
                     if (blockEntity == null) continue;
                     BlockPos controller = pos;
@@ -428,7 +433,8 @@ public final class CreateRecipeCatalog {
                     } catch (ReflectiveOperationException | LinkageError ignored) {
                         // Fall back to the local vault part on Create versions without a controller accessor.
                     }
-                    if (!level.isLoaded(controller) || controllers.contains(controller)) continue;
+                    if (!level.isLoaded(controller) || controllers.contains(controller)
+                            || !recipient.mayInteract(level, controller)) continue;
                     IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, controller, null);
                     if (handler == null && !controller.equals(pos)) {
                         handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
