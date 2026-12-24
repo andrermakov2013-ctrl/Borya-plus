@@ -597,6 +597,7 @@ public final class CreateMixerAdapter {
 
         Container bag = borya.bag();
         List<ItemStack> stacks = new ArrayList<>();
+        List<Integer> sourceBagSlots = new ArrayList<>();
         List<BoryaWorldData.CreateMixerIngredient> savedIngredients = new ArrayList<>();
         int totalInserted = 0;
         for (BagIngredient ingredient : offeredIngredients) {
@@ -614,6 +615,7 @@ public final class CreateMixerAdapter {
             if (!items.insertItem(stacks.size(), offered.copy(), true).isEmpty())
                 return new FeedResult(false, 0, basinPos, "Basin не принимает один из ингредиентов целиком.");
             stacks.add(offered);
+            sourceBagSlots.add(ingredient.slot());
             savedIngredients.add(new BoryaWorldData.CreateMixerIngredient(ingredient.itemId(), ingredient.amount()));
             totalInserted += ingredient.amount();
         }
@@ -641,7 +643,7 @@ public final class CreateMixerAdapter {
             int inserted = stacks.get(i).getCount() - remainder.getCount();
             insertedBySlot.add(inserted);
             if (inserted != stacks.get(i).getCount()) {
-                boolean restored = rollbackMixerInputs(level, borya, bag, items, stacks, insertedBySlot);
+                boolean restored = rollbackMixerInputs(level, borya, bag, items, stacks, sourceBagSlots, insertedBySlot);
                 return new FeedResult(false, 0, basinPos, restored
                         ? "Basin не принял весь набор ингредиентов; предметы возвращены в мешок."
                         : "Basin принял только часть набора. Возвращённые предметы учтены, остаток во входе вычтен из мешка. Проверь Basin вручную.");
@@ -656,7 +658,7 @@ public final class CreateMixerAdapter {
         }
         if (!recipeMatches) {
             List<Integer> insertedCounts = stacks.stream().map(ItemStack::getCount).toList();
-            boolean restored = rollbackMixerInputs(level, borya, bag, items, stacks, insertedCounts);
+            boolean restored = rollbackMixerInputs(level, borya, bag, items, stacks, sourceBagSlots, insertedCounts);
             return new FeedResult(false, 0, basinPos, restored
                     ? "Штатная проверка Basin отклонила рецепт; все ингредиенты возвращены в мешок."
                     : "Basin отклонил рецепт. Возвращённые предметы учтены, остаток во входе вычтен из мешка. Проверь Basin вручную.");
@@ -693,7 +695,7 @@ public final class CreateMixerAdapter {
      */
     private static boolean rollbackMixerInputs(
             ServerLevel level, BoryaEntity borya, Container bag, IItemHandler basin,
-            List<ItemStack> offeredStacks, List<Integer> insertedCounts
+            List<ItemStack> offeredStacks, List<Integer> sourceBagSlots, List<Integer> insertedCounts
     ) {
         boolean fullyRestored = true;
         for (int slot = 0; slot < offeredStacks.size(); slot++) {
@@ -703,7 +705,7 @@ public final class CreateMixerAdapter {
                 // Remove the full inserted amount from the source bag before restoring
                 // what extraction actually returned. Any unextracted remainder stays
                 // accounted for as material inside the Basin.
-                int bagSlot = findBagSlotForIngredient(bag, offered);
+                int bagSlot = slot < sourceBagSlots.size() ? sourceBagSlots.get(slot) : -1;
                 if (bagSlot < 0) {
                     fullyRestored = false;
                 } else {
@@ -736,14 +738,6 @@ public final class CreateMixerAdapter {
         }
         bag.setChanged();
         return fullyRestored;
-    }
-
-    private static int findBagSlotForIngredient(Container bag, ItemStack offered) {
-        for (int slot = 0; slot < bag.getContainerSize(); slot++) {
-            ItemStack stack = bag.getItem(slot);
-            if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, offered)) return slot;
-        }
-        return -1;
     }
 
     public record BagIngredient(int slot, String itemId, int amount) {
