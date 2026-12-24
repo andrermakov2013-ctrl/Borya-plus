@@ -273,7 +273,6 @@ public final class CreateMillstoneAdapter {
                     && job.collectedOutputCount() >= job.expectedOutputCount()) {
                 if (data.completeCreateMillstoneJob(job.id())) {
                     IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
-                    ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
                     if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                             "Задание мельницы #" + job.id() + " выполнено: результат собран в мешок Бори."));
                     if (boryaNearby) borya.bubble().сказать("Забрал готовый результат из мельницы.");
