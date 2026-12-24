@@ -408,10 +408,12 @@ public final class BoryaTabletScreen extends Screen {
                 BoryaTabletStatePayload.CreateStationView station = stations.get(i);
                 graphics.drawString(this.font,
                         station.name() + " • " + station.coordinates(),
-                        left + 25, stationY + 12 + i * 11, 0xFFE2D8C8, false);
+                        left + 25, stationY + 12 + i * 20, 0xFFE2D8C8, false);
+                graphics.drawString(this.font, station.status(),
+                        left + 25, stationY + 22 + i * 20, 0xFFB7B0A3, false);
             }
         }
-        graphics.drawString(this.font, "Только загруженные позиции; механизмы пока не запускаются.",
+        graphics.drawString(this.font, "Диагностика вращения; рецепты автоматически не запускаются.",
                 left + 25, top + 211, 0xFFB7B0A3, false);
     }
 
