@@ -235,7 +235,9 @@ public final class BoryaCommands {
                         .then(Commands.literal("recipe")
                                 .then(Commands.argument("item", StringArgumentType.word())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                                                BuiltInRegistries.ITEM.keySet().stream().map(ResourceLocation::toString), builder))
+                                                BuiltInRegistries.ITEM.keySet().stream()
+                                                        .map(ResourceLocation::toString)
+                                                        .filter(id -> !CreateRecipeCatalog.isProtectedRareItem(id)), builder))
                                         .executes(context -> showCreateRecipesForItem(
                                                 context.getSource(), StringArgumentType.getString(context, "item")))))
                         .then(Commands.literal("order")
