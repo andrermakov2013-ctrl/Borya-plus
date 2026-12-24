@@ -669,7 +669,7 @@ public final class CreateMixerAdapter {
                 savedIngredients, recipeOutput.itemId(), batches, recipeOutput.count(), level.getGameTime());
         if (job == null) {
             List<Integer> insertedCounts = stacks.stream().map(ItemStack::getCount).toList();
-            boolean restored = rollbackMixerInputs(level, borya, bag, items, stacks, insertedCounts);
+            boolean restored = rollbackMixerInputs(level, borya, bag, items, stacks, sourceBagSlots, insertedCounts);
             return new FeedResult(false, 0, basinPos, restored
                     ? "Не удалось зарегистрировать задание; ингредиенты возвращены в мешок."
                     : "Не удалось зарегистрировать задание. Возвращённые предметы учтены, остаток во входе вычтен из мешка. Проверь Basin вручную.");
