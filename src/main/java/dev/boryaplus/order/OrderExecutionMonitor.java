@@ -2,6 +2,7 @@ package dev.boryaplus.order;
 
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.CreateRecipeCatalog;
+import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.wood.Request;
@@ -138,6 +139,13 @@ public final class OrderExecutionMonitor {
                 continue;
             }
             if (!data.completeCreateMaterialOrder(order.id())) continue;
+
+            // Award progression only after the vault transfer has succeeded and
+            // the persistent order has been marked complete.
+            IntegrationManager.recordUse(server, IntegrationManager.CREATE);
+            IntegrationManager.awardSkillExperience(
+                    server, IntegrationManager.CREATE, "automation", 5
+            );
 
             String itemName = net.minecraft.core.registries.BuiltInRegistries.ITEM
                     .getOptional(net.minecraft.resources.ResourceLocation.tryParse(order.itemId()))
