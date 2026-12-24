@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.datafix.DataFixTypes;
@@ -28,7 +29,7 @@ import java.util.UUID;
  */
 public final class BoryaWorldData extends SavedData {
     private static final String DATA_NAME = "boryaplus_world";
-    private static final int DATA_VERSION = 4;
+    private static final int DATA_VERSION = 5;
     private static final int MAX_STORED_ORDERS = 64;
     private static final int MAX_OPEN_ORDERS = 32;
     private static final int MAX_ORDER_LENGTH = 120;
@@ -51,9 +52,11 @@ public final class BoryaWorldData extends SavedData {
     private final Map<String, Integer> resourceThresholds = new LinkedHashMap<>(defaultResourceThresholds());
     private final List<OrderRecord> orders = new ArrayList<>();
     private final List<CreateMaterialOrder> createMaterialOrders = new ArrayList<>();
+    private final List<CreatePressJob> createPressJobs = new ArrayList<>();
     private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
     private long nextOrderId = 1L;
     private long nextCreateMaterialOrderId = 1L;
+    private long nextCreatePressJobId = 1L;
 
     public static BoryaWorldData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
@@ -150,6 +153,17 @@ public final class BoryaWorldData extends SavedData {
                 // Ignore malformed material orders without preventing world load.
             }
         }
+        data.nextCreatePressJobId = Math.max(1L, tag.getLong("NextCreatePressJobId"));
+        ListTag createPressList = tag.getList("CreatePressJobs", Tag.TAG_COMPOUND);
+        for (int i = 0; i < createPressList.size() && data.createPressJobs.size() < MAX_STORED_ORDERS; i++) {
+            try {
+                CreatePressJob job = CreatePressJob.load(createPressList.getCompound(i));
+                data.createPressJobs.add(job);
+                data.nextCreatePressJobId = Math.max(data.nextCreatePressJobId, job.id() + 1L);
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed press jobs without preventing world load.
+            }
+        }
         ListTag orderList = tag.getList("Orders", Tag.TAG_COMPOUND);
         for (int i = 0; i < orderList.size() && data.orders.size() < MAX_STORED_ORDERS; i++) {
             try {
@@ -195,6 +209,10 @@ public final class BoryaWorldData extends SavedData {
         ListTag createMaterialList = new ListTag();
         createMaterialOrders.forEach(order -> createMaterialList.add(order.save()));
         tag.put("CreateMaterialOrders", createMaterialList);
+        tag.putLong("NextCreatePressJobId", nextCreatePressJobId);
+        ListTag createPressList = new ListTag();
+        createPressJobs.forEach(job -> createPressList.add(job.save()));
+        tag.put("CreatePressJobs", createPressList);
         ListTag orderList = new ListTag();
         orders.forEach(order -> orderList.add(order.save()));
         tag.put("Orders", orderList);
@@ -634,6 +652,177 @@ public final class BoryaWorldData extends SavedData {
             };
         }
         public boolean isOpen() { return "PENDING".equals(status); }
+    }
+
+    /** Checks capacity before a batch of press inputs is spawned in the world. */
+    public boolean canAddCreatePressJobs(int count) {
+        if (count < 1) return false;
+        long openCount = createPressJobs.stream().filter(CreatePressJob::isOpen).count();
+        int retainedCount = createPressJobs.size() >= MAX_STORED_ORDERS
+                ? (int) openCount : createPressJobs.size();
+        return openCount + count <= MAX_OPEN_ORDERS
+                && retainedCount + count <= MAX_STORED_ORDERS;
+    }
+
+    public CreatePressJob addCreatePressJob(UUID requesterId, String dimensionId,
+                                            int pressX, int pressY, int pressZ,
+                                            UUID inputEntityId, String inputItemId,
+                                            String expectedOutputId, long createdAt) {
+        if (requesterId == null || inputEntityId == null || dimensionId == null
+                || ResourceLocation.tryParse(dimensionId) == null
+                || inputItemId == null || inputItemId.isBlank() || inputItemId.length() > 128
+                || expectedOutputId == null || expectedOutputId.isBlank() || expectedOutputId.length() > 128
+                || !canAddCreatePressJobs(1)) return null;
+        if (createPressJobs.size() >= MAX_STORED_ORDERS) {
+            createPressJobs.removeIf(job -> !job.isOpen());
+        }
+        CreatePressJob job = new CreatePressJob(nextCreatePressJobId++, requesterId, dimensionId,
+                pressX, pressY, pressZ, inputEntityId, inputItemId, expectedOutputId,
+                Math.max(0L, createdAt), "PENDING");
+        createPressJobs.add(job);
+        setDirty();
+        return job;
+    }
+
+    public List<CreatePressJob> getCreatePressJobs() {
+        return List.copyOf(createPressJobs);
+    }
+
+    public boolean markCreatePressJobStarted(long jobId) {
+        CreatePressJob job = findCreatePressJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        if (!job.sawRunning) {
+            job.sawRunning = true;
+            job.status = "STARTED";
+            setDirty();
+        }
+        return true;
+    }
+
+    public boolean updateCreatePressJobNotice(long jobId, String notice) {
+        CreatePressJob job = findCreatePressJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        String safeNotice = safeCreateOrderNotice(notice);
+        if (job.lastNotice.equals(safeNotice)) return false;
+        job.lastNotice = safeNotice;
+        setDirty();
+        return true;
+    }
+
+    public boolean completeCreatePressJob(long jobId) {
+        CreatePressJob job = findCreatePressJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "COMPLETED";
+        job.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
+    public boolean flagCreatePressJobNeedsAttention(long jobId, String notice) {
+        CreatePressJob job = findCreatePressJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "NEEDS_ATTENTION";
+        job.lastNotice = safeCreateOrderNotice(notice);
+        setDirty();
+        return true;
+    }
+
+    public boolean cancelCreatePressJob(long jobId) {
+        CreatePressJob job = findCreatePressJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "CANCELLED";
+        setDirty();
+        return true;
+    }
+
+    private CreatePressJob findCreatePressJob(long jobId) {
+        return createPressJobs.stream().filter(job -> job.id() == jobId).findFirst().orElse(null);
+    }
+
+    public static final class CreatePressJob {
+        private final long id;
+        private final UUID requesterId;
+        private final String dimensionId;
+        private final int pressX;
+        private final int pressY;
+        private final int pressZ;
+        private final UUID inputEntityId;
+        private final String inputItemId;
+        private final String expectedOutputId;
+        private final long createdAt;
+        private String status;
+        private boolean sawRunning;
+        private String lastNotice = "";
+
+        private CreatePressJob(long id, UUID requesterId, String dimensionId,
+                               int pressX, int pressY, int pressZ, UUID inputEntityId,
+                               String inputItemId, String expectedOutputId, long createdAt, String status) {
+            this.id = Math.max(1L, id);
+            this.requesterId = requesterId;
+            this.dimensionId = dimensionId;
+            this.pressX = pressX;
+            this.pressY = pressY;
+            this.pressZ = pressZ;
+            this.inputEntityId = inputEntityId;
+            this.inputItemId = inputItemId;
+            this.expectedOutputId = expectedOutputId;
+            this.createdAt = Math.max(0L, createdAt);
+            this.status = switch (status) {
+                case "STARTED", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
+                default -> "PENDING";
+            };
+        }
+
+        private static CreatePressJob load(CompoundTag tag) {
+            UUID requester = UUID.fromString(tag.getString("Requester"));
+            UUID inputEntity = UUID.fromString(tag.getString("InputEntity"));
+            String dimension = tag.getString("Dimension");
+            String input = tag.getString("InputItem");
+            String output = tag.getString("ExpectedOutput");
+            if (ResourceLocation.tryParse(dimension) == null || input.isBlank() || input.length() > 128
+                    || output.isBlank() || output.length() > 128) {
+                throw new IllegalArgumentException("Invalid Create press job");
+            }
+            CreatePressJob job = new CreatePressJob(tag.getLong("Id"), requester, dimension,
+                    tag.getInt("PressX"), tag.getInt("PressY"), tag.getInt("PressZ"),
+                    inputEntity, input, output, tag.getLong("CreatedAt"), tag.getString("Status"));
+            job.sawRunning = tag.getBoolean("SawRunning") || "STARTED".equals(job.status);
+            job.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
+            return job;
+        }
+
+        private CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Id", id);
+            tag.putString("Requester", requesterId.toString());
+            tag.putString("Dimension", dimensionId);
+            tag.putInt("PressX", pressX);
+            tag.putInt("PressY", pressY);
+            tag.putInt("PressZ", pressZ);
+            tag.putString("InputEntity", inputEntityId.toString());
+            tag.putString("InputItem", inputItemId);
+            tag.putString("ExpectedOutput", expectedOutputId);
+            tag.putLong("CreatedAt", createdAt);
+            tag.putString("Status", status);
+            tag.putBoolean("SawRunning", sawRunning);
+            tag.putString("Notice", lastNotice);
+            return tag;
+        }
+
+        public long id() { return id; }
+        public UUID requesterId() { return requesterId; }
+        public String dimensionId() { return dimensionId; }
+        public int pressX() { return pressX; }
+        public int pressY() { return pressY; }
+        public int pressZ() { return pressZ; }
+        public UUID inputEntityId() { return inputEntityId; }
+        public String inputItemId() { return inputItemId; }
+        public String expectedOutputId() { return expectedOutputId; }
+        public long createdAt() { return createdAt; }
+        public String status() { return status; }
+        public boolean sawRunning() { return sawRunning; }
+        public String lastNotice() { return lastNotice; }
+        public boolean isOpen() { return "PENDING".equals(status) || "STARTED".equals(status); }
     }
 
     /** Returns an immutable snapshot of all stored orders, including cancelled history. */
