@@ -3,6 +3,7 @@ package dev.boryaplus.order;
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.compat.CreatePressAdapter;
+import dev.boryaplus.compat.CreateMillstoneAdapter;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
@@ -45,6 +46,7 @@ public final class OrderExecutionMonitor {
         MinecraftServer server = event.getServer();
         BoryaWorldData data = BoryaWorldData.get(server);
         executeCreatePressJobs(server, data);
+        CreateMillstoneAdapter.tickJobs(server, data);
         if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0) {
             return;
         }
