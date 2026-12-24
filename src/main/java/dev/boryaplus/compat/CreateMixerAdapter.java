@@ -321,7 +321,9 @@ public final class CreateMixerAdapter {
             if (!(recipe instanceof Recipe<?> typedRecipe)
                     || typedRecipe.getIngredients().size() < inputs.size()
                     || !typedRecipe.getIngredients().stream().allMatch(ingredient ->
-                    inputs.stream().anyMatch(ingredient::test))) continue;
+                    inputs.stream().anyMatch(ingredient::test))
+                    || !inputs.stream().allMatch(input ->
+                    typedRecipe.getIngredients().stream().anyMatch(ingredient -> ingredient.test(input)))) continue;
             Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
             if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
             Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
@@ -723,7 +725,9 @@ public final class CreateMixerAdapter {
             if (!(recipe instanceof Recipe<?> typedRecipe)
                     || typedRecipe.getIngredients().size() < inputs.size()) continue;
             boolean allInputsMatch = typedRecipe.getIngredients().stream().allMatch(ingredient ->
-                    inputs.stream().anyMatch(ingredient::test));
+                    inputs.stream().anyMatch(ingredient::test))
+                    && inputs.stream().allMatch(input ->
+                    typedRecipe.getIngredients().stream().anyMatch(ingredient -> ingredient.test(input)));
             if (!allInputsMatch) continue;
             Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
             if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
