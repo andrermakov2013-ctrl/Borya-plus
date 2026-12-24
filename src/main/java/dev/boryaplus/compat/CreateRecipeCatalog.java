@@ -410,7 +410,8 @@ public final class CreateRecipeCatalog {
                     boolean allNeedsUsed = needs.values().stream().allMatch(need -> {
                         ResourceLocation id = ResourceLocation.tryParse(need.itemId());
                         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-                        return item != null && recipe.getIngredients().stream()
+                        return item != null && item.getDefaultInstance().getCraftingRemainingItem().isEmpty()
+                                && recipe.getIngredients().stream()
                                 .anyMatch(ingredient -> ingredient.test(item.getDefaultInstance()));
                     });
                     Object rawResults = holder.value().getClass().getMethod("getRollableResults").invoke(holder.value());
