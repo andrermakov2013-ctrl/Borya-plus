@@ -354,8 +354,18 @@ public final class CreateMixerAdapter {
                 continue;
             }
             IItemHandler items = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
-            if (items == null || items.getSlots() < 18) {
-                flagJob(server, data, job, borya, "Не удалось получить инвентарь Basin.");
+            IFluidHandler fluids = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, null);
+            if (items == null || items.getSlots() < 18 || fluids == null) {
+                flagJob(server, data, job, borya, "Не удалось получить штатные хранилища Basin.");
+                continue;
+            }
+            boolean unexpectedFluid = false;
+            for (int tank = 0; tank < fluids.getTanks(); tank++) {
+                if (!fluids.getFluidInTank(tank).isEmpty()) { unexpectedFluid = true; break; }
+            }
+            if (unexpectedFluid) {
+                flagJob(server, data, job, borya,
+                        "В резервуарах Basin появился неучтённый флюид. Автосбор остановлен.");
                 continue;
             }
             boolean badInput = false;
