@@ -816,6 +816,40 @@ public final class CreateRecipeCatalog {
         return destinations;
     }
 
+    /**
+     * Inserts into Borya's main bag and any supported nested Sophisticated Backpacks.
+     * Simulation is side-effect free; callers may safely preflight before extracting machine output.
+     */
+    public static int insertIntoBoryaBag(
+            net.donila.friend.entity.BoryaEntity borya, ItemStack stack, int requested, boolean simulate
+    ) {
+        if (borya == null || stack == null || stack.isEmpty() || requested < 1) return 0;
+        int amount = Math.min(requested, stack.getCount());
+        ItemStack remainder = stack.copyWithCount(amount);
+        List<DeliveryDestination> destinations = createBagDestinations(borya);
+        boolean usedSophisticatedBackpack = false;
+        for (DeliveryDestination destination : destinations) {
+            IItemHandler handler = destination.handler();
+            for (int slot = 0; slot < handler.getSlots() && !remainder.isEmpty(); slot++) {
+                int before = remainder.getCount();
+                remainder = handler.insertItem(slot, remainder, simulate);
+                if (destination.backpack() && remainder.getCount() < before) {
+                    usedSophisticatedBackpack = true;
+                }
+            }
+            if (remainder.isEmpty()) break;
+        }
+        int inserted = amount - remainder.getCount();
+        if (!simulate && usedSophisticatedBackpack && inserted > 0) {
+            IntegrationManager.recordUse(borya.getServer(), IntegrationManager.BACKPACKS);
+            IntegrationManager.awardSkillExperience(
+                    borya.getServer(), IntegrationManager.BACKPACKS, "capacity", 1);
+            IntegrationManager.awardSkillExperience(
+                    borya.getServer(), IntegrationManager.BACKPACKS, "logistics", 2);
+        }
+        return inserted;
+    }
+
     private static int countItems(List<DeliveryDestination> destinations, Item requestedItem) {
         long total = 0L;
         for (DeliveryDestination destination : destinations) {
