@@ -298,6 +298,50 @@ public final class CreateMixerAdapter {
         return false;
     }
 
+    private static boolean nativeBasinRecipeMatches(
+            Object basin, ServerLevel level, List<ItemStack> inputs,
+            String requiredOutputId, String requiredRecipeId
+    ) throws ReflectiveOperationException {
+        ClassLoader loader = CreateMixerAdapter.class.getClassLoader();
+        Class<?> basinClass = Class.forName(
+                "com.simibubi.create.content.processing.basin.BasinBlockEntity", false, loader);
+        Class<?> basinRecipeClass = Class.forName(
+                "com.simibubi.create.content.processing.basin.BasinRecipe", false, loader);
+        Method match = basinRecipeClass.getMethod("match", basinClass, Recipe.class);
+        Class<?> allTypesClass = Class.forName("com.simibubi.create.AllRecipeTypes", false, loader);
+        Object mixingType = allTypesClass.getField("MIXING").get(null);
+        Object rawType = allTypesClass.getMethod("getType").invoke(mixingType);
+        Object rawRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class)
+                .invoke(level.getRecipeManager(), rawType);
+        if (!(rawRecipes instanceof List<?> recipes)) return false;
+        for (Object rawHolder : recipes) {
+            if (!(rawHolder instanceof RecipeHolder<?> holder)
+                    || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
+            Object recipe = holder.value();
+            if (!(recipe instanceof Recipe<?> typedRecipe)
+                    || typedRecipe.getIngredients().size() != inputs.size()
+                    || !typedRecipe.getIngredients().stream().allMatch(ingredient ->
+                    inputs.stream().anyMatch(ingredient::test))) continue;
+            Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
+            if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
+            Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
+            if (rawFluidOutputs instanceof List<?> fluidResults && !fluidResults.isEmpty()) continue;
+            Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
+            if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) continue;
+            Object processingOutput = outputs.getFirst();
+            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                    .invoke(processingOutput)).floatValue();
+            if (chance < 1.0f) continue;
+            ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack")
+                    .invoke(processingOutput);
+            ResourceLocation outputId = output.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(output.getItem());
+            if (outputId == null || (requiredOutputId != null && !requiredOutputId.equals(outputId.toString())))
+                continue;
+            return Boolean.TRUE.equals(match.invoke(null, basin, recipe));
+        }
+        return false;
+    }
+
     private static boolean hasEmptyBasinOutputBuffer(Object basin) {
         if (basin == null) return false;
         try {
