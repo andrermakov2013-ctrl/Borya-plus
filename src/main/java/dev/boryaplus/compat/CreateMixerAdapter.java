@@ -487,7 +487,8 @@ public final class CreateMixerAdapter {
                     && outputCount + job.collectedOutputCount() < job.expectedOutputCount()
                     && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya, "Вход Basin исчез, но ожидаемый результат не найден полностью.");
-            } else if (!inputEmpty && !state.running() && level.getGameTime() - job.createdAt() >= 600L) {
+            } else if (!inputEmpty && !state.running() && "PENDING".equals(job.status())
+                    && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya, "Механический миксер не начал штатную обработку. Проверь нагрев и фильтр Basin.");
             } else if (!inputEmpty && state.running() && level.getGameTime() - job.createdAt() >= 24000L) {
                 flagJob(server, data, job, borya, "Цикл механического миксера выполняется слишком долго. Проверь механизм.");
