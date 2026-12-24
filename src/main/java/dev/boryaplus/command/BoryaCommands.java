@@ -852,23 +852,40 @@ public final class BoryaCommands {
         }
 
         CreateRecipeCatalog.MaterialNeed automaticNeed = null;
+        List<BoryaWorldData.CreateMixerIngredient> automaticMixerIngredients = List.of();
         String automaticStation = "PRESS";
-        if ((plan.pressingRecipe() || plan.millingRecipe() || plan.mixerRecipe()) && plan.materials().size() == 1) {
+        if (plan.mixerRecipe() && !plan.materials().isEmpty()
+                && plan.materials().size() <= 9 && plan.materials().stream().allMatch(need -> {
+                    ResourceLocation id = ResourceLocation.tryParse(need.itemId());
+                    return id != null && BuiltInRegistries.ITEM.containsKey(id)
+                            && need.amount() <= 64
+                            && BuiltInRegistries.ITEM.get(id).getDefaultInstance().getMaxStackSize() >= need.amount();
+                })) {
+            automaticMixerIngredients = plan.materials().stream()
+                    .map(need -> new BoryaWorldData.CreateMixerIngredient(need.itemId(), need.amount()))
+                    .toList();
+            automaticStation = "MIXER";
+        } else if ((plan.pressingRecipe() || plan.millingRecipe()) && plan.materials().size() == 1) {
             CreateRecipeCatalog.MaterialNeed candidate = plan.materials().get(0);
             ResourceLocation candidateId = ResourceLocation.tryParse(candidate.itemId());
             boolean stackFits = candidateId != null && BuiltInRegistries.ITEM.containsKey(candidateId)
                     && candidate.amount() <= 64
                     && BuiltInRegistries.ITEM.get(candidateId).getDefaultInstance().getMaxStackSize()
                     >= candidate.amount();
-            if (stackFits && data.canAddCreateProductionPlans(1)) {
+            if (stackFits) {
                 automaticNeed = candidate;
-                automaticStation = plan.mixerRecipe() ? "MIXER" : (plan.millingRecipe() ? "MILLSTONE" : "PRESS");
+                automaticStation = plan.millingRecipe() ? "MILLSTONE" : "PRESS";
             }
         }
 
         data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
         BoryaWorldData.CreateProductionPlan productionPlan = null;
-        if (automaticNeed != null) {
+        if (automaticStation.equals("MIXER") && !automaticMixerIngredients.isEmpty()) {
+            productionPlan = data.addCreateProductionPlan(
+                    player.getUUID(), player.getGameProfile().getName(), plan.recipeId(),
+                    output.toString(), automaticMixerIngredients,
+                    batches, automaticStation, source.getServer().overworld().getGameTime());
+        } else if (automaticNeed != null) {
             productionPlan = data.addCreateProductionPlan(
                     player.getUUID(), player.getGameProfile().getName(), plan.recipeId(),
                     output.toString(), automaticNeed.itemId(), automaticNeed.amount(),
