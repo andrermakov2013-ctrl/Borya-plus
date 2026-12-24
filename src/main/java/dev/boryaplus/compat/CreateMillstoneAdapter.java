@@ -38,6 +38,13 @@ public final class CreateMillstoneAdapter {
             ServerLevel level, ServerPlayer requester, BoryaEntity borya,
             int bagSlot, int requestedAmount
     ) {
+        return feedNearestMillstone(level, requester, borya, bagSlot, requestedAmount, null);
+    }
+
+    public static FeedResult feedNearestMillstone(
+            ServerLevel level, ServerPlayer requester, BoryaEntity borya,
+            int bagSlot, int requestedAmount, String requiredOutputId
+    ) {
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new FeedResult(false, 0, BlockPos.ZERO, "Create не установлен.");
         }
@@ -123,6 +130,10 @@ public final class CreateMillstoneAdapter {
         if (output == null) {
             return new FeedResult(false, 0, millstonePos,
                     "Автоподача принимает только рецепт с одним гарантированным предметным выходом без побочного предмета.");
+        }
+        if (requiredOutputId != null && !requiredOutputId.equals(output.itemId())) {
+            return new FeedResult(false, 0, millstonePos,
+                    "Мельница выдаёт другой предмет, чем указан в плане. Материалы не переданы.");
         }
         long expectedTotal = (long) amount * output.count();
         long outputCapacity = 0L;
