@@ -484,6 +484,20 @@ public final class BoryaWorldData extends SavedData {
         return order;
     }
 
+    /**
+     * Checks capacity for a complete recipe-material plan before any part of
+     * that plan is inserted. This prevents a nearly-full queue from accepting
+     * only the first few ingredients and leaving a misleading partial plan.
+     */
+    public boolean canAddCreateMaterialOrders(int count) {
+        if (count < 1) return false;
+        long openCount = createMaterialOrders.stream().filter(CreateMaterialOrder::isOpen).count();
+        int retainedCount = createMaterialOrders.size() >= MAX_STORED_ORDERS
+                ? (int) openCount : createMaterialOrders.size();
+        return openCount + count <= MAX_OPEN_ORDERS
+                && retainedCount + count <= MAX_STORED_ORDERS;
+    }
+
     /** Adds a typed, world-persistent request for a real Create-related material. */
     public CreateMaterialOrder addCreateMaterialOrder(UUID requesterId, String requesterName,
                                                        String itemId, int amount, long createdAt) {
