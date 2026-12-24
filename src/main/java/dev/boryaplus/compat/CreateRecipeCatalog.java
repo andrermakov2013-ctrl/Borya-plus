@@ -373,13 +373,13 @@ public final class CreateRecipeCatalog {
             try {
                 Class<?> pressingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.press.PressingRecipe", false, loader);
-                pressingRecipe = pressingRecipeClass.isInstance(holder.value());
+                pressingRecipe = pressingRecipeClass.isInstance(holder.value()) && recipe.getIngredients().size() == 1;
                 Class<?> millingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.millstone.MillingRecipe", false, loader);
                 Class<?> mixingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.mixer.MixingRecipe", false, loader);
                 if ((millingRecipeClass.isInstance(holder.value()) || mixingRecipeClass.isInstance(holder.value()))
-                        && needs.size() == 1) {
+                        && recipe.getIngredients().size() == 1 && needs.size() == 1) {
                     MaterialNeed onlyNeed = needs.values().iterator().next();
                     ResourceLocation inputId = ResourceLocation.tryParse(onlyNeed.itemId());
                     Item inputItem = inputId == null ? null : BuiltInRegistries.ITEM.getOptional(inputId).orElse(null);
