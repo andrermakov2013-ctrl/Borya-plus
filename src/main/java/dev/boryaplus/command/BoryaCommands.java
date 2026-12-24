@@ -810,8 +810,9 @@ public final class BoryaCommands {
             return 0;
         }
 
-        CreateRecipeCatalog.MaterialNeed autoPressNeed = null;
-        if (plan.pressingRecipe() && plan.materials().size() == 1) {
+        CreateRecipeCatalog.MaterialNeed automaticNeed = null;
+        String automaticStation = "PRESS";
+        if ((plan.pressingRecipe() || plan.millingRecipe()) && plan.materials().size() == 1) {
             CreateRecipeCatalog.MaterialNeed candidate = plan.materials().get(0);
             ResourceLocation candidateId = ResourceLocation.tryParse(candidate.itemId());
             boolean stackFits = candidateId != null && BuiltInRegistries.ITEM.containsKey(candidateId)
@@ -819,17 +820,18 @@ public final class BoryaCommands {
                     && BuiltInRegistries.ITEM.get(candidateId).getDefaultInstance().getMaxStackSize()
                     >= candidate.amount();
             if (stackFits && data.canAddCreateProductionPlans(1)) {
-                autoPressNeed = candidate;
+                automaticNeed = candidate;
+                automaticStation = plan.millingRecipe() ? "MILLSTONE" : "PRESS";
             }
         }
 
         data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
         BoryaWorldData.CreateProductionPlan productionPlan = null;
-        if (autoPressNeed != null) {
+        if (automaticNeed != null) {
             productionPlan = data.addCreateProductionPlan(
                     player.getUUID(), player.getGameProfile().getName(), plan.recipeId(),
-                    output.toString(), autoPressNeed.itemId(), autoPressNeed.amount(),
-                    batches, source.getServer().overworld().getGameTime());
+                    output.toString(), automaticNeed.itemId(), automaticNeed.amount(),
+                    batches, automaticStation, source.getServer().overworld().getGameTime());
         }
         int created = 0;
         for (CreateRecipeCatalog.MaterialNeed need : plan.materials()) {
@@ -858,12 +860,15 @@ public final class BoryaCommands {
             return 0;
         }
         String recipeId = plan.recipeId();
-        boolean willAutoPress = productionPlan != null;
+        boolean willAutoProcess = productionPlan != null;
+        String automaticStationName = productionPlan == null ? ""
+                : ("MILLSTONE".equals(productionPlan.stationType()) ? "мельницу" : "механический пресс");
         source.sendSuccess(() -> Component.literal(
                 "План сбора создан для " + batches + " циклов рецепта " + recipeId
                         + ". Сначала Боря проверит доступные Create Vault. Если там не хватит сырого железа, угля, лазурита, сырого золота или редстоуна, он может отправиться в свою шахту через оригинальную систему Бори. "
-                        + (willAutoPress
-                        ? "После сбора единственного ингредиента Боря сам подаст его в ближайший механический пресс и заберёт проверенный результат."
+                        + (willAutoProcess
+                        ? "После сбора единственного ингредиента Боря сам подаст его в ближайшую " + automaticStationName
+                                + " и заберёт проверенный результат."
                         : "Для остальных рецептов материалы будут собраны без автоматического запуска станков.")
         ), false);
         return created;
