@@ -165,10 +165,16 @@ Borya Plus проверяет наличие известных дополнит
   - Для безопасной автоматизации принимаются только рецепты с одним гарантированным предметным выходом (chance = 1), без побочного предмета и с выходом, отличным от входа. Рецепты со случайными/несколькими выходами отклоняются.
   - Задание сохраняется в SavedData; Боря проверяет штатный таймер мельницы и постепенно забирает только ожидаемый результат. Если он далеко или мешок заполнен, предметы остаются в выходных слотах мельницы.
   - GitHub Actions подтверждает компиляцию; фактическое поведение требует тестирования в Minecraft.
+- [x] Create: ручная подача в механический миксер и отслеживание результата через Basin.
+  - Команда: `/borya create mix <slot> <amount>`; `/borya create gather <output> <batches>` также создаёт автоматический план миксера для однозначного рецепта с одним предметным ингредиентом.
+  - Проверяются права доступа, вращение миксера, пустой Basin, пустые жидкостные резервуары и направление выхода вниз. После подачи вызывается штатная проверка `BasinRecipe.match`; сам рецепт выполняет MechanicalMixerBlockEntity.
+  - Поддерживаются только рецепты без жидкостных входов/выходов и с одним гарантированным предметным результатом. Многоингредиентные, случайные и жидкостные рецепты отклоняются.
+  - Задание сохраняется в SavedData; Боря ждёт завершения штатного цикла и постепенно забирает только ожидаемый результат из выходных слотов Basin.
+  - GitHub Actions подтверждает компиляцию; фактическое поведение требует тестирования в Minecraft.
 - [ ] Create: связать несколько станков и Basin в полноценные многоэтапные производственные цепочки с подтверждением каждого промежуточного результата.
   - Пресс обрабатывает ItemEntity через tryProcessInWorld(itemEntity, simulate): сначала обязательная симуляция рецепта, затем штатная обработка Create. Это отдельный путь от обработки через Basin.
   - Миксер и пресс используют BasinOperatingBlockEntity: рецепты выбираются по фактическому содержимому Basin и применяются штатным механизмом Create. Нельзя подменять это ручным запуском анимации или менять внутренние поля.
-  - Следующий этап реализации: подключить Basin и связать уже работающие адаптеры пресса/мельницы в последовательные цепочки. Для Basin отдельно учитывать жидкости и все ингредиенты.
+  - Следующий этап реализации: расширить Basin на многоингредиентные и жидкостные рецепты, затем связать адаптеры пресса, мельницы и миксера в последовательные цепочки.
   - Источник API: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
 - [ ] Sophisticated Backpacks: завершить поддержку API, вместимости, уровней и улучшений во всех задачах Бори.
 - [ ] Aeronautics: исследовать и завершить публичные API для конструкций, сидений и транспорта.
@@ -360,10 +366,16 @@ Adapters must safely disable themselves when a mod is absent. References to depe
   - For safe automation, only recipes with one guaranteed item output (chance = 1), no crafting remainder, and an output different from the input are accepted. Random and multi-output recipes are rejected.
   - The job is persisted in SavedData; Borya observes the native millstone timer and incrementally collects only the expected result. If he is away or his bag is full, items remain in the millstone output slots.
   - GitHub Actions confirms compilation; in-game behavior still needs validation.
+- [x] Create: manual mechanical-mixer input and output tracking through the Basin.
+  - Command: `/borya create mix <slot> <amount>`; `/borya create gather <output> <batches>` also creates an automatic mixer plan for an unambiguous recipe with one item ingredient.
+  - The adapter checks access permissions, mixer rotation, an empty Basin, empty fluid tanks, and downward output. After insertion it invokes Create's native `BasinRecipe.match`; MechanicalMixerBlockEntity performs the actual recipe.
+  - Only recipes without fluid inputs/outputs and with one guaranteed item result are supported. Multi-ingredient, random-output, and fluid recipes are rejected.
+  - The job is persisted in SavedData; Borya waits for the native cycle to finish and incrementally collects only the expected result from Basin output slots.
+  - GitHub Actions confirms compilation; in-game behavior still needs validation.
 - [ ] Create: connect multiple machines and Basin into complete multi-stage production chains, verifying every intermediate result.
   - The press processes ItemEntity inputs through tryProcessInWorld(itemEntity, simulate): recipe simulation is mandatory before invoking Create's native processing path. This is separate from Basin processing.
   - The mixer and press use BasinOperatingBlockEntity: recipes are selected from the Basin's actual contents and applied through Create's native processing flow. Do not fake the animation or mutate internal fields to start a job.
-  - Next implementation stage: connect Basin processing and link the existing press/millstone adapters into sequential chains. Basin processing must account for fluids and every recipe ingredient.
+  - Next implementation stage: extend Basin support to multi-ingredient and fluid recipes, then link the press, millstone, and mixer adapters into sequential production chains.
   - API source: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
 - [ ] Sophisticated Backpacks: finish API, capacity, level, and upgrade support across Borya's tasks.
 - [ ] Aeronautics: investigate and complete public APIs for structures, seats, and transport.
