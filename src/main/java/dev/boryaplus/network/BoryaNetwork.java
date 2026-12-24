@@ -147,6 +147,37 @@ public final class BoryaNetwork {
                 })
                 .toList();
         int openOrderCount = worldData.getOpenOrders().size();
+        List<BoryaTabletStatePayload.CreatePlanView> createPlanRows = worldData.getCreateProductionPlans().stream()
+                .sorted(Comparator.comparingInt((BoryaWorldData.CreateProductionPlan plan) -> switch (plan.status()) {
+                    case "PENDING", "PRESSING" -> 0;
+                    case "NEEDS_ATTENTION" -> 1;
+                    case "COMPLETED" -> 2;
+                    default -> 3;
+                }).thenComparing(Comparator.comparingLong(BoryaWorldData.CreateProductionPlan::id).reversed()))
+                .limit(4)
+                .map(plan -> {
+                    String status = switch (plan.status()) {
+                        case "PENDING" -> "Ожидает материалов";
+                        case "PRESSING" -> "В механическом прессе";
+                        case "COMPLETED" -> "Готово";
+                        case "NEEDS_ATTENTION" -> "Нужна проверка";
+                        case "CANCELLED" -> "Отменён";
+                        default -> plan.status();
+                    };
+                    int progress = switch (plan.status()) {
+                        case "PRESSING" -> 70;
+                        case "COMPLETED" -> 100;
+                        default -> 0;
+                    };
+                    String inputName = tabletItemName(plan.inputItemId());
+                    String outputName = tabletItemName(plan.outputItemId());
+                    String notice = plan.lastNotice();
+                    if (notice.length() > 96) notice = notice.substring(0, 95) + "…";
+                    return new BoryaTabletStatePayload.CreatePlanView(
+                            plan.id(), status, plan.inputAmount() + " × " + inputName,
+                            outputName, notice, progress);
+                })
+                .toList();
 
         List<BoryaTabletStatePayload.IntegrationView> integrationRows = IntegrationManager.definitions().stream()
                 .map(definition -> {
@@ -268,7 +299,8 @@ public final class BoryaNetwork {
                     BoryaTabletStatePayload.missing(
                             viewerIsOwner, openOrderCount, orderRows, List.of(), integrationRows,
                             createSnapshot.installed(), createSnapshot.available(), createSnapshot.totalRecipes(),
-                            createSnapshot.message(), createRows, createSnapshot.stationCount(), createStationRows
+                            createSnapshot.message(), createRows, createSnapshot.stationCount(), createStationRows,
+                            createPlanRows
                     )
             );
             return;
@@ -338,9 +370,18 @@ public final class BoryaNetwork {
                 createSnapshot.message(),
                 createRows,
                 createSnapshot.stationCount(),
-                createStationRows
+                createStationRows,
+                createPlanRows
         );
         PacketDistributor.sendToPlayer(player, snapshot);
+    }
+
+    private static String tabletItemName(String rawItemId) {
+        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(rawItemId);
+        if (id == null) return rawItemId;
+        return BuiltInRegistries.ITEM.getOptional(id)
+                .map(item -> item.getDescription().getString())
+                .orElse(rawItemId);
     }
 
     private static BoryaEntity findBorya(ServerPlayer player) {
