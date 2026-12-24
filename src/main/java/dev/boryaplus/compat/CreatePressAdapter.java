@@ -1,5 +1,6 @@
 package dev.boryaplus.compat;
 
+import dev.boryaplus.data.BoryaWorldData;
 import net.donila.friend.entity.BoryaEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -10,23 +11,27 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Optional Create mechanical-press bridge.
  *
- * The adapter asks Create's own press block entity to simulate its native
- * world-item recipe check, then places a real ItemEntity beneath the press.
- * Create's PressingBehaviour remains responsible for starting and completing
- * the processing cycle. No Create internals or timers are mutated.
+ * Inputs are submitted as individual ItemEntities so Create can process them
+ * with its native per-entity path. Each entity is linked to a persistent job.
+ * The adapter never changes Create's processing fields or timers.
  */
 public final class CreatePressAdapter {
     private static final ResourceLocation PRESS_ID =
             ResourceLocation.fromNamespaceAndPath("create", "mechanical_press");
     private static final int SEARCH_RADIUS = 12;
     private static final int VERTICAL_RANGE = 6;
-    private static final int PICKUP_DELAY_TICKS = 300;
+    private static final int PICKUP_DELAY_TICKS = 32767;
 
     private CreatePressAdapter() {
     }
@@ -59,8 +64,6 @@ public final class CreatePressAdapter {
                     "Боря и заказчик должны находиться не дальше 8 блоков от пресса.");
         }
 
-        // Create scans grounded item entities in the air block immediately
-        // below the press. The block two levels below must support the item.
         BlockPos itemSpace = pressPos.below();
         BlockPos supportPos = pressPos.below(2);
         ResourceLocation supportId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(supportPos).getBlock());
@@ -80,6 +83,20 @@ public final class CreatePressAdapter {
         if (pressEntity == null) {
             return new FeedResult(false, 0, pressPos, "У пресса нет доступного блока-объекта.");
         }
+        PressState pressState = readPressState(pressEntity);
+        if (pressState == PressState.UNKNOWN) {
+            return new FeedResult(false, 0, pressPos,
+                    "Не удалось проверить состояние пресса. Предметы не переданы.");
+        }
+        if (pressState == PressState.RUNNING) {
+            return new FeedResult(false, 0, pressPos,
+                    "Пресс уже выполняет другой цикл. Дождись его завершения.");
+        }
+        AABB processingArea = new AABB(pressPos.below()).deflate(0.125);
+        if (!level.getEntitiesOfClass(ItemEntity.class, processingArea).isEmpty()) {
+            return new FeedResult(false, 0, pressPos,
+                    "Под прессом уже лежат предметы. Сначала освободи зону обработки.");
+        }
 
         Container bag = borya.bag();
         if (bagSlot >= bag.getContainerSize()) {
@@ -91,24 +108,35 @@ public final class CreatePressAdapter {
         }
 
         int amount = Math.min(requestedAmount, stored.getCount());
-        ItemStack offered = stored.copy();
-        offered.setCount(amount);
-        double x = itemSpace.getX() + 0.5;
-        double y = itemSpace.getY() + 0.05;
-        double z = itemSpace.getZ() + 0.5;
-        ItemEntity probe = new ItemEntity(level, x, y, z, offered.copy());
-
+        ItemStack oneInput = stored.copyWithCount(1);
+        String inputItemId = BuiltInRegistries.ITEM.getKey(oneInput.getItem()).toString();
+        String expectedOutputId;
         try {
-            Method simulate = pressEntity.getClass().getMethod("tryProcessInWorld", ItemEntity.class, boolean.class);
+            Method simulate = pressEntity.getClass().getMethod(
+                    "tryProcessInWorld", ItemEntity.class, boolean.class);
+            ItemEntity probe = new ItemEntity(level,
+                    itemSpace.getX() + 0.5, itemSpace.getY() + 0.05, itemSpace.getZ() + 0.5,
+                    oneInput.copy());
             Object accepted = simulate.invoke(pressEntity, probe, true);
             if (!Boolean.TRUE.equals(accepted)) {
                 return new FeedResult(false, 0, pressPos,
                         "Пресс не знает рецепт для этого предмета. Материалы остались в мешке Бори.");
             }
+            expectedOutputId = resolveSingleOutputId(pressEntity, oneInput);
+            if (expectedOutputId == null) {
+                return new FeedResult(false, 0, pressPos,
+                        "У рецепта нет одного однозначного результата для безопасного отслеживания. Предметы не переданы.");
+            }
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new FeedResult(false, 0, pressPos,
                     "Не удалось безопасно проверить рецепт пресса ("
                             + error.getClass().getSimpleName() + ").");
+        }
+
+        BoryaWorldData data = BoryaWorldData.get(level.getServer());
+        if (!data.canAddCreatePressJobs(amount)) {
+            return new FeedResult(false, 0, pressPos,
+                    "В очереди недостаточно места для отслеживания всех предметов. Мешок не изменён.");
         }
 
         ItemStack current = bag.getItem(bagSlot);
@@ -118,11 +146,30 @@ public final class CreatePressAdapter {
                     "Содержимое мешка изменилось во время проверки. Предметы не переданы.");
         }
 
-        ItemEntity input = new ItemEntity(level, x, y, z, offered.copy());
-        input.setPickUpDelay(PICKUP_DELAY_TICKS);
-        if (!level.addFreshEntity(input)) {
-            return new FeedResult(false, 0, pressPos,
-                    "Не удалось разместить предмет под прессом. Мешок не изменён.");
+        double x = itemSpace.getX() + 0.5;
+        double y = itemSpace.getY() + 0.05;
+        double z = itemSpace.getZ() + 0.5;
+        List<ItemEntity> spawned = new ArrayList<>();
+        List<Long> jobIds = new ArrayList<>();
+        for (int i = 0; i < amount; i++) {
+            ItemEntity input = new ItemEntity(level, x, y, z, oneInput.copy());
+            input.setPickUpDelay(PICKUP_DELAY_TICKS);
+            if (!level.addFreshEntity(input)) {
+                rollback(level, data, spawned, jobIds);
+                return new FeedResult(false, 0, pressPos,
+                        "Не удалось разместить все предметы под прессом. Мешок не изменён.");
+            }
+            spawned.add(input);
+            BoryaWorldData.CreatePressJob job = data.addCreatePressJob(
+                    requester.getUUID(), level.dimension().location().toString(),
+                    pressPos.getX(), pressPos.getY(), pressPos.getZ(),
+                    input.getUUID(), inputItemId, expectedOutputId, level.getGameTime());
+            if (job == null) {
+                rollback(level, data, spawned, jobIds);
+                return new FeedResult(false, 0, pressPos,
+                        "Не удалось зарегистрировать все циклы пресса. Предметы возвращены в мешок.");
+            }
+            jobIds.add(job.id());
         }
 
         ItemStack remaining = current.copy();
@@ -135,7 +182,56 @@ public final class CreatePressAdapter {
                 level.getServer(), IntegrationManager.CREATE, "mechanisms", 1);
 
         return new FeedResult(true, amount, pressPos,
-                "Боря передал предметы прессу. Дальше цикл обработки выполняет сам Create.");
+                "Боря передал " + amount + " предмет(ов) прессу. Готовый результат будет проверен и собран отдельно.");
+    }
+
+    private static void rollback(ServerLevel level, BoryaWorldData data,
+                                 List<ItemEntity> spawned, List<Long> jobIds) {
+        for (ItemEntity entity : spawned) {
+            entity.discard();
+        }
+        for (long jobId : jobIds) {
+            data.cancelCreatePressJob(jobId);
+        }
+    }
+
+    private static String resolveSingleOutputId(Object pressEntity, ItemStack input)
+            throws ReflectiveOperationException {
+        Method getRecipe = pressEntity.getClass().getMethod("getRecipe", ItemStack.class);
+        Object rawOptional = getRecipe.invoke(pressEntity, input);
+        if (!(rawOptional instanceof Optional<?> optional) || optional.isEmpty()) return null;
+        Object holder = optional.get();
+        Method value = holder.getClass().getMethod("value");
+        Object recipe = value.invoke(holder);
+        Method getOutputs = recipe.getClass().getMethod("getRollableResultsAsItemStacks");
+        Object rawOutputs = getOutputs.invoke(recipe);
+        if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1
+                || !(outputs.getFirst() instanceof ItemStack output) || output.isEmpty()) {
+            return null;
+        }
+        ResourceLocation inputId = BuiltInRegistries.ITEM.getKey(input.getItem());
+        ResourceLocation outputId = BuiltInRegistries.ITEM.getKey(output.getItem());
+        if (inputId == null || outputId == null || inputId.equals(outputId)) return null;
+        return outputId.toString();
+    }
+
+    public static PressState readPressState(ServerLevel level, BlockPos pressPos) {
+        if (level == null || pressPos == null || !level.isLoaded(pressPos)) return PressState.UNKNOWN;
+        Object pressEntity = level.getBlockEntity(pressPos);
+        if (pressEntity == null) return PressState.UNKNOWN;
+        return readPressState(pressEntity);
+    }
+
+    private static PressState readPressState(Object pressEntity) {
+        try {
+            Method getBehaviour = pressEntity.getClass().getMethod("getPressingBehaviour");
+            Object behaviour = getBehaviour.invoke(pressEntity);
+            if (behaviour == null) return PressState.UNKNOWN;
+            Field running = behaviour.getClass().getField("running");
+            return running.getBoolean(behaviour) ? PressState.RUNNING : PressState.IDLE;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return PressState.UNKNOWN;
+        }
     }
 
     private static BlockPos findNearestPress(
@@ -165,6 +261,12 @@ public final class CreatePressAdapter {
             }
         }
         return nearest;
+    }
+
+    public enum PressState {
+        RUNNING,
+        IDLE,
+        UNKNOWN
     }
 
     public record FeedResult(boolean success, int inserted, BlockPos pressPos, String message) {
