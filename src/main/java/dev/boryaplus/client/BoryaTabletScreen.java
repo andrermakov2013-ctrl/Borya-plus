@@ -430,7 +430,7 @@ public final class BoryaTabletScreen extends Screen {
             graphics.drawString(this.font, station.status(),
                     left + 25, stationY + 22, 0xFFB7B0A3, false);
         }
-        graphics.drawString(this.font, "Автоподача доступна для простых рецептов пресса, мельницы и миксера.",
+        graphics.drawString(this.font, "Автоподача: пресс, мельница и миксер.",
                 left + 25, top + 199, 0xFFB7B0A3, false);
     }
 
