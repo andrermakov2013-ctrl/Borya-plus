@@ -117,6 +117,7 @@ public final class OrderExecutionMonitor {
             return;
         }
 
+        boolean explainedBlocker = false;
         for (BoryaWorldData.CreateMaterialOrder order : data.getCreateMaterialOrders()) {
             if (!order.isOpen()) continue;
             ServerPlayer requester = server.getPlayerList().getPlayer(order.requesterId());
@@ -128,7 +129,12 @@ public final class OrderExecutionMonitor {
             CreateRecipeCatalog.TransferResult result = CreateRecipeCatalog.deliverFromNearbyVaults(
                     level, borya.blockPosition(), requester, borya, order.itemId(), order.amount());
             if (!result.success()) {
-                data.updateCreateMaterialOrderNotice(order.id(), result.message());
+                boolean noticeChanged = data.updateCreateMaterialOrderNotice(order.id(), result.message());
+                if (noticeChanged && !explainedBlocker) {
+                    borya.bubble().сказать("Пока не могу выполнить заказ Create #" + order.id()
+                            + ". " + result.message());
+                    explainedBlocker = true;
+                }
                 continue;
             }
             if (!data.completeCreateMaterialOrder(order.id())) continue;
