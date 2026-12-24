@@ -53,11 +53,13 @@ public final class BoryaWorldData extends SavedData {
     private final List<OrderRecord> orders = new ArrayList<>();
     private final List<CreateMaterialOrder> createMaterialOrders = new ArrayList<>();
     private final List<CreatePressJob> createPressJobs = new ArrayList<>();
+    private final List<CreateMillstoneJob> createMillstoneJobs = new ArrayList<>();
     private final List<CreateProductionPlan> createProductionPlans = new ArrayList<>();
     private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
     private long nextOrderId = 1L;
     private long nextCreateMaterialOrderId = 1L;
     private long nextCreatePressJobId = 1L;
+    private long nextCreateMillstoneJobId = 1L;
     private long nextCreateProductionPlanId = 1L;
 
     public static BoryaWorldData get(MinecraftServer server) {
@@ -166,6 +168,18 @@ public final class BoryaWorldData extends SavedData {
                 // Ignore malformed press jobs without preventing world load.
             }
         }
+        data.nextCreateMillstoneJobId = Math.max(1L, tag.getLong("NextCreateMillstoneJobId"));
+        ListTag createMillstoneList = tag.getList("CreateMillstoneJobs", Tag.TAG_COMPOUND);
+        for (int i = 0; i < createMillstoneList.size()
+                && data.createMillstoneJobs.size() < MAX_STORED_ORDERS; i++) {
+            try {
+                CreateMillstoneJob job = CreateMillstoneJob.load(createMillstoneList.getCompound(i));
+                data.createMillstoneJobs.add(job);
+                data.nextCreateMillstoneJobId = Math.max(data.nextCreateMillstoneJobId, job.id() + 1L);
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed millstone jobs without preventing world load.
+            }
+        }
         data.nextCreateProductionPlanId = Math.max(1L, tag.getLong("NextCreateProductionPlanId"));
         ListTag productionPlanList = tag.getList("CreateProductionPlans", Tag.TAG_COMPOUND);
         for (int i = 0; i < productionPlanList.size()
@@ -227,6 +241,10 @@ public final class BoryaWorldData extends SavedData {
         ListTag createPressList = new ListTag();
         createPressJobs.forEach(job -> createPressList.add(job.save()));
         tag.put("CreatePressJobs", createPressList);
+        tag.putLong("NextCreateMillstoneJobId", nextCreateMillstoneJobId);
+        ListTag createMillstoneList = new ListTag();
+        createMillstoneJobs.forEach(job -> createMillstoneList.add(job.save()));
+        tag.put("CreateMillstoneJobs", createMillstoneList);
         tag.putLong("NextCreateProductionPlanId", nextCreateProductionPlanId);
         ListTag productionPlanList = new ListTag();
         createProductionPlans.forEach(plan -> productionPlanList.add(plan.save()));
@@ -765,6 +783,77 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    public boolean canAddCreateMillstoneJobs(int count) {
+        if (count < 1) return false;
+        long openCount = createMillstoneJobs.stream().filter(CreateMillstoneJob::isOpen).count();
+        int retainedCount = createMillstoneJobs.size() >= MAX_STORED_ORDERS
+                ? (int) openCount : createMillstoneJobs.size();
+        return openCount + count <= MAX_OPEN_ORDERS
+                && retainedCount + count <= MAX_STORED_ORDERS;
+    }
+
+    public CreateMillstoneJob addCreateMillstoneJob(UUID requesterId, String dimensionId,
+                                                     int x, int y, int z, String inputItemId,
+                                                     String outputItemId, int amount,
+                                                     int outputCountPerInput, long createdAt) {
+        if (requesterId == null || ResourceLocation.tryParse(dimensionId) == null
+                || ResourceLocation.tryParse(inputItemId) == null
+                || ResourceLocation.tryParse(outputItemId) == null
+                || amount < 1 || amount > 64 || outputCountPerInput < 1 || outputCountPerInput > 64
+                || (long) amount * outputCountPerInput > 4096L || !canAddCreateMillstoneJobs(1)) return null;
+        if (createMillstoneJobs.size() >= MAX_STORED_ORDERS) {
+            createMillstoneJobs.removeIf(job -> !job.isOpen());
+        }
+        CreateMillstoneJob job = new CreateMillstoneJob(nextCreateMillstoneJobId++, requesterId,
+                dimensionId, x, y, z, inputItemId, outputItemId, amount,
+                outputCountPerInput, Math.max(0L, createdAt), "PENDING");
+        createMillstoneJobs.add(job);
+        setDirty();
+        return job;
+    }
+
+    public List<CreateMillstoneJob> getCreateMillstoneJobs() {
+        return List.copyOf(createMillstoneJobs);
+    }
+
+    public boolean markCreateMillstoneJobRunning(long jobId) {
+        CreateMillstoneJob job = findCreateMillstoneJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        if (!"RUNNING".equals(job.status)) {
+            job.status = "RUNNING";
+            setDirty();
+        }
+        return true;
+    }
+
+    public boolean recordCreateMillstoneOutputCollected(long jobId, int amount) {
+        CreateMillstoneJob job = findCreateMillstoneJob(jobId);
+        if (job == null || !job.isOpen() || amount < 1) return false;
+        int updated = Math.min(job.expectedOutputCount(), job.collectedOutputCount + amount);
+        if (updated == job.collectedOutputCount) return false;
+        job.collectedOutputCount = updated;
+        setDirty();
+        return true;
+    }
+
+    public boolean completeCreateMillstoneJob(long jobId) {
+        CreateMillstoneJob job = findCreateMillstoneJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "COMPLETED";
+        job.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
+    public boolean flagCreateMillstoneJobNeedsAttention(long jobId, String notice) {
+        CreateMillstoneJob job = findCreateMillstoneJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "NEEDS_ATTENTION";
+        job.lastNotice = safeCreateOrderNotice(notice);
+        setDirty();
+        return true;
+    }
+
     public boolean canAddCreateProductionPlans(int count) {
         if (count < 1) return false;
         long openCount = createProductionPlans.stream().filter(CreateProductionPlan::isOpen).count();
@@ -875,6 +964,10 @@ public final class BoryaWorldData extends SavedData {
         plan.status = "CANCELLED";
         setDirty();
         return true;
+    }
+
+    private CreateMillstoneJob findCreateMillstoneJob(long jobId) {
+        return createMillstoneJobs.stream().filter(job -> job.id() == jobId).findFirst().orElse(null);
     }
 
     private CreateProductionPlan findCreateProductionPlan(long planId) {
@@ -988,6 +1081,95 @@ public final class BoryaWorldData extends SavedData {
         public boolean sawRunning() { return sawRunning; }
         public String lastNotice() { return lastNotice; }
         public boolean isOpen() { return "PENDING".equals(status) || "STARTED".equals(status); }
+    }
+
+    public static final class CreateMillstoneJob {
+        private final long id;
+        private final UUID requesterId;
+        private final String dimensionId;
+        private final int x;
+        private final int y;
+        private final int z;
+        private final String inputItemId;
+        private final String outputItemId;
+        private final int amount;
+        private final int outputCountPerInput;
+        private final long createdAt;
+        private String status;
+        private int collectedOutputCount;
+        private String lastNotice = "";
+
+        private CreateMillstoneJob(long id, UUID requesterId, String dimensionId,
+                                   int x, int y, int z, String inputItemId, String outputItemId,
+                                   int amount, int outputCountPerInput, long createdAt, String status) {
+            this.id = Math.max(1L, id);
+            this.requesterId = requesterId;
+            this.dimensionId = dimensionId;
+            this.x = x; this.y = y; this.z = z;
+            this.inputItemId = inputItemId;
+            this.outputItemId = outputItemId;
+            this.amount = Math.max(1, Math.min(64, amount));
+            this.outputCountPerInput = Math.max(1, Math.min(64, outputCountPerInput));
+            this.createdAt = Math.max(0L, createdAt);
+            this.status = switch (status) {
+                case "RUNNING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
+                default -> "PENDING";
+            };
+        }
+
+        private static CreateMillstoneJob load(CompoundTag tag) {
+            UUID requester = UUID.fromString(tag.getString("Requester"));
+            String dimension = tag.getString("Dimension");
+            String input = tag.getString("InputItem");
+            String output = tag.getString("OutputItem");
+            int amount = tag.getInt("Amount");
+            int outputCount = tag.getInt("OutputCountPerInput");
+            if (ResourceLocation.tryParse(dimension) == null || ResourceLocation.tryParse(input) == null
+                    || ResourceLocation.tryParse(output) == null || amount < 1 || amount > 64
+                    || outputCount < 1 || outputCount > 64 || (long) amount * outputCount > 4096L) {
+                throw new IllegalArgumentException("Invalid Create millstone job");
+            }
+            CreateMillstoneJob job = new CreateMillstoneJob(tag.getLong("Id"), requester, dimension,
+                    tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), input, output,
+                    amount, outputCount, tag.getLong("CreatedAt"), tag.getString("Status"));
+            job.collectedOutputCount = Math.max(0, Math.min(job.expectedOutputCount(), tag.getInt("CollectedOutputCount")));
+            job.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
+            return job;
+        }
+
+        private CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Id", id);
+            tag.putString("Requester", requesterId.toString());
+            tag.putString("Dimension", dimensionId);
+            tag.putInt("X", x); tag.putInt("Y", y); tag.putInt("Z", z);
+            tag.putString("InputItem", inputItemId);
+            tag.putString("OutputItem", outputItemId);
+            tag.putInt("Amount", amount);
+            tag.putInt("OutputCountPerInput", outputCountPerInput);
+            tag.putLong("CreatedAt", createdAt);
+            tag.putString("Status", status);
+            tag.putInt("CollectedOutputCount", collectedOutputCount);
+            tag.putString("Notice", lastNotice);
+            return tag;
+        }
+
+        public long id() { return id; }
+        public UUID requesterId() { return requesterId; }
+        public String dimensionId() { return dimensionId; }
+        public int x() { return x; }
+        public int y() { return y; }
+        public int z() { return z; }
+        public String inputItemId() { return inputItemId; }
+        public String outputItemId() { return outputItemId; }
+        public int amount() { return amount; }
+        public int outputCountPerInput() { return outputCountPerInput; }
+        public int expectedOutputCount() { return amount * outputCountPerInput; }
+        public int collectedOutputCount() { return collectedOutputCount; }
+        public long createdAt() { return createdAt; }
+        public String status() { return status; }
+        public String lastNotice() { return lastNotice; }
+        public boolean isOpen() { return "PENDING".equals(status) || "RUNNING".equals(status); }
     }
 
     public static final class CreateProductionPlan {
