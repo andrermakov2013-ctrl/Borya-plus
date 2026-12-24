@@ -36,7 +36,8 @@ public record BoryaTabletStatePayload(
         String createMessage,
         List<CreateRecipeView> createRecipes,
         int createStationCount,
-        List<CreateStationView> createStations
+        List<CreateStationView> createStations,
+        List<CreatePlanView> createPlans
 ) implements CustomPacketPayload {
     public static final Type<BoryaTabletStatePayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath("boryaplus", "tablet_state")
@@ -57,6 +58,7 @@ public record BoryaTabletStatePayload(
         createRecipes = createRecipes == null ? List.of() : List.copyOf(createRecipes);
         createStationCount = Math.max(0, createStationCount);
         createStations = createStations == null ? List.of() : List.copyOf(createStations);
+        createPlans = createPlans == null ? List.of() : List.copyOf(createPlans);
         openOrderCount = Math.max(0, openOrderCount);
     }
 
@@ -64,13 +66,14 @@ public record BoryaTabletStatePayload(
             boolean viewerIsOwner, int openOrderCount, List<OrderView> orders, List<SupplyView> supplies,
             List<IntegrationView> integrations, boolean createInstalled, boolean createAvailable,
             int createRecipeCount, String createMessage, List<CreateRecipeView> createRecipes,
-            int createStationCount, List<CreateStationView> createStations) {
+            int createStationCount, List<CreateStationView> createStations,
+            List<CreatePlanView> createPlans) {
         return new BoryaTabletStatePayload(
                 false, viewerIsOwner, false, "", "", "", 0, 0, 0,
                 0.0F, 20.0F, 0.0F, 0.0F, 0, 0, List.of(),
                 openOrderCount, orders, supplies, integrations,
                 createInstalled, createAvailable, createRecipeCount, createMessage, createRecipes,
-                createStationCount, createStations
+                createStationCount, createStations, createPlans
         );
     }
 
@@ -158,6 +161,17 @@ public record BoryaTabletStatePayload(
             buffer.writeVarInt(station.z());
             buffer.writeUtf(station.status(), 48);
         }
+        int planSize = Math.min(this.createPlans.size(), 4);
+        buffer.writeVarInt(planSize);
+        for (int i = 0; i < planSize; i++) {
+            CreatePlanView plan = this.createPlans.get(i);
+            buffer.writeLong(plan.id());
+            buffer.writeUtf(plan.status(), 48);
+            buffer.writeUtf(plan.input(), 64);
+            buffer.writeUtf(plan.output(), 64);
+            buffer.writeUtf(plan.notice(), 96);
+            buffer.writeVarInt(plan.progress());
+        }
     }
 
     private static BoryaTabletStatePayload read(RegistryFriendlyByteBuf buffer) {
@@ -241,12 +255,19 @@ public record BoryaTabletStatePayload(
                     buffer.readUtf(48)
             ));
         }
+        int planSize = Math.max(0, Math.min(4, buffer.readVarInt()));
+        List<CreatePlanView> createPlans = new ArrayList<>(planSize);
+        for (int i = 0; i < planSize; i++) {
+            createPlans.add(new CreatePlanView(
+                    buffer.readLong(), buffer.readUtf(48), buffer.readUtf(64),
+                    buffer.readUtf(64), buffer.readUtf(96), buffer.readVarInt()));
+        }
         return new BoryaTabletStatePayload(
                 present, owner, order, activity, currentCraftItem, dimension, x, y, z,
                 health, maxHealth, satiety, energy, occupied, total,
                 materials, openOrderCount, orders, supplies, integrations,
                 createInstalled, createAvailable, createRecipeCount, createMessage, createRecipes,
-                createStationCount, createStations
+                createStationCount, createStations, createPlans
         );
     }
 
@@ -298,6 +319,18 @@ public record BoryaTabletStatePayload(
             inputs = inputs == null ? "" : inputs;
             outputs = outputs == null ? "" : outputs;
             details = details == null ? "" : details;
+        }
+    }
+
+    public record CreatePlanView(long id, String status, String input, String output,
+                                 String notice, int progress) {
+        public CreatePlanView {
+            id = Math.max(0L, id);
+            status = status == null ? "" : status;
+            input = input == null ? "" : input;
+            output = output == null ? "" : output;
+            notice = notice == null ? "" : notice;
+            progress = Math.max(0, Math.min(100, progress));
         }
     }
 
