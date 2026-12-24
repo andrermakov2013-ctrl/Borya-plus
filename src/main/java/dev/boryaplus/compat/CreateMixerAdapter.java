@@ -304,10 +304,7 @@ public final class CreateMixerAdapter {
     private static boolean hasEmptyBasinOutputBuffer(Object basin) {
         if (basin == null) return false;
         try {
-            Field outputBuffer = basin.getClass().getDeclaredField("spoutputBuffer");
-            if (!outputBuffer.trySetAccessible()) return false;
-            Object raw = outputBuffer.get(basin);
-            return raw instanceof List<?> outputs && outputs.isEmpty();
+            return Boolean.TRUE.equals(basin.getClass().getMethod("canContinueProcessing").invoke(basin));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return false;
         }
