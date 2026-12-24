@@ -320,14 +320,8 @@ public final class CreateMixerAdapter {
             Object direction = BlockState.class.getMethod("getValue", Property.class).invoke(state, property);
             if (direction != net.minecraft.core.Direction.DOWN) return false;
 
-            // Basin sends outputs to an inventory/handler below it when one exists.
-            // Require a plain support block so the tracked result remains in Basin output slots.
-            BlockPos outputPos = basinPos.below();
-            if (!level.isLoaded(outputPos) || level.getBlockEntity(outputPos) != null) return false;
-            if (level.getCapability(Capabilities.ItemHandler.BLOCK, outputPos,
-                    net.minecraft.core.Direction.UP) != null) return false;
-            return level.getCapability(Capabilities.FluidHandler.BLOCK, outputPos,
-                    net.minecraft.core.Direction.UP) == null;
+            // With FACING=DOWN Create keeps item outputs in the Basin output inventory.
+            return true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return false;
         }
@@ -354,8 +348,7 @@ public final class CreateMixerAdapter {
                     if (!level.isLoaded(cursor) || !requester.mayInteract(level, cursor)
                             || !BASIN_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(cursor).getBlock()))) continue;
                     BlockPos mixerPos = cursor.above(2);
-                    if (!level.isLoaded(mixerPos) || !level.isLoaded(cursor.below())
-                            || !requester.mayInteract(level, mixerPos)
+                    if (!level.isLoaded(mixerPos) || !requester.mayInteract(level, mixerPos)
                             || !MIXER_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(mixerPos).getBlock()))
                             || level.getBlockEntity(cursor) == null || level.getBlockEntity(mixerPos) == null
                             || !hasDownwardOutput(level, cursor)) continue;
