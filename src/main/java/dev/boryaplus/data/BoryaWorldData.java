@@ -831,15 +831,15 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
-    public boolean completeCreateProductionPlanForPressJob(long pressJobId) {
+    public long completeCreateProductionPlanForPressJob(long pressJobId) {
         CreateProductionPlan plan = createProductionPlans.stream()
                 .filter(candidate -> candidate.isOpen() && candidate.pressJobId == pressJobId)
                 .findFirst().orElse(null);
-        if (plan == null) return false;
+        if (plan == null) return 0L;
         plan.status = "COMPLETED";
         plan.lastNotice = "";
         setDirty();
-        return true;
+        return plan.id();
     }
 
     public boolean flagCreateProductionPlanForPressJob(long pressJobId, String notice) {
@@ -856,7 +856,7 @@ public final class BoryaWorldData extends SavedData {
     public boolean cancelCreateProductionPlan(long planId, UUID actorId) {
         if (actorId == null) return false;
         CreateProductionPlan plan = findCreateProductionPlan(planId);
-        if (plan == null || !plan.isOpen() || !plan.requesterId.equals(actorId)) return false;
+        if (plan == null || !"PENDING".equals(plan.status) || !plan.requesterId.equals(actorId)) return false;
         plan.status = "CANCELLED";
         setDirty();
         return true;
