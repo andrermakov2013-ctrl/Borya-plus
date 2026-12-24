@@ -372,7 +372,7 @@ public final class CreateRecipeCatalog {
                 Class<?> pressingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.press.PressingRecipe", false, loader);
                 pressingRecipe = pressingRecipeClass.isInstance(holder.value());
-            } catch (ClassNotFoundException ignored) {
+            } catch (ClassNotFoundException | LinkageError ignored) {
                 // Older or incompatible Create versions do not expose this recipe class.
             }
             return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()), "", pressingRecipe);
