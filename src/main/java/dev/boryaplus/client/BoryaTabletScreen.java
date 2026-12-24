@@ -382,7 +382,7 @@ public final class BoryaTabletScreen extends Screen {
             graphics.drawString(this.font, "Производственные рецепты не найдены.", left + 25, top + 76, 0xFFE2D8C8, false);
         } else {
             int y = top + 73;
-            for (int i = 0; i < Math.min(3, recipes.size()); i++) {
+            for (int i = 0; i < Math.min(4, recipes.size()); i++) {
                 BoryaTabletStatePayload.CreateRecipeView recipe = recipes.get(i);
                 graphics.drawString(this.font, recipe.category() + " • " + recipe.recipeId(),
                         left + 25, y, 0xFFE7C36E, false);
