@@ -136,6 +136,7 @@ public final class OrderExecutionMonitor {
                     || !data.canSubmitOrders(plan.requesterId())
                     || borya.distanceToSqr(requester) > 36.0) continue;
 
+            CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, plan.inputItemId(), plan.inputAmount());
             int slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
             if (slot < 0) {
                 String notice = "Жду " + plan.inputAmount() + " × " + plan.inputItemId()
