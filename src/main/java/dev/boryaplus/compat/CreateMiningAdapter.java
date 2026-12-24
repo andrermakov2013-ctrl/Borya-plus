@@ -49,10 +49,17 @@ public final class CreateMiningAdapter {
             return new MiningResult(true, "Боря уже ждёт окончания дождя перед походом в шахту.");
         }
 
-        var mineOption = Wheel.ответы(requester, borya, null).stream()
-                .filter(answer -> answer.id().equals("в_шахту"))
+        // Prefer the upstream "coal and iron" route. Some pinned McFriend
+        // revisions expose the generic "в_шахту" option instead, so keep that
+        // compatible fallback without ever selecting the deep diamond route.
+        var answers = Wheel.ответы(requester, borya, null);
+        var mineOption = answers.stream()
+                .filter(answer -> answer.id().equals("в_шахту:верх"))
                 .findFirst()
-                .orElse(null);
+                .orElseGet(() -> answers.stream()
+                        .filter(answer -> answer.id().equals("в_шахту"))
+                        .findFirst()
+                        .orElse(null));
         if (mineOption == null || !mineOption.можно()) {
             String reason = mineOption == null || mineOption.почему() == null || mineOption.почему().isBlank()
                     ? "Оригинальная система Бори сейчас не разрешает поход в шахту."
