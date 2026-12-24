@@ -54,9 +54,9 @@ public final class CreateMiningAdapter {
                 .findFirst()
                 .orElse(null);
         if (mineOption == null || !mineOption.можно()) {
-            String reason = mineOption == null || mineOption.нельзя() == null || mineOption.нельзя().isBlank()
+            String reason = mineOption == null || mineOption.почему() == null || mineOption.почему().isBlank()
                     ? "Оригинальная система Бори сейчас не разрешает поход в шахту."
-                    : mineOption.нельзя();
+                    : mineOption.почему();
             return new MiningResult(false, reason);
         }
 
