@@ -63,7 +63,7 @@ public final class CreateRecipeCatalog {
         int limit = Math.max(1, Math.min(8, requestedLimit));
         BlockPos actualCenter = center == null ? level.getSharedSpawnPos() : center;
         long gameTime = level.getGameTime();
-        String cacheKey = level.dimension().location() + "|" + actualCenter.getX() + "|"
+        String cacheKey = System.identityHashCode(level.getServer()) + "|" + level.dimension().location() + "|" + actualCenter.getX() + "|"
                 + actualCenter.getY() + "|" + actualCenter.getZ() + "|" + limit;
         synchronized (CATALOG_CACHE) {
             CachedSnapshot cached = CATALOG_CACHE.get(cacheKey);
@@ -274,7 +274,7 @@ public final class CreateRecipeCatalog {
             return new StorageSnapshot(true, List.of(), 0, "Нет точки для поиска.");
         }
         long gameTime = level.getGameTime();
-        String cacheKey = level.dimension().location() + "|" + center.getX() + "|"
+        String cacheKey = System.identityHashCode(level.getServer()) + "|" + level.dimension().location() + "|" + center.getX() + "|"
                 + center.getY() + "|" + center.getZ();
         synchronized (VAULT_CACHE) {
             CachedStorage cached = VAULT_CACHE.get(cacheKey);
