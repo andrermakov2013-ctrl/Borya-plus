@@ -5,6 +5,9 @@ import net.donila.friend.entity.BoryaEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -171,6 +174,169 @@ public final class CreateMillstoneAdapter {
                 level.getServer(), IntegrationManager.CREATE, "mechanisms", 1);
         return new FeedResult(true, inserted, millstonePos,
                 "Боря подал " + inserted + " предмет(ов) в мельницу. Результат будет отслеживаться и собран в его мешок.");
+    }
+
+    /** Tracks native millstone processing and collects only the reserved deterministic output. */
+    public static void tickJobs(MinecraftServer server, BoryaWorldData data) {
+        BoryaEntity borya = dev.boryaplus.resource.ResourceMonitor.findBorya(server);
+        for (BoryaWorldData.CreateMillstoneJob job : data.getCreateMillstoneJobs()) {
+            if (!job.isOpen()) continue;
+            ResourceLocation dimension = ResourceLocation.tryParse(job.dimensionId());
+            if (dimension == null) continue;
+            ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimension));
+            if (level == null) continue;
+            BlockPos pos = new BlockPos(job.x(), job.y(), job.z());
+            if (!level.isLoaded(pos)) continue;
+            if (!MILLSTONE_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()))) {
+                flagJob(server, data, job, borya, "Мельница была перемещена или заменена. Автосбор остановлен.");
+                continue;
+            }
+            IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+            if (handler == null || handler.getSlots() < 10) {
+                flagJob(server, data, job, borya, "Не удалось получить инвентарь мельницы. Проверь механизм вручную.");
+                continue;
+            }
+
+            ItemStack input = handler.getStackInSlot(0);
+            String inputId = input.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(input.getItem()).toString();
+            if (!input.isEmpty() && (!job.inputItemId().equals(inputId) || input.getCount() > job.amount())) {
+                flagJob(server, data, job, borya,
+                        "Входной слот мельницы изменился посторонним предметом. Автосбор остановлен.");
+                continue;
+            }
+
+            int outputCount = 0;
+            boolean unexpectedOutput = false;
+            for (int slot = 1; slot < handler.getSlots(); slot++) {
+                ItemStack stack = handler.getStackInSlot(slot);
+                if (stack.isEmpty()) continue;
+                String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                if (!job.outputItemId().equals(itemId)) {
+                    unexpectedOutput = true;
+                    break;
+                }
+                outputCount += stack.getCount();
+            }
+            if (unexpectedOutput || outputCount + job.collectedOutputCount() > job.expectedOutputCount()) {
+                flagJob(server, data, job, borya,
+                        "В выходных слотах мельницы найден посторонний или лишний результат. Автосбор остановлен.");
+                continue;
+            }
+
+            MachineState state = readMachineState(level.getBlockEntity(pos));
+            if (!state.valid()) {
+                if (level.getGameTime() - job.createdAt() >= 600L) {
+                    flagJob(server, data, job, borya, "Не удалось проверить таймер мельницы. Проверь механизм вручную.");
+                }
+                continue;
+            }
+            if (input.isEmpty() || outputCount > 0) data.markCreateMillstoneJobRunning(job.id());
+
+            boolean boryaNearby = borya != null && borya.level() == level
+                    && borya.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
+            if (boryaNearby && outputCount > 0) {
+                for (int slot = 1; slot < handler.getSlots(); slot++) {
+                    int remainingExpected = Math.max(0, job.expectedOutputCount() - job.collectedOutputCount());
+                    if (remainingExpected <= 0) break;
+                    ItemStack stack = handler.getStackInSlot(slot);
+                    if (stack.isEmpty()) continue;
+                    int desired = Math.min(stack.getCount(), remainingExpected);
+                    int fit = insertIntoContainer(borya.bag(), stack, desired, false);
+                    if (fit <= 0) {
+                        if (data.updateCreateMillstoneJobNotice(job.id(),
+                                "Результат мельницы готов, но мешок Бори заполнен.")) {
+                            borya.bubble().сказать("Мешок заполнен. Освободи место, чтобы я забрал результат мельницы.");
+                        }
+                        break;
+                    }
+                    ItemStack extracted = handler.extractItem(slot, fit, false);
+                    if (extracted.isEmpty()) continue;
+                    int inserted = insertIntoContainer(borya.bag(), extracted, extracted.getCount(), true);
+                    if (inserted > 0) data.recordCreateMillstoneOutputCollected(job.id(), inserted);
+                    if (inserted < extracted.getCount()) {
+                        ItemStack remainder = extracted.copy();
+                        remainder.shrink(inserted);
+                        level.addFreshEntity(new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 1.0,
+                                pos.getZ() + 0.5, remainder));
+                        flagJob(server, data, job, borya,
+                                "Не весь результат удалось поместить в мешок. Остаток оставлен рядом с мельницей.");
+                        break;
+                    }
+                    outputCount -= inserted;
+                }
+            }
+
+            if (input.isEmpty() && state.timer() <= 0
+                    && job.collectedOutputCount() >= job.expectedOutputCount()) {
+                if (data.completeCreateMillstoneJob(job.id())) {
+                    IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
+                    ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
+                    if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                            "Задание мельницы #" + job.id() + " выполнено: результат собран в мешок Бори."));
+                    if (boryaNearby) borya.bubble().сказать("Забрал готовый результат из мельницы.");
+                }
+            } else if (input.isEmpty() && state.timer() <= 0
+                    && level.getGameTime() - job.createdAt() >= 600L
+                    && job.collectedOutputCount() < job.expectedOutputCount()) {
+                flagJob(server, data, job, borya,
+                        "Вход мельницы исчез, но ожидаемый результат не найден полностью. Проверь выходные слоты.");
+            } else if (level.getGameTime() - job.createdAt() >= 24000L) {
+                flagJob(server, data, job, borya, "Задание мельницы выполняется слишком долго. Проверь механизм.");
+            }
+        }
+    }
+
+    private static MachineState readMachineState(Object blockEntity) {
+        if (blockEntity == null) return new MachineState(false, 0, 0.0f);
+        try {
+            Field timer = blockEntity.getClass().getField("timer");
+            Method speed = blockEntity.getClass().getMethod("getSpeed");
+            return new MachineState(true, Math.max(0, timer.getInt(blockEntity)),
+                    Math.abs(((Number) speed.invoke(blockEntity)).floatValue()));
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return new MachineState(false, 0, 0.0f);
+        }
+    }
+
+    private static int insertIntoContainer(Container inventory, ItemStack stack, int requested, boolean commit) {
+        if (stack.isEmpty() || requested < 1) return 0;
+        List<ItemStack> planned = new java.util.ArrayList<>(inventory.getContainerSize());
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) planned.add(inventory.getItem(slot).copy());
+        int remaining = Math.min(requested, stack.getCount());
+        for (int slot = 0; slot < planned.size() && remaining > 0; slot++) {
+            if (!inventory.canPlaceItem(slot, stack)) continue;
+            ItemStack existing = planned.get(slot);
+            if (existing.isEmpty()) {
+                int moved = Math.min(remaining, Math.min(inventory.getMaxStackSize(), stack.getMaxStackSize()));
+                planned.set(slot, stack.copyWithCount(moved));
+                remaining -= moved;
+            } else if (ItemStack.isSameItemSameComponents(existing, stack)) {
+                int limit = Math.min(inventory.getMaxStackSize(), existing.getMaxStackSize());
+                int moved = Math.min(remaining, Math.max(0, limit - existing.getCount()));
+                if (moved > 0) { existing.grow(moved); remaining -= moved; }
+            }
+        }
+        int inserted = Math.min(requested, stack.getCount()) - remaining;
+        if (commit && inserted > 0) {
+            for (int slot = 0; slot < planned.size(); slot++) inventory.setItem(slot, planned.get(slot));
+            inventory.setChanged();
+        }
+        return inserted;
+    }
+
+    private static void flagJob(MinecraftServer server, BoryaWorldData data,
+                                BoryaWorldData.CreateMillstoneJob job, BoryaEntity borya, String notice) {
+        if (!data.flagCreateMillstoneJobNeedsAttention(job.id(), notice)) return;
+        ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
+        if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                "Задание мельницы #" + job.id() + ": " + notice));
+        if (borya != null && borya.level() instanceof ServerLevel level
+                && level.dimension().location().toString().equals(job.dimensionId())) {
+            borya.bubble().сказать(notice);
+        }
+    }
+
+    private record MachineState(boolean valid, int timer, float speed) {
     }
 
     private static MillingOutput resolveDeterministicOutput(ServerLevel level, ItemStack input)
