@@ -29,7 +29,7 @@ import java.util.UUID;
  */
 public final class BoryaWorldData extends SavedData {
     private static final String DATA_NAME = "boryaplus_world";
-    private static final int DATA_VERSION = 5;
+    private static final int DATA_VERSION = 6;
     private static final int MAX_STORED_ORDERS = 64;
     private static final int MAX_OPEN_ORDERS = 32;
     private static final int MAX_ORDER_LENGTH = 120;
@@ -53,10 +53,12 @@ public final class BoryaWorldData extends SavedData {
     private final List<OrderRecord> orders = new ArrayList<>();
     private final List<CreateMaterialOrder> createMaterialOrders = new ArrayList<>();
     private final List<CreatePressJob> createPressJobs = new ArrayList<>();
+    private final List<CreateProductionPlan> createProductionPlans = new ArrayList<>();
     private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
     private long nextOrderId = 1L;
     private long nextCreateMaterialOrderId = 1L;
     private long nextCreatePressJobId = 1L;
+    private long nextCreateProductionPlanId = 1L;
 
     public static BoryaWorldData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
@@ -164,6 +166,18 @@ public final class BoryaWorldData extends SavedData {
                 // Ignore malformed press jobs without preventing world load.
             }
         }
+        data.nextCreateProductionPlanId = Math.max(1L, tag.getLong("NextCreateProductionPlanId"));
+        ListTag productionPlanList = tag.getList("CreateProductionPlans", Tag.TAG_COMPOUND);
+        for (int i = 0; i < productionPlanList.size()
+                && data.createProductionPlans.size() < MAX_STORED_ORDERS; i++) {
+            try {
+                CreateProductionPlan plan = CreateProductionPlan.load(productionPlanList.getCompound(i));
+                data.createProductionPlans.add(plan);
+                data.nextCreateProductionPlanId = Math.max(data.nextCreateProductionPlanId, plan.id() + 1L);
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed production plans without preventing world load.
+            }
+        }
         ListTag orderList = tag.getList("Orders", Tag.TAG_COMPOUND);
         for (int i = 0; i < orderList.size() && data.orders.size() < MAX_STORED_ORDERS; i++) {
             try {
@@ -213,6 +227,10 @@ public final class BoryaWorldData extends SavedData {
         ListTag createPressList = new ListTag();
         createPressJobs.forEach(job -> createPressList.add(job.save()));
         tag.put("CreatePressJobs", createPressList);
+        tag.putLong("NextCreateProductionPlanId", nextCreateProductionPlanId);
+        ListTag productionPlanList = new ListTag();
+        createProductionPlans.forEach(plan -> productionPlanList.add(plan.save()));
+        tag.put("CreateProductionPlans", productionPlanList);
         ListTag orderList = new ListTag();
         orders.forEach(order -> orderList.add(order.save()));
         tag.put("Orders", orderList);
@@ -747,6 +765,98 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    public boolean canAddCreateProductionPlans(int count) {
+        if (count < 1) return false;
+        long openCount = createProductionPlans.stream().filter(CreateProductionPlan::isOpen).count();
+        int retainedCount = createProductionPlans.size() >= MAX_STORED_ORDERS
+                ? (int) openCount : createProductionPlans.size();
+        return openCount + count <= MAX_OPEN_ORDERS
+                && retainedCount + count <= MAX_STORED_ORDERS;
+    }
+
+    public CreateProductionPlan addCreateProductionPlan(UUID requesterId, String requesterName,
+                                                         String recipeId, String outputItemId,
+                                                         String inputItemId, int inputAmount,
+                                                         int batches, long createdAt) {
+        if (requesterId == null || ResourceLocation.tryParse(recipeId) == null
+                || ResourceLocation.tryParse(outputItemId) == null
+                || ResourceLocation.tryParse(inputItemId) == null
+                || inputAmount < 1 || inputAmount > 64 || batches < 1 || batches > 64
+                || !canAddCreateProductionPlans(1)) return null;
+        if (createProductionPlans.size() >= MAX_STORED_ORDERS) {
+            createProductionPlans.removeIf(plan -> !plan.isOpen());
+        }
+        CreateProductionPlan plan = new CreateProductionPlan(nextCreateProductionPlanId++, requesterId,
+                requesterName == null ? "" : requesterName, recipeId, outputItemId, inputItemId,
+                inputAmount, batches, Math.max(0L, createdAt), "PENDING");
+        createProductionPlans.add(plan);
+        setDirty();
+        return plan;
+    }
+
+    public List<CreateProductionPlan> getCreateProductionPlans() {
+        return List.copyOf(createProductionPlans);
+    }
+
+    public List<CreateProductionPlan> getOpenCreateProductionPlans() {
+        return createProductionPlans.stream().filter(CreateProductionPlan::isOpen).toList();
+    }
+
+    public boolean markCreateProductionPlanPressing(long planId, long pressJobId) {
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        if (plan == null || !"PENDING".equals(plan.status) || pressJobId < 1) return false;
+        plan.status = "PRESSING";
+        plan.pressJobId = pressJobId;
+        plan.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
+    public boolean updateCreateProductionPlanNotice(long planId, String notice) {
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        if (plan == null || !plan.isOpen()) return false;
+        String safeNotice = safeCreateOrderNotice(notice);
+        if (plan.lastNotice.equals(safeNotice)) return false;
+        plan.lastNotice = safeNotice;
+        setDirty();
+        return true;
+    }
+
+    public boolean completeCreateProductionPlanForPressJob(long pressJobId) {
+        CreateProductionPlan plan = createProductionPlans.stream()
+                .filter(candidate -> candidate.isOpen() && candidate.pressJobId == pressJobId)
+                .findFirst().orElse(null);
+        if (plan == null) return false;
+        plan.status = "COMPLETED";
+        plan.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
+    public boolean flagCreateProductionPlanForPressJob(long pressJobId, String notice) {
+        CreateProductionPlan plan = createProductionPlans.stream()
+                .filter(candidate -> candidate.isOpen() && candidate.pressJobId == pressJobId)
+                .findFirst().orElse(null);
+        if (plan == null) return false;
+        plan.status = "NEEDS_ATTENTION";
+        plan.lastNotice = safeCreateOrderNotice(notice);
+        setDirty();
+        return true;
+    }
+
+    public boolean cancelCreateProductionPlan(long planId, UUID actorId) {
+        if (actorId == null) return false;
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        if (plan == null || !plan.isOpen() || !plan.requesterId.equals(actorId)) return false;
+        plan.status = "CANCELLED";
+        setDirty();
+        return true;
+    }
+
+    private CreateProductionPlan findCreateProductionPlan(long planId) {
+        return createProductionPlans.stream().filter(plan -> plan.id() == planId).findFirst().orElse(null);
+    }
+
     private CreatePressJob findCreatePressJob(long jobId) {
         return createPressJobs.stream().filter(job -> job.id() == jobId).findFirst().orElse(null);
     }
@@ -854,6 +964,90 @@ public final class BoryaWorldData extends SavedData {
         public boolean sawRunning() { return sawRunning; }
         public String lastNotice() { return lastNotice; }
         public boolean isOpen() { return "PENDING".equals(status) || "STARTED".equals(status); }
+    }
+
+    public static final class CreateProductionPlan {
+        private final long id;
+        private final UUID requesterId;
+        private final String requesterName;
+        private final String recipeId;
+        private final String outputItemId;
+        private final String inputItemId;
+        private final int inputAmount;
+        private final int batches;
+        private final long createdAt;
+        private String status;
+        private long pressJobId;
+        private String lastNotice = "";
+
+        private CreateProductionPlan(long id, UUID requesterId, String requesterName,
+                                     String recipeId, String outputItemId, String inputItemId,
+                                     int inputAmount, int batches, long createdAt, String status) {
+            this.id = Math.max(1L, id);
+            this.requesterId = requesterId;
+            this.requesterName = requesterName == null ? "" : requesterName;
+            this.recipeId = recipeId;
+            this.outputItemId = outputItemId;
+            this.inputItemId = inputItemId;
+            this.inputAmount = Math.max(1, Math.min(64, inputAmount));
+            this.batches = Math.max(1, Math.min(64, batches));
+            this.createdAt = Math.max(0L, createdAt);
+            this.status = switch (status) {
+                case "PRESSING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
+                default -> "PENDING";
+            };
+        }
+
+        private static CreateProductionPlan load(CompoundTag tag) {
+            UUID requester = UUID.fromString(tag.getString("Requester"));
+            String recipe = tag.getString("Recipe");
+            String output = tag.getString("OutputItem");
+            String input = tag.getString("InputItem");
+            int amount = tag.getInt("InputAmount");
+            int batches = tag.getInt("Batches");
+            if (ResourceLocation.tryParse(recipe) == null || ResourceLocation.tryParse(output) == null
+                    || ResourceLocation.tryParse(input) == null || amount < 1 || amount > 64
+                    || batches < 1 || batches > 64) {
+                throw new IllegalArgumentException("Invalid Create production plan");
+            }
+            CreateProductionPlan plan = new CreateProductionPlan(tag.getLong("Id"), requester,
+                    tag.getString("RequesterName"), recipe, output, input, amount, batches,
+                    tag.getLong("CreatedAt"), tag.getString("Status"));
+            plan.pressJobId = Math.max(0L, tag.getLong("PressJobId"));
+            plan.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
+            return plan;
+        }
+
+        private CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Id", id);
+            tag.putString("Requester", requesterId.toString());
+            tag.putString("RequesterName", requesterName);
+            tag.putString("Recipe", recipeId);
+            tag.putString("OutputItem", outputItemId);
+            tag.putString("InputItem", inputItemId);
+            tag.putInt("InputAmount", inputAmount);
+            tag.putInt("Batches", batches);
+            tag.putLong("CreatedAt", createdAt);
+            tag.putString("Status", status);
+            tag.putLong("PressJobId", pressJobId);
+            tag.putString("Notice", lastNotice);
+            return tag;
+        }
+
+        public long id() { return id; }
+        public UUID requesterId() { return requesterId; }
+        public String requesterName() { return requesterName; }
+        public String recipeId() { return recipeId; }
+        public String outputItemId() { return outputItemId; }
+        public String inputItemId() { return inputItemId; }
+        public int inputAmount() { return inputAmount; }
+        public int batches() { return batches; }
+        public long createdAt() { return createdAt; }
+        public String status() { return status; }
+        public long pressJobId() { return pressJobId; }
+        public String lastNotice() { return lastNotice; }
+        public boolean isOpen() { return "PENDING".equals(status) || "PRESSING".equals(status); }
     }
 
     /** Returns an immutable snapshot of all stored orders, including cancelled history. */
