@@ -295,14 +295,14 @@ public final class OrderExecutionMonitor {
                 if (data.completeCreatePressJob(job.id())) {
                     IntegrationManager.awardSkillExperience(
                             server, IntegrationManager.CREATE, "mechanisms", 1);
-                    boolean productionPlanCompleted = data.completeCreateProductionPlanForPressJob(job.id());
+                    long completedPlanId = data.completeCreateProductionPlanForPressJob(job.id());
                     if (boryaNearby) {
                         borya.bubble().сказать("Готовый результат пресса я забрал в свой мешок.");
                     }
                     ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
                     if (requester != null) {
-                        requester.sendSystemMessage(Component.literal(productionPlanCompleted
-                                ? "План Create #" + job.id() + " выполнен: готовый результат помещён в мешок Бори."
+                        requester.sendSystemMessage(Component.literal(completedPlanId > 0
+                                ? "План Create #" + completedPlanId + " выполнен: готовый результат помещён в мешок Бори."
                                 : "Заказ пресса #" + job.id() + " выполнен: результат помещён в мешок Бори."));
                     }
                 }
