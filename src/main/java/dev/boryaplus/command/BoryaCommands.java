@@ -580,6 +580,7 @@ public final class BoryaCommands {
         for (CreateRecipeCatalog.StationView station : snapshot.stations()) {
             source.sendSuccess(() -> Component.literal(
                     station.name() + " [" + station.role() + "] • " + station.coordinates()
+                            + " • " + station.status()
             ), false);
         }
         CreateRecipeCatalog.StorageSnapshot storage = CreateRecipeCatalog.inspectNearbyVaults(level, center, source.getPlayer());
@@ -598,7 +599,7 @@ public final class BoryaCommands {
             }
         }
         source.sendSuccess(() -> Component.literal(
-                "Каталог, станции и хранилища только читаются. Боря пока не перемещает предметы и не запускает механизмы."
+                "Диагностика вращения не подтверждает обработку рецепта. Каталог, станции и хранилища только читаются; Боря пока не запускает механизмы."
         ), false);
         return snapshot.totalRecipes() + snapshot.stationCount();
     }
