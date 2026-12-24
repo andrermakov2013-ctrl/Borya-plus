@@ -270,15 +270,15 @@ public final class CreateRecipeCatalog {
      * de-duplicated by their controller position, and rare materials are
      * reported separately as protected stock.
      */
-    public static StorageSnapshot inspectNearbyVaults(ServerLevel level, BlockPos center) {
+    public static StorageSnapshot inspectNearbyVaults(ServerLevel level, BlockPos center, ServerPlayer viewer) {
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new StorageSnapshot(false, List.of(), 0, "Create не установлен.");
         }
-        if (center == null) {
-            return new StorageSnapshot(true, List.of(), 0, "Нет точки для поиска.");
+        if (center == null || viewer == null || viewer.serverLevel() != level) {
+            return new StorageSnapshot(true, List.of(), 0, "Нет доступного игрока для проверки прав на хранилища.");
         }
         long gameTime = level.getGameTime();
-        String cacheKey = System.identityHashCode(level.getServer()) + "|" + level.dimension().location() + "|" + center.getX() + "|"
+        String cacheKey = System.identityHashCode(level.getServer()) + "|" + viewer.getUUID() + "|" + level.dimension().location() + "|" + center.getX() + "|"
                 + center.getY() + "|" + center.getZ();
         synchronized (VAULT_CACHE) {
             CachedStorage cached = VAULT_CACHE.get(cacheKey);
@@ -287,7 +287,7 @@ public final class CreateRecipeCatalog {
                 return cached.snapshot();
             }
         }
-        StorageSnapshot snapshot = scanNearbyVaults(level, center);
+        StorageSnapshot snapshot = scanNearbyVaults(level, center, viewer);
         synchronized (VAULT_CACHE) {
             VAULT_CACHE.put(cacheKey, new CachedStorage(gameTime, snapshot));
             if (VAULT_CACHE.size() > MAX_VAULT_CACHE_ENTRIES) {
@@ -673,7 +673,7 @@ public final class CreateRecipeCatalog {
         }
     }
 
-    private static StorageSnapshot scanNearbyVaults(ServerLevel level, BlockPos center) {
+    private static StorageSnapshot scanNearbyVaults(ServerLevel level, BlockPos center, ServerPlayer viewer) {
         Map<String, Integer> common = new java.util.TreeMap<>();
         Map<String, Integer> protectedRare = new java.util.TreeMap<>();
         Set<BlockPos> controllers = new java.util.HashSet<>();
@@ -689,6 +689,9 @@ public final class CreateRecipeCatalog {
                     if (blockId == null || !"create".equals(blockId.getNamespace())
                             || !"item_vault".equals(blockId.getPath())) continue;
                     BlockPos pos = cursor.immutable();
+                    // Do not reveal storage contents through the tablet or commands
+                    // unless the requesting player may interact with this vault.
+                    if (!viewer.mayInteract(level, pos)) continue;
                     var blockEntity = level.getBlockEntity(pos);
                     if (blockEntity == null) continue;
                     BlockPos controller = pos;
