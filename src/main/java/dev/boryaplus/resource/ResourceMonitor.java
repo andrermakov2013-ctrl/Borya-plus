@@ -171,7 +171,7 @@ public final class ResourceMonitor {
         ServerPlayer viewer = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
         CreateRecipeCatalog.StorageSnapshot createStorage = viewer != null && viewer.serverLevel() == level
                 ? CreateRecipeCatalog.inspectNearbyVaults(level, borya.blockPosition(), viewer)
-                : CreateRecipeCatalog.StorageSnapshot.empty();
+                : new CreateRecipeCatalog.StorageSnapshot(false, List.of(), 0, "Владелец мира не в сети");
         for (CreateRecipeCatalog.StorageItem stored : createStorage.items()) {
             if (stored.protectedRare() || stored.count() <= 0) {
                 continue;
