@@ -234,27 +234,39 @@ public final class CreateRecipeCatalog {
                 for (Object rawHolder : recipes) {
                     if (!(rawHolder instanceof RecipeHolder<?> holder)) continue;
                     Object recipe = holder.value();
-                    if (!processingClass.isInstance(recipe)) continue;
-                    Object rawOutputs = getOutputs.invoke(recipe);
-                    if (!(rawOutputs instanceof List<?> outputs)) continue;
-                    boolean matchesOutput = outputs.stream()
-                            .filter(ItemStack.class::isInstance)
-                            .map(ItemStack.class::cast)
-                            .anyMatch(stack -> !stack.isEmpty()
-                                    && BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(outputId));
-                    if (!matchesOutput) continue;
                     Object rawId = getId.invoke(constant);
-                    int duration = ((Number) getDuration.invoke(recipe)).intValue();
-                    Object heat = getHeat.invoke(recipe);
-                    Object fluids = getFluids.invoke(recipe);
-                    int fluidCount = fluids instanceof List<?> list ? list.size() : 0;
+                    String typePath = String.valueOf(rawId);
+                    typePath = typePath.substring(typePath.lastIndexOf(':') + 1);
+                    boolean processing = processingClass.isInstance(recipe);
+                    boolean mechanicalCrafting = "mechanical_crafting".equals(typePath);
+                    boolean sequencedAssembly = "sequenced_assembly".equals(typePath);
+                    if (!processing && !mechanicalCrafting && !sequencedAssembly) continue;
+                    List<ItemStack> outputStacks = catalogOutputStacks(recipe, processing, sequencedAssembly);
+                    boolean matchesOutput = outputStacks.stream().anyMatch(stack -> !stack.isEmpty()
+                            && outputId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem())));
+                    if (!matchesOutput) continue;
+                    String details;
+                    if (processing) {
+                        int duration = ((Number) getDuration.invoke(recipe)).intValue();
+                        Object heat = getHeat.invoke(recipe);
+                        Object fluids = getFluids.invoke(recipe);
+                        int fluidCount = fluids instanceof List<?> list ? list.size() : 0;
+                        details = duration + " тиков; нагрев: " + String.valueOf(heat)
+                                + "; жидкостных входов: " + fluidCount;
+                    } else if (sequencedAssembly) {
+                        int loops = ((Number) recipe.getClass().getMethod("getLoops").invoke(recipe)).intValue();
+                        Object sequence = recipe.getClass().getMethod("getSequence").invoke(recipe);
+                        int steps = sequence instanceof List<?> list ? list.size() : 0;
+                        details = "Последовательная сборка: " + steps + " этап(ов) × " + loops + " циклов";
+                    } else {
+                        details = "Механический крафт на Mechanical Crafter";
+                    }
                     matches.add(new RecipeView(
                             categoryLabel(String.valueOf(rawId)),
                             holder.id().toString(),
-                            describeInputs(recipe),
-                            describeOutputs(rawOutputs),
-                            duration + " тиков; нагрев: " + String.valueOf(heat)
-                                    + "; жидкостных входов: " + fluidCount
+                            describeCreateInputs(recipe, sequencedAssembly),
+                            describeOutputs(outputStacks),
+                            details
                     ));
                     if (matches.size() >= limit) {
                         matches.sort(Comparator.comparing(RecipeView::recipeId));
@@ -1139,6 +1151,33 @@ public final class CreateRecipeCatalog {
             vaults = Math.max(0, vaults);
             message = message == null ? "" : message;
         }
+    }
+
+    private static List<ItemStack> catalogOutputStacks(
+            Object recipe, boolean processing, boolean sequencedAssembly
+    ) throws ReflectiveOperationException {
+        if (processing) {
+            Object raw = recipe.getClass().getMethod("getRollableResultsAsItemStacks").invoke(recipe);
+            if (raw instanceof List<?> list) {
+                return list.stream().filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList();
+            }
+            return List.of();
+        }
+        if (sequencedAssembly) {
+            Object raw = recipe.getClass().getField("resultPool").get(recipe);
+            if (!(raw instanceof List<?> pool)) return List.of();
+            List<ItemStack> stacks = new ArrayList<>();
+            for (Object entry : pool) {
+                Object stack = entry.getClass().getMethod("getStack").invoke(entry);
+                if (stack instanceof ItemStack item && !item.isEmpty()) stacks.add(item);
+            }
+            return List.copyOf(stacks);
+        }
+        if (recipe instanceof Recipe<?> vanillaRecipe) {
+            ItemStack result = vanillaRecipe.getResultItem(null);
+            return result.isEmpty() ? List.of() : List.of(result);
+        }
+        return List.of();
     }
 
     private static String describeCreateInputs(Object recipe, boolean sequencedAssembly)
