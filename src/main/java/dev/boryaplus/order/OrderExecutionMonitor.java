@@ -61,7 +61,14 @@ public final class OrderExecutionMonitor {
         boolean hasCreateMaterialOrders = data.getCreateMaterialOrders().stream()
                 .anyMatch(BoryaWorldData.CreateMaterialOrder::isOpen);
         boolean hasCreateProductionPlans = !data.getOpenCreateProductionPlans().isEmpty();
-        if (running.isEmpty() && !hasCreateMaterialOrders && !hasCreateProductionPlans) {
+        boolean hasCreatePressJobs = data.getCreatePressJobs().stream()
+                .anyMatch(BoryaWorldData.CreatePressJob::isOpen);
+        boolean hasCreateMillstoneJobs = data.getCreateMillstoneJobs().stream()
+                .anyMatch(BoryaWorldData.CreateMillstoneJob::isOpen);
+        boolean hasCreateMixerJobs = data.getCreateMixerJobs().stream()
+                .anyMatch(BoryaWorldData.CreateMixerJob::isOpen);
+        if (running.isEmpty() && !hasCreateMaterialOrders && !hasCreateProductionPlans
+                && !hasCreatePressJobs && !hasCreateMillstoneJobs && !hasCreateMixerJobs) {
             return;
         }
 
