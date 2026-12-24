@@ -29,7 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Safe one-item-input bridge to Create's native Basin/Mechanical Mixer processing. */
+/** Safe solid-ingredient bridge to Create's native Basin/Mechanical Mixer processing. */
 public final class CreateMixerAdapter {
     private static final ResourceLocation BASIN_ID =
             ResourceLocation.fromNamespaceAndPath("create", "basin");
