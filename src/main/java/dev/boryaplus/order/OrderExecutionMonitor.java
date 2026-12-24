@@ -121,8 +121,8 @@ public final class OrderExecutionMonitor {
     }
 
     /**
-     * Automatically feeds a single-input pressing recipe after its material order
-     * has placed the complete ingredient stack in Borya's finite bag.
+     * Automatically feeds supported single-input Create recipes after their material
+     * order has placed the complete ingredient stack in Borya's finite bag.
      */
     private static void executeCreateProductionPlans(
             MinecraftServer server, BoryaWorldData data, BoryaEntity borya
