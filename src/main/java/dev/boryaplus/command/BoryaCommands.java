@@ -271,6 +271,13 @@ public final class BoryaCommands {
                                                         context.getSource(),
                                                         IntegerArgumentType.getInteger(context, "slot"),
                                                         IntegerArgumentType.getInteger(context, "amount"))))))
+                        .then(Commands.literal("mix")
+                                .then(Commands.argument("slot", IntegerArgumentType.integer(0, 255))
+                                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 64))
+                                                .executes(context -> feedCreateMixer(
+                                                        context.getSource(),
+                                                        IntegerArgumentType.getInteger(context, "slot"),
+                                                        IntegerArgumentType.getInteger(context, "amount"))))))
                         .then(Commands.literal("order")
                                 .then(Commands.literal("list")
                                         .executes(context -> listCreateMaterialOrders(context.getSource())))
@@ -725,6 +732,35 @@ public final class BoryaCommands {
                 result.message() + " Координаты пресса: "
                         + result.pressPos().getX() + " " + result.pressPos().getY() + " "
                         + result.pressPos().getZ() + "."
+        ), false);
+        return result.inserted();
+    }
+
+    private static int feedCreateMixer(CommandSourceStack source, int bagSlot, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
+            source.sendFailure(Component.literal("Для работы с миксером требуется установленный Create."));
+            return 0;
+        }
+        BoryaEntity borya = ResourceMonitor.findBorya(source.getServer());
+        if (borya == null || borya.level() != player.serverLevel()
+                || borya.distanceToSqr(player) > 128.0 * 128.0) {
+            source.sendFailure(Component.literal("Боря должен быть в том же измерении и не дальше 128 блоков."));
+            return 0;
+        }
+        var result = dev.boryaplus.compat.CreateMixerAdapter.feedNearestMixer(
+                player.serverLevel(), player, borya, bagSlot, amount);
+        if (!result.success()) {
+            source.sendFailure(Component.literal(result.message()));
+            return 0;
+        }
+        borya.bubble().сказать("Подал " + result.inserted()
+                + " предметов в Basin под механическим миксером. Прослежу за обработкой и заберу результат.");
+        source.sendSuccess(() -> Component.literal(
+                result.message() + " Координаты Basin: "
+                        + result.basinPos().getX() + " " + result.basinPos().getY() + " "
+                        + result.basinPos().getZ() + "."
         ), false);
         return result.inserted();
     }
