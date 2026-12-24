@@ -145,6 +145,11 @@ Borya Plus проверяет наличие известных дополнит
 - [x] Create: показывать состояние реальной обработки на прессе, миксере, мельнице и дробилке; для остальных кинетических станций отображать вращение. Это диагностика, а не автоматическое производство.
 - [x] Create: читать запасы Vault и переносить заказанные обычные материалы в собственный мешок Бори и вложенные Sophisticated Backpacks; проверять полное количество, вместимость и права доступа. GitHub Actions компилирует код, игровая проверка ещё не выполнена.
 - [ ] Create: выполнять реальные производственные этапы на прессах, мельницах, миксерах и других механизмах с проверкой входов и выходов.
+  - Исследованы реальные API Create 6 для 1.21.1: мельница принимает предметы через публичный ItemHandler capability (входной слот и отдельные выходные слоты), а сама запускает MillingRecipe по кинетическому тиканью; прямое изменение таймера не требуется и не допускается.
+  - Пресс обрабатывает ItemEntity через tryProcessInWorld(itemEntity, simulate): сначала обязательная симуляция рецепта, затем штатная обработка Create. Это отдельный путь от обработки через Basin.
+  - Миксер и пресс используют BasinOperatingBlockEntity: рецепты выбираются по фактическому содержимому Basin и применяются штатным механизмом Create. Нельзя подменять это ручным запуском анимации или менять внутренние поля.
+  - Следующий этап реализации: отдельные адаптеры для мельницы и пресса; каждый должен проверять разрешение игрока, загруженность чанка, фактический рецепт, вместимость выхода и точный возврат входов при отмене/ошибке. Для Basin дополнительно учитывать жидкости и все ингредиенты рецепта.
+  - Источник API: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
 - [ ] Sophisticated Backpacks: завершить поддержку API, вместимости, уровней и улучшений во всех задачах Бори.
 - [ ] Aeronautics: исследовать и завершить публичные API для конструкций, сидений и транспорта.
 - [ ] Steam 'n' Rails: завершить API поездов, станций и железнодорожной логистики.
@@ -315,6 +320,11 @@ Adapters must safely disable themselves when a mod is absent. References to depe
 - [x] Create: report actual processing state on presses, mixers, millstones, and crushing wheels; other kinetic stations report rotation only. This is diagnostics, not automated production.
 - [x] Create: read Vault stock and move requested common materials into Borya's own bag and nested Sophisticated Backpacks; validate full quantities, capacity, and access permissions. GitHub Actions compiles the code; in-game behavior is not yet verified.
 - [ ] Create: execute real production stages on presses, millstones, mixers, and other machines, with input/output verification.
+  - Investigated the actual Create 6 APIs for 1.21.1: the millstone accepts items through its public ItemHandler capability (separate input and output slots) and runs MillingRecipe processing through its normal kinetic tick; its timer must not be manipulated directly.
+  - The press processes ItemEntity inputs through tryProcessInWorld(itemEntity, simulate): recipe simulation is mandatory before invoking Create's native processing path. This is separate from Basin processing.
+  - The mixer and press use BasinOperatingBlockEntity: recipes are selected from the Basin's actual contents and applied through Create's native processing flow. Do not fake the animation or mutate internal fields to start a job.
+  - Next implementation stage: isolated millstone and press adapters. Each must validate player permissions, loaded chunks, the actual recipe, output capacity, and exact input recovery on cancellation/failure. Basin processing must additionally account for fluids and every recipe ingredient.
+  - API source: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
 - [ ] Sophisticated Backpacks: finish API, capacity, level, and upgrade support across Borya's tasks.
 - [ ] Aeronautics: investigate and complete public APIs for structures, seats, and transport.
 - [ ] Steam 'n' Rails: complete APIs for trains, stations, and railway logistics.
