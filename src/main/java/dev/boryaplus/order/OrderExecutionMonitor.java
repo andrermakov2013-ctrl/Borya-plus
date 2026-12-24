@@ -301,7 +301,10 @@ public final class OrderExecutionMonitor {
                     int remainingExpected = Math.max(0, expected - collected);
                     if (remainingExpected <= 0 || !boryaNearby) continue;
 
-                    int inserted = insertUpTo(borya.bag(), item.getItem(), remainingExpected);
+                    int fit = CreateRecipeCatalog.insertIntoBoryaBag(
+                            borya, item.getItem(), remainingExpected, true);
+                    int inserted = fit <= 0 ? 0 : CreateRecipeCatalog.insertIntoBoryaBag(
+                            borya, item.getItem(), fit, false);
                     if (inserted > 0) {
                         ItemStack remainder = item.getItem().copy();
                         remainder.shrink(inserted);
