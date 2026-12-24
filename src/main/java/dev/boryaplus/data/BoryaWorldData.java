@@ -894,9 +894,18 @@ public final class BoryaWorldData extends SavedData {
                                                          String recipeId, String outputItemId,
                                                          String inputItemId, int inputAmount,
                                                          int batches, long createdAt) {
+        return addCreateProductionPlan(requesterId, requesterName, recipeId, outputItemId,
+                inputItemId, inputAmount, batches, "PRESS", createdAt);
+    }
+
+    public CreateProductionPlan addCreateProductionPlan(UUID requesterId, String requesterName,
+                                                         String recipeId, String outputItemId,
+                                                         String inputItemId, int inputAmount,
+                                                         int batches, String stationType, long createdAt) {
         if (requesterId == null || ResourceLocation.tryParse(recipeId) == null
                 || ResourceLocation.tryParse(outputItemId) == null
                 || ResourceLocation.tryParse(inputItemId) == null
+                || !("PRESS".equals(stationType) || "MILLSTONE".equals(stationType))
                 || inputAmount < 1 || inputAmount > 64 || batches < 1 || batches > 64
                 || !canAddCreateProductionPlans(1)) return null;
         if (createProductionPlans.size() >= MAX_STORED_ORDERS) {
@@ -904,7 +913,7 @@ public final class BoryaWorldData extends SavedData {
         }
         CreateProductionPlan plan = new CreateProductionPlan(nextCreateProductionPlanId++, requesterId,
                 requesterName == null ? "" : requesterName, recipeId, outputItemId, inputItemId,
-                inputAmount, batches, Math.max(0L, createdAt), "PENDING");
+                inputAmount, batches, Math.max(0L, createdAt), stationType, "PENDING");
         createProductionPlans.add(plan);
         setDirty();
         return plan;
@@ -941,6 +950,17 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    public boolean markCreateProductionPlanMilling(long planId, long millstoneJobId) {
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        if (plan == null || !"PENDING".equals(plan.status) || millstoneJobId < 1
+                || !"MILLSTONE".equals(plan.stationType)) return false;
+        plan.status = "MILLING";
+        plan.millstoneJobId = millstoneJobId;
+        plan.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
     public boolean flagCreateProductionPlanNeedsAttention(long planId, String notice) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !plan.isOpen()) return false;
@@ -969,6 +989,28 @@ public final class BoryaWorldData extends SavedData {
         plan.lastNotice = "";
         setDirty();
         return plan.id();
+    }
+
+    public long completeCreateProductionPlanForMillstoneJob(long millstoneJobId) {
+        CreateProductionPlan plan = createProductionPlans.stream()
+                .filter(candidate -> candidate.isOpen() && candidate.millstoneJobId == millstoneJobId)
+                .findFirst().orElse(null);
+        if (plan == null) return 0L;
+        plan.status = "COMPLETED";
+        plan.lastNotice = "";
+        setDirty();
+        return plan.id();
+    }
+
+    public boolean flagCreateProductionPlanForMillstoneJob(long millstoneJobId, String notice) {
+        CreateProductionPlan plan = createProductionPlans.stream()
+                .filter(candidate -> candidate.isOpen() && candidate.millstoneJobId == millstoneJobId)
+                .findFirst().orElse(null);
+        if (plan == null) return false;
+        plan.status = "NEEDS_ATTENTION";
+        plan.lastNotice = safeCreateOrderNotice(notice);
+        setDirty();
+        return true;
     }
 
     public boolean flagCreateProductionPlanForPressJob(long pressJobId, String notice) {
@@ -1209,14 +1251,16 @@ public final class BoryaWorldData extends SavedData {
         private final int inputAmount;
         private final int batches;
         private final long createdAt;
+        private final String stationType;
         private String status;
         private long pressJobId;
+        private long millstoneJobId;
         private long materialOrderId;
         private String lastNotice = "";
 
         private CreateProductionPlan(long id, UUID requesterId, String requesterName,
                                      String recipeId, String outputItemId, String inputItemId,
-                                     int inputAmount, int batches, long createdAt, String status) {
+                                     int inputAmount, int batches, long createdAt, String stationType, String status) {
             this.id = Math.max(1L, id);
             this.requesterId = requesterId;
             this.requesterName = requesterName == null ? "" : requesterName;
@@ -1226,8 +1270,9 @@ public final class BoryaWorldData extends SavedData {
             this.inputAmount = Math.max(1, Math.min(64, inputAmount));
             this.batches = Math.max(1, Math.min(64, batches));
             this.createdAt = Math.max(0L, createdAt);
+            this.stationType = "MILLSTONE".equals(stationType) ? "MILLSTONE" : "PRESS";
             this.status = switch (status) {
-                case "PRESSING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
+                case "PRESSING", "MILLING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
                 default -> "PENDING";
             };
         }
@@ -1246,8 +1291,9 @@ public final class BoryaWorldData extends SavedData {
             }
             CreateProductionPlan plan = new CreateProductionPlan(tag.getLong("Id"), requester,
                     tag.getString("RequesterName"), recipe, output, input, amount, batches,
-                    tag.getLong("CreatedAt"), tag.getString("Status"));
+                    tag.getLong("CreatedAt"), tag.getString("StationType"), tag.getString("Status"));
             plan.pressJobId = Math.max(0L, tag.getLong("PressJobId"));
+            plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
             plan.materialOrderId = Math.max(0L, tag.getLong("MaterialOrderId"));
             plan.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
             return plan;
@@ -1264,8 +1310,10 @@ public final class BoryaWorldData extends SavedData {
             tag.putInt("InputAmount", inputAmount);
             tag.putInt("Batches", batches);
             tag.putLong("CreatedAt", createdAt);
+            tag.putString("StationType", stationType);
             tag.putString("Status", status);
             tag.putLong("PressJobId", pressJobId);
+            tag.putLong("MillstoneJobId", millstoneJobId);
             tag.putLong("MaterialOrderId", materialOrderId);
             tag.putString("Notice", lastNotice);
             return tag;
@@ -1281,10 +1329,12 @@ public final class BoryaWorldData extends SavedData {
         public int batches() { return batches; }
         public long createdAt() { return createdAt; }
         public String status() { return status; }
+        public String stationType() { return stationType; }
         public long pressJobId() { return pressJobId; }
+        public long millstoneJobId() { return millstoneJobId; }
         public long materialOrderId() { return materialOrderId; }
         public String lastNotice() { return lastNotice; }
-        public boolean isOpen() { return "PENDING".equals(status) || "PRESSING".equals(status); }
+        public boolean isOpen() { return "PENDING".equals(status) || "PRESSING".equals(status) || "MILLING".equals(status); }
     }
 
     /** Returns an immutable snapshot of all stored orders, including cancelled history. */
