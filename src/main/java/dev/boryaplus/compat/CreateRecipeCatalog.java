@@ -435,7 +435,9 @@ public final class CreateRecipeCatalog {
         synchronized (VAULT_CACHE) {
             VAULT_CACHE.clear();
         }
-        IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
+        if (delivered > 0) {
+            IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
+        }
         return new TransferResult(true, delivered, alreadyAvailable, "");
     }
 
