@@ -232,7 +232,10 @@ public final class CreateMillstoneAdapter {
             }
             if (input.isEmpty() || outputCount > 0) data.markCreateMillstoneJobRunning(job.id());
 
-            boolean boryaNearby = borya != null && borya.level() == level
+            ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
+            boolean requesterCanAccess = requester != null && requester.serverLevel() == level
+                    && requester.mayInteract(level, pos);
+            boolean boryaNearby = requesterCanAccess && borya != null && borya.level() == level
                     && borya.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
             if (boryaNearby && outputCount > 0) {
                 for (int slot = 1; slot < handler.getSlots(); slot++) {
