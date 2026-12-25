@@ -1025,7 +1025,11 @@ public final class CreateRecipeCatalog {
             IntegrationManager.awardSkillExperience(
                     level.getServer(), IntegrationManager.CREATE, "logistics", 2);
         }
-        return new TransferResult(true, delivered, alreadyAvailable, "");
+        boolean completeDelivery = delivered == amountToFetch;
+        String deliveryMessage = completeDelivery ? ""
+                : "Удалось поместить в инвентарь только " + delivered + " из " + amountToFetch
+                + " новых предметов. Остаток оставлен рядом с Борей; заказ пока не завершён.";
+        return new TransferResult(completeDelivery, delivered, alreadyAvailable, deliveryMessage);
     }
 
     private static List<VaultInventory> findNearbyVaults(
