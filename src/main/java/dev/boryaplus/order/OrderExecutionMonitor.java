@@ -50,6 +50,7 @@ public final class OrderExecutionMonitor {
         executeCreatePressJobs(server, data);
         CreateMillstoneAdapter.tickJobs(server, data);
         CreateMixerAdapter.tickJobs(server, data);
+        reconcileCreateProductionPlanJobs(data);
         if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0) {
             return;
         }
@@ -78,7 +79,6 @@ public final class OrderExecutionMonitor {
             return;
         }
 
-        reconcileCreateProductionPlanJobs(data);
         executeCreateMaterialOrders(server, data, borya);
         executeCreateProductionPlans(server, data, borya);
 
