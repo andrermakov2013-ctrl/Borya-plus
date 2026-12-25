@@ -1152,10 +1152,18 @@ public final class BoryaWorldData extends SavedData {
     }
 
     public long completeCreateProductionPlanForPressJob(long pressJobId) {
+        CreatePressJob job = findCreatePressJob(pressJobId);
         CreateProductionPlan plan = createProductionPlans.stream()
                 .filter(candidate -> candidate.isOpen() && candidate.pressJobId == pressJobId)
                 .findFirst().orElse(null);
-        if (plan == null) return 0L;
+        if (plan == null || job == null || !"COMPLETED".equals(job.status())
+                || !"PRESSING".equals(plan.status)
+                || !"PRESS".equals(plan.currentStage().stationType())
+                || !job.requesterId().equals(plan.requesterId)
+                || !job.expectedOutputId().equals(plan.currentStage().outputItemId())
+                || !job.inputItemId().equals(plan.currentStage().ingredients().getFirst().itemId())
+                || job.amount() != plan.currentStage().ingredients().getFirst().amount()
+                || job.collectedOutputCount() != job.expectedOutputCount()) return 0L;
         if (!plan.advanceStage()) {
             plan.status = "COMPLETED";
             plan.lastNotice = "";
@@ -1165,10 +1173,18 @@ public final class BoryaWorldData extends SavedData {
     }
 
     public long completeCreateProductionPlanForMillstoneJob(long millstoneJobId) {
+        CreateMillstoneJob job = findCreateMillstoneJob(millstoneJobId);
         CreateProductionPlan plan = createProductionPlans.stream()
                 .filter(candidate -> candidate.isOpen() && candidate.millstoneJobId == millstoneJobId)
                 .findFirst().orElse(null);
-        if (plan == null) return 0L;
+        if (plan == null || job == null || !"COMPLETED".equals(job.status())
+                || !"MILLING".equals(plan.status)
+                || !"MILLSTONE".equals(plan.currentStage().stationType())
+                || !job.requesterId().equals(plan.requesterId)
+                || !job.outputItemId().equals(plan.currentStage().outputItemId())
+                || !job.inputItemId().equals(plan.currentStage().ingredients().getFirst().itemId())
+                || job.amount() != plan.currentStage().ingredients().getFirst().amount()
+                || job.collectedOutputCount() != job.expectedOutputCount()) return 0L;
         if (!plan.advanceStage()) {
             plan.status = "COMPLETED";
             plan.lastNotice = "";
@@ -1178,10 +1194,18 @@ public final class BoryaWorldData extends SavedData {
     }
 
     public long completeCreateProductionPlanForMixerJob(long mixerJobId) {
+        CreateMixerJob job = findCreateMixerJob(mixerJobId);
         CreateProductionPlan plan = createProductionPlans.stream()
                 .filter(candidate -> candidate.isOpen() && candidate.mixerJobId == mixerJobId)
                 .findFirst().orElse(null);
-        if (plan == null) return 0L;
+        if (plan == null || job == null || !"COMPLETED".equals(job.status())
+                || !"MIXING".equals(plan.status)
+                || !"MIXER".equals(plan.currentStage().stationType())
+                || !job.requesterId().equals(plan.requesterId)
+                || !job.outputItemId().equals(plan.currentStage().outputItemId())
+                || job.amount() != plan.currentStage().batches()
+                || !job.ingredients().equals(plan.currentStage().ingredients())
+                || job.collectedOutputCount() != job.expectedOutputCount()) return 0L;
         if (!plan.advanceStage()) {
             plan.status = "COMPLETED";
             plan.lastNotice = "";
