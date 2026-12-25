@@ -15,6 +15,7 @@ public final class IntegrationSkillCatalog {
             IntegrationManager.CREATE, List.of(
                     new SkillDefinition("mechanisms", "Механизмы", "Работа с кинетическими механизмами и передачей вращения."),
                     new SkillDefinition("processing", "Обработка", "Работа с прессами, мельницами, миксерами и другими станциями."),
+                    new SkillDefinition("logistics", "Логистика", "Доставка материалов из хранилищ Create к рабочим станциям."),
                     new SkillDefinition("automation", "Автоматизация", "Построение устойчивых производственных цепочек."),
                     new SkillDefinition("engineering", "Инженерия", "Планирование и обслуживание сложных конструкций."),
                     new SkillDefinition("trains", "Поезда", "Посадка в пассажирские места, поездки и безопасное использование поездов Create.")
