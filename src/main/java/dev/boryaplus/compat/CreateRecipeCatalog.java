@@ -399,6 +399,27 @@ public final class CreateRecipeCatalog {
                         "У этого рецепта нельзя прочитать предметные ингредиенты.");
             }
             boolean processingRecipe = processingClass.isInstance(holder.value());
+            int outputCountPerBatch = 0;
+            if (processingRecipe) {
+                Object rawOutputs = getOutputs.invoke(holder.value());
+                if (rawOutputs instanceof List<?> outputStacks) {
+                    for (Object entry : outputStacks) {
+                        if (entry instanceof ItemStack stack && !stack.isEmpty()
+                                && outputId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()))) {
+                            outputCountPerBatch = Math.addExact(outputCountPerBatch, stack.getCount());
+                        }
+                    }
+                }
+            } else {
+                ItemStack result = recipe.getResultItem(level.registryAccess());
+                if (!result.isEmpty() && outputId.equals(BuiltInRegistries.ITEM.getKey(result.getItem()))) {
+                    outputCountPerBatch = result.getCount();
+                }
+            }
+            if (outputCountPerBatch < 1) {
+                return new MaterialPlan(false, holder.id().toString(), List.of(),
+                        "Не удалось безопасно определить количество результата рецепта.");
+            }
             if (processingRecipe) {
                 Object fluids = getFluids.invoke(holder.value());
                 if (fluids instanceof List<?> fluidList && !fluidList.isEmpty()) {
@@ -531,7 +552,7 @@ public final class CreateRecipeCatalog {
             }
             return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()),
                     "", pressingRecipe, deterministicMillingRecipe, deterministicMixerRecipe,
-                    mechanicalCraftingMatch);
+                    mechanicalCraftingMatch, outputCountPerBatch);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new MaterialPlan(false, "", List.of(),
                     "Не удалось составить план Create (" + error.getClass().getSimpleName() + ").");
@@ -641,7 +662,14 @@ public final class CreateRecipeCatalog {
 
     public record MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                                String message, boolean pressingRecipe, boolean millingRecipe,
-                               boolean mixerRecipe, boolean mechanicalCraftingRecipe) {
+                               boolean mixerRecipe, boolean mechanicalCraftingRecipe,
+                               int outputCountPerBatch) {
+        public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
+                            String message, boolean pressingRecipe, boolean millingRecipe,
+                            boolean mixerRecipe, boolean mechanicalCraftingRecipe) {
+            this(available, recipeId, materials, message, pressingRecipe, millingRecipe,
+                    mixerRecipe, mechanicalCraftingRecipe, 1);
+        }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials, String message) {
             this(available, recipeId, materials, message, false, false, false, false);
         }
@@ -665,6 +693,7 @@ public final class CreateRecipeCatalog {
             recipeId = recipeId == null ? "" : recipeId;
             materials = materials == null ? List.of() : List.copyOf(materials);
             message = message == null ? "" : message;
+            outputCountPerBatch = Math.max(1, Math.min(64, outputCountPerBatch));
         }
     }
 
