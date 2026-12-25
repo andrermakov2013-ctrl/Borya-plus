@@ -190,6 +190,7 @@ public final class BoryaCommands {
                                                 ))))))
                 .then(Commands.literal("helper")
                         .requires(BoryaCommands::isPlayer)
+                        .executes(context -> listHelpers(context.getSource()))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .then(Commands.literal("orders")
                                         .then(Commands.argument("allowed", BoolArgumentType.bool())
