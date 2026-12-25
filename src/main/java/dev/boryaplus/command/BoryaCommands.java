@@ -934,6 +934,7 @@ public final class BoryaCommands {
         }
         String recipeId = plan.recipeId();
         boolean willAutoProcess = productionPlan != null;
+        boolean multiStagePlan = productionPlan != null && productionPlan.stages().size() > 1;
         boolean automaticMixerPlan = productionPlan != null && "MIXER".equals(productionPlan.stationType());
         String automaticStationName = productionPlan == null ? "" : switch (productionPlan.stationType()) {
             case "MILLSTONE" -> "мельницу";
@@ -944,10 +945,13 @@ public final class BoryaCommands {
                 "План сбора создан для " + batches + " циклов рецепта " + recipeId
                         + ". Сначала Боря проверит доступные Create Vault и будет ждать, пока все необходимые материалы окажутся в его мешке. Автоматическая добыча недостающих материалов для этого заказа пока не подключена. "
                         + (willAutoProcess
-                        ? (automaticMixerPlan
-                                ? "После сбора всех ингредиентов Боря сам подаст их в ближайший механический миксер и заберёт проверенный результат."
-                                : "После сбора ингредиента Боря сам подаст его в ближайшую " + automaticStationName
-                                        + " и заберёт проверенный результат.")
+                        ? (multiStagePlan
+                                ? "Боря последовательно выполнит все " + productionPlan.stages().size()
+                                        + " этапа цепочки на подходящих станках Create и передаст промежуточные результаты между ними."
+                                : automaticMixerPlan
+                                        ? "После сбора всех ингредиентов Боря сам подаст их в ближайший механический миксер и заберёт проверенный результат."
+                                        : "После сбора ингредиента Боря сам подаст его в ближайшую " + automaticStationName
+                                                + " и заберёт проверенный результат.")
                         : (plan.mechanicalCraftingRecipe()
                                 ? "Материалы рассчитаны для Mechanical Crafter. Боря пока не раскладывает матрицу и не запускает механический крафт автоматически."
                                 : "Для остальных рецептов материалы будут собраны без автоматического запуска станков."))
