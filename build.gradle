@@ -43,6 +43,14 @@ repositories {
     maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
 }
 
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
 def upstreamRevision = providers.gradleProperty('mcfriend_upstream_revision').get()
 def upstreamArchive = layout.buildDirectory.file("upstream/mcfriend-${upstreamRevision}.zip")
 def upstreamJavaDir = layout.buildDirectory.dir('generated/upstream/java')
