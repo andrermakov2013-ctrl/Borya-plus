@@ -306,6 +306,7 @@ public final class OrderExecutionMonitor {
             int collected = job.collectedOutputCount();
             int expected = job.expectedOutputCount();
             int availableOutputCount = 0;
+            int previouslyCollectedOutputCount = collected;
             ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
             boolean requesterCanAccess = requester != null && requester.serverLevel() == level
                     && requester.mayInteract(level, pressPos);
@@ -360,6 +361,12 @@ public final class OrderExecutionMonitor {
             if (unexpectedItem) {
                 flagPressJobNeedsAttention(server, data, job, borya,
                         "В зоне пресса появился посторонний предмет. Автосбор остановлен, чтобы не перепутать результаты.");
+                continue;
+            }
+
+            if (availableOutputCount + previouslyCollectedOutputCount > expected) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "Под прессом найдено больше результата, чем ожидалось. Автосбор остановлен, чтобы не присвоить лишние предметы заказу.");
                 continue;
             }
 
