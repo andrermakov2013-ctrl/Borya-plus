@@ -1077,8 +1077,7 @@ public final class BoryaWorldData extends SavedData {
                 .filter(candidate -> candidate.id() == materialOrderId).findFirst().orElse(null);
         boolean matchesIngredient = plan != null && order != null && plan.stages.stream()
                 .flatMap(stage -> stage.ingredients().stream())
-                .anyMatch(ingredient -> ingredient.itemId().equals(order.itemId())
-                        && ingredient.amount() <= order.amount());
+                .anyMatch(ingredient -> ingredient.itemId().equals(order.itemId()));
         if (plan == null || order == null || !"PENDING".equals(plan.status)
                 || !plan.requesterId.equals(order.requesterId()) || !matchesIngredient
                 || plan.materialOrderIds.contains(materialOrderId)) return false;
