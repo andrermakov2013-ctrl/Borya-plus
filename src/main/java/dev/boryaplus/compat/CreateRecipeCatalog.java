@@ -1,5 +1,7 @@
 package dev.boryaplus.compat;
 
+import dev.boryaplus.data.BoryaWorldData;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
