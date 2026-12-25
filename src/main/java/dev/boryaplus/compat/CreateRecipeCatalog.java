@@ -1022,6 +1022,8 @@ public final class CreateRecipeCatalog {
         }
         if (delivered > 0) {
             IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
+            IntegrationManager.awardSkillExperience(
+                    level.getServer(), IntegrationManager.CREATE, "logistics", 2);
         }
         return new TransferResult(true, delivered, alreadyAvailable, "");
     }
