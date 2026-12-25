@@ -1024,18 +1024,40 @@ public final class BoryaWorldData extends SavedData {
                                                          String recipeId, String outputItemId,
                                                          List<CreateMixerIngredient> ingredients,
                                                          int batches, String stationType, long createdAt) {
+        if (ingredients == null || ingredients.isEmpty()) return null;
+        CreateProductionStage stage;
+        try {
+            stage = new CreateProductionStage(recipeId, stationType, ingredients, outputItemId, batches);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+        return addCreateProductionPlan(requesterId, requesterName, recipeId, outputItemId,
+                ingredients, batches, stationType, List.of(stage), createdAt);
+    }
+
+    public CreateProductionPlan addCreateProductionPlan(UUID requesterId, String requesterName,
+                                                         String recipeId, String outputItemId,
+                                                         List<CreateMixerIngredient> legacyIngredients,
+                                                         int batches, String stationType,
+                                                         List<CreateProductionStage> stages, long createdAt) {
         if (requesterId == null || ResourceLocation.tryParse(recipeId) == null
                 || ResourceLocation.tryParse(outputItemId) == null
-                || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
-                || ingredients.stream().anyMatch(ingredient -> ingredient == null || ingredient.amount() < batches)
+                || legacyIngredients == null || legacyIngredients.isEmpty() || legacyIngredients.size() > 9
+                || legacyIngredients.stream().anyMatch(ingredient -> ingredient == null
+                || ingredient.amount() < batches)
+                || stages == null || stages.isEmpty() || stages.size() > 32
                 || !("PRESS".equals(stationType) || "MILLSTONE".equals(stationType) || "MIXER".equals(stationType))
                 || batches < 1 || batches > 64 || !canAddCreateProductionPlans(1)) return null;
+        CreateProductionStage finalStage = stages.getLast();
+        if (!recipeId.equals(finalStage.recipeId()) || !outputItemId.equals(finalStage.outputItemId())
+                || !stationType.equals(finalStage.stationType()) || batches != finalStage.batches()) return null;
         if (createProductionPlans.size() >= MAX_STORED_ORDERS) {
             createProductionPlans.removeIf(plan -> !plan.isOpen());
         }
         CreateProductionPlan plan = new CreateProductionPlan(nextCreateProductionPlanId++, requesterId,
                 requesterName == null ? "" : requesterName, recipeId, outputItemId,
-                List.copyOf(ingredients), batches, Math.max(0L, createdAt), stationType, "PENDING");
+                List.copyOf(legacyIngredients), batches, Math.max(0L, createdAt), stationType, "PENDING",
+                List.copyOf(stages));
         createProductionPlans.add(plan);
         setDirty();
         return plan;
