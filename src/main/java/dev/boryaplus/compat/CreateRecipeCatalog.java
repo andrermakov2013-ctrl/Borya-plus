@@ -1198,9 +1198,8 @@ public final class CreateRecipeCatalog {
 
         try {
             Object uuidValue = wrapperClass.getMethod("getContentsUuid").invoke(wrapper);
-            if (uuidValue instanceof java.util.Optional<?> optional
-                    && optional.orElse(null) instanceof java.util.UUID uuid
-                    && !visited.add(uuid)) return;
+            java.util.UUID contentsId = BackpackContentsIdentity.from(uuidValue);
+            if (contentsId != null && !visited.add(contentsId)) return;
         } catch (NoSuchMethodException ignored) {
             // Older versions may not expose storage UUIDs; the depth cap remains.
         }
