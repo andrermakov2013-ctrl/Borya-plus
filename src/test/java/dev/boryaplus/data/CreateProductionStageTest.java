@@ -27,6 +27,8 @@ class CreateProductionStageTest {
     void rejectsInputsThatCannotCoverEveryBatch() {
         assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(1), 2));
         assertFalse(CreateProductionStageRules.isValid("MIXER", List.of(2, 1), 2));
+        assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(3), 2));
+        assertFalse(CreateProductionStageRules.isValid("MIXER", List.of(3, 2), 2));
     }
 
     @Test
