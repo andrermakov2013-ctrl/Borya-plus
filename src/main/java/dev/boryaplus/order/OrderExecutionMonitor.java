@@ -131,8 +131,8 @@ public final class OrderExecutionMonitor {
     }
 
     /**
-     * Automatically feeds supported single-input Create recipes after their material
-     * order has placed the complete ingredient stack in Borya's finite bag.
+     * Executes the active stage of a persisted Create production chain only after
+     * every required ingredient has been placed in Borya's finite inventory.
      */
     private static void executeCreateProductionPlans(
             MinecraftServer server, BoryaWorldData data, BoryaEntity borya
