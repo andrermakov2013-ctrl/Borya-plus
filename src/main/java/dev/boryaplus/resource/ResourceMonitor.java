@@ -2,6 +2,7 @@ package dev.boryaplus.resource;
 
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.ModCompat;
+import dev.boryaplus.compat.BackpackContentsIdentity;
 import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.compat.IntegrationManager;
 import net.donila.friend.box.Box;
@@ -273,7 +274,7 @@ public final class ResourceMonitor {
             Method fromStack,
             Map<String, Integer> totals,
             MinecraftServer server,
-            java.util.Set<java.util.UUID> visited,
+            Set<UUID> visited,
             int depth
     ) throws ReflectiveOperationException {
         final int maxDepth = 4;
@@ -288,10 +289,7 @@ public final class ResourceMonitor {
 
         try {
             Object uuidValue = wrapperClass.getMethod("getContentsUuid").invoke(wrapper);
-            java.util.UUID storageId = uuidValue instanceof java.util.UUID uuid
-                    ? uuid
-                    : uuidValue instanceof java.util.Optional<?> optional
-                    && optional.orElse(null) instanceof java.util.UUID uuid ? uuid : null;
+            UUID storageId = BackpackContentsIdentity.from(uuidValue);
             if (storageId != null && !visited.add(storageId)) {
                 return;
             }
