@@ -136,6 +136,18 @@ public final class OrderExecutionMonitor {
      * referenced adapter job disappears. Do not retry automatically: the machine
      * may still contain inputs or outputs whose state cannot be reconstructed.
      */
+    private static void awardCreateProcessingProgress(
+            net.minecraft.server.MinecraftServer server,
+            dev.boryaplus.data.BoryaWorldData data,
+            long completedPlanId
+    ) {
+        IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "processing", 3);
+        if (completedPlanId > 0 && data.getCreateProductionPlans().stream()
+                .anyMatch(plan -> plan.id() == completedPlanId && "COMPLETED".equals(plan.status()))) {
+            IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "automation", 5);
+        }
+    }
+
     private static void reconcileCreateProductionPlanJobs(BoryaWorldData data) {
         for (BoryaWorldData.CreateProductionPlan plan : data.getCreateProductionPlans()) {
             BoryaWorldData.CreateProductionStage stage = plan.currentStage();
@@ -455,6 +467,7 @@ public final class OrderExecutionMonitor {
                     IntegrationManager.awardSkillExperience(
                             server, IntegrationManager.CREATE, "mechanisms", 1);
                     long completedPlanId = data.completeCreateProductionPlanForPressJob(job.id());
+                    awardCreateProcessingProgress(server, data, completedPlanId);
                     if (boryaNearby) {
                         borya.bubble().сказать("Готовый результат пресса я забрал в свой мешок.");
                     }
