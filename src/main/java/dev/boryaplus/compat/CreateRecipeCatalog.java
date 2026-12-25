@@ -560,6 +560,134 @@ public final class CreateRecipeCatalog {
     }
 
     /**
+     * Builds a bounded, dependency-first chain for recipes that Borya can execute
+     * with the currently supported press, millstone and mixer adapters.
+     * Unsupported or ambiguous sub-recipes remain ordinary material requirements.
+     */
+    public static ProductionChainPlan planProductionChain(
+            ServerLevel level, BlockPos center, ServerPlayer requester,
+            net.donila.friend.entity.BoryaEntity borya, ResourceLocation outputId, int batches
+    ) {
+        if (batches < 1 || batches > 64) {
+            return new ProductionChainPlan(false, List.of(), List.of(),
+                    "Количество партий должно быть от 1 до 64.");
+        }
+        List<BoryaWorldData.CreateProductionStage> stages = new ArrayList<>();
+        Map<String, MaterialNeed> terminalNeeds = new java.util.LinkedHashMap<>();
+        Set<String> visiting = new java.util.HashSet<>();
+        if (!appendProductionStages(level, center, requester, borya, outputId, batches,
+                0, visiting, stages, terminalNeeds)) {
+            return new ProductionChainPlan(false, List.of(), List.of(),
+                    "Для конечного рецепта не удалось построить безопасный план поддерживаемых станков.");
+        }
+        if (stages.isEmpty()) {
+            return new ProductionChainPlan(false, List.of(), List.of(),
+                    "Для этого результата нет автоматизируемой цепочки Create.");
+        }
+        return new ProductionChainPlan(true, List.copyOf(stages),
+                List.copyOf(terminalNeeds.values()), "");
+    }
+
+    private static boolean appendProductionStages(
+            ServerLevel level, BlockPos center, ServerPlayer requester,
+            net.donila.friend.entity.BoryaEntity borya, ResourceLocation outputId, int batches,
+            int depth, Set<String> visiting,
+            List<BoryaWorldData.CreateProductionStage> stages,
+            Map<String, MaterialNeed> terminalNeeds
+    ) {
+        if (depth > 8 || stages.size() >= 32 || batches < 1 || batches > 64
+                || !visiting.add(outputId.toString())) return false;
+        try {
+            MaterialPlan plan = planMaterialsForOutput(level, center, requester, borya, outputId, batches);
+            String station = automaticStation(plan);
+            if (!plan.available() || station.isEmpty() || plan.materials().isEmpty()) return false;
+
+            List<BoryaWorldData.CreateMixerIngredient> stageIngredients = new ArrayList<>();
+            for (MaterialNeed need : plan.materials()) {
+                ResourceLocation itemId = ResourceLocation.tryParse(need.itemId());
+                Item item = itemId == null ? null : BuiltInRegistries.ITEM.getOptional(itemId).orElse(null);
+                if (item == null || need.amount() < batches || need.amount() > 64
+                        || item.getDefaultInstance().getMaxStackSize() < need.amount()) return false;
+                stageIngredients.add(new BoryaWorldData.CreateMixerIngredient(need.itemId(), need.amount()));
+            }
+            if (stageIngredients.isEmpty() || stageIngredients.size() > 9
+                    || (!"MIXER".equals(station) && stageIngredients.size() != 1)) return false;
+
+            List<BoryaWorldData.CreateProductionStage> childStages = new ArrayList<>();
+            Map<String, MaterialNeed> childNeeds = new java.util.LinkedHashMap<>();
+            for (MaterialNeed need : plan.materials()) {
+                if (need.availableStock() >= need.amount()) continue;
+                ResourceLocation ingredientId = ResourceLocation.tryParse(need.itemId());
+                if (ingredientId == null || depth >= 8) {
+                    mergeTerminalNeed(terminalNeeds, need);
+                    continue;
+                }
+
+                MaterialPlan childOneBatch = planMaterialsForOutput(
+                        level, center, requester, borya, ingredientId, 1);
+                String childStation = automaticStation(childOneBatch);
+                if (!childOneBatch.available() || childStation.isEmpty()
+                        || childOneBatch.outputCountPerBatch() < 1) {
+                    mergeTerminalNeed(terminalNeeds, need);
+                    continue;
+                }
+                int missing = Math.max(1, need.amount() - (int) Math.min(Integer.MAX_VALUE, need.availableStock()));
+                int childBatches = (missing + childOneBatch.outputCountPerBatch() - 1)
+                        / childOneBatch.outputCountPerBatch();
+                if (childBatches < 1 || childBatches > 64) {
+                    mergeTerminalNeed(terminalNeeds, need);
+                    continue;
+                }
+                List<BoryaWorldData.CreateProductionStage> nestedStages = new ArrayList<>();
+                Map<String, MaterialNeed> nestedNeeds = new java.util.LinkedHashMap<>();
+                boolean nested = appendProductionStages(level, center, requester, borya, ingredientId,
+                        childBatches, depth + 1, visiting, nestedStages, nestedNeeds);
+                if (nested) {
+                    childStages.addAll(nestedStages);
+                    nestedNeeds.values().forEach(n -> mergeTerminalNeed(childNeeds, n));
+                } else {
+                    mergeTerminalNeed(terminalNeeds, need);
+                }
+            }
+
+            if (stages.size() + childStages.size() + 1 > 32) return false;
+            stages.addAll(childStages);
+            childNeeds.values().forEach(n -> mergeTerminalNeed(terminalNeeds, n));
+            stages.add(new BoryaWorldData.CreateProductionStage(
+                    plan.recipeId(), station, stageIngredients, outputId.toString(), batches));
+            return true;
+        } catch (IllegalArgumentException | ArithmeticException invalidPlan) {
+            return false;
+        } finally {
+            visiting.remove(outputId.toString());
+        }
+    }
+
+    private static String automaticStation(MaterialPlan plan) {
+        if (plan == null || !plan.available()) return "";
+        if (plan.mixerRecipe() && plan.materials().size() <= 9) return "MIXER";
+        if (plan.millingRecipe() && plan.materials().size() == 1) return "MILLSTONE";
+        if (plan.pressingRecipe() && plan.materials().size() == 1) return "PRESS";
+        return "";
+    }
+
+    private static void mergeTerminalNeed(Map<String, MaterialNeed> needs, MaterialNeed incoming) {
+        needs.merge(incoming.itemId(), incoming, (left, right) -> new MaterialNeed(
+                left.itemId(), Math.addExact(left.amount(), right.amount()),
+                left.displayName(), Math.max(left.availableStock(), right.availableStock())));
+    }
+
+    public record ProductionChainPlan(boolean available,
+                                      List<BoryaWorldData.CreateProductionStage> stages,
+                                      List<MaterialNeed> materials, String message) {
+        public ProductionChainPlan {
+            stages = stages == null ? List.of() : List.copyOf(stages);
+            materials = materials == null ? List.of() : List.copyOf(materials);
+            message = message == null ? "" : message;
+        }
+    }
+
+    /**
      * Moves a requested common ingredient from Borya's nested Sophisticated
      * Backpacks into his primary bag so a machine adapter can consume it from
      * the original finite inventory. No item is extracted unless the primary
