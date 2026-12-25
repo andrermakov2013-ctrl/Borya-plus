@@ -2,65 +2,41 @@ package dev.boryaplus.data;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CreateProductionStageTest {
-    private static BoryaWorldData.CreateProductionStage stage(String station) {
-        return new BoryaWorldData.CreateProductionStage(
-                "create:example_recipe",
-                station,
-                List.of(new BoryaWorldData.CreateMixerIngredient("minecraft:iron_ingot", 2)),
-                "minecraft:iron_plate",
-                2
-        );
-    }
-
     @Test
     void acceptsOnlyStationsWithImplementedExecutionAdapters() {
-        assertDoesNotThrow(() -> stage("PRESS"));
-        assertDoesNotThrow(() -> stage("MILLSTONE"));
-        assertDoesNotThrow(() -> stage("MIXER"));
-        assertThrows(IllegalArgumentException.class, () -> stage("SAW"));
-        assertThrows(IllegalArgumentException.class, () -> stage("CRUSHING_WHEELS"));
+        assertTrue(CreateProductionStageRules.isValid("PRESS", List.of(2), 2));
+        assertTrue(CreateProductionStageRules.isValid("MILLSTONE", List.of(2), 2));
+        assertTrue(CreateProductionStageRules.isValid("MIXER", List.of(2, 4), 2));
+        assertFalse(CreateProductionStageRules.isValid("SAW", List.of(2), 2));
+        assertFalse(CreateProductionStageRules.isValid("CRUSHING_WHEELS", List.of(2), 2));
     }
 
     @Test
-    void stageCopiesItsIngredientList() {
-        List<BoryaWorldData.CreateMixerIngredient> ingredients = new ArrayList<>();
-        ingredients.add(new BoryaWorldData.CreateMixerIngredient("minecraft:iron_ingot", 2));
-
-        BoryaWorldData.CreateProductionStage stage = new BoryaWorldData.CreateProductionStage(
-                "create:example_recipe", "PRESS", ingredients, "minecraft:iron_plate", 2);
-        ingredients.clear();
-
-        assertEquals(1, stage.ingredients().size());
-        assertThrows(UnsupportedOperationException.class,
-                () -> stage.ingredients().add(
-                        new BoryaWorldData.CreateMixerIngredient("minecraft:gold_ingot", 2)));
+    void rejectsInputsThatCannotCoverEveryBatch() {
+        assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(1), 2));
+        assertFalse(CreateProductionStageRules.isValid("MIXER", List.of(2, 1), 2));
     }
 
     @Test
-    void rejectsStagesWhoseInputCannotCoverEveryBatch() {
-        assertThrows(IllegalArgumentException.class, () ->
-                new BoryaWorldData.CreateProductionStage(
-                        "create:example_recipe", "PRESS",
-                        List.of(new BoryaWorldData.CreateMixerIngredient("minecraft:iron_ingot", 1)),
-                        "minecraft:iron_plate", 2));
+    void rejectsInvalidBatchCountsAndIngredientLists() {
+        assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(1), 0));
+        assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(65), 1));
+        assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(), 1));
+        assertFalse(CreateProductionStageRules.isValid("PRESS", null, 1));
+        assertFalse(CreateProductionStageRules.isValid("PRESS",
+                List.of(1, 1, 1, 1, 1, 1, 1, 1, 1, 1), 1));
     }
 
     @Test
-    void rejectsInvalidBatchCountsAndEmptyIngredients() {
-        assertThrows(IllegalArgumentException.class, () ->
-                new BoryaWorldData.CreateProductionStage(
-                        "create:example_recipe", "PRESS", List.of(),
-                        "minecraft:iron_plate", 1));
-        assertThrows(IllegalArgumentException.class, () ->
-                new BoryaWorldData.CreateProductionStage(
-                        "create:example_recipe", "PRESS",
-                        List.of(new BoryaWorldData.CreateMixerIngredient("minecraft:iron_ingot", 64)),
-                        "minecraft:iron_plate", 65));
+    void acceptsBoundaryBatchAndIngredientCounts() {
+        assertTrue(CreateProductionStageRules.isValid("PRESS", List.of(64), 64));
+        assertTrue(CreateProductionStageRules.isValid("MIXER",
+                List.of(64, 64, 64, 64, 64, 64, 64, 64, 64), 64));
+        assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(64), 65));
     }
 }
