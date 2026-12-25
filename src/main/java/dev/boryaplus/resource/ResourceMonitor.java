@@ -148,7 +148,8 @@ public final class ResourceMonitor {
             return totals;
         }
         recordCarriedIntegrationItems(boryaBag, level.getServer());
-        countSophisticatedBackpackContents(boryaBag, totals, level.getServer());
+        Set<UUID> visitedBackpacks = new HashSet<>();
+        countSophisticatedBackpackContents(boryaBag, totals, level.getServer(), visitedBackpacks);
 
         Set<BlockPos> countedContainers = new HashSet<>();
         for (BlockPos chestPos : ДеревянныеВещи.сундукиДома(borya, level)) {
@@ -176,6 +177,7 @@ public final class ResourceMonitor {
             Container chest = Box.at(level, chestPos);
             if (chest != null) {
                 mergeCounts(totals, countBag(chest));
+                countSophisticatedBackpackContents(chest, totals, level.getServer(), visitedBackpacks);
             }
         }
 
@@ -235,7 +237,8 @@ public final class ResourceMonitor {
     private static void countSophisticatedBackpackContents(
             Container source,
             Map<String, Integer> totals,
-            MinecraftServer server
+            MinecraftServer server,
+            Set<UUID> visited
     ) {
         if (!ModCompat.isLoaded(ModCompat.SOPHISTICATED_BACKPACKS)) {
             return;
@@ -248,8 +251,6 @@ public final class ResourceMonitor {
                     ResourceMonitor.class.getClassLoader()
             );
             Method fromStack = wrapperClass.getMethod("fromStack", ItemStack.class);
-            java.util.Set<java.util.UUID> visited = new java.util.HashSet<>();
-
             for (int slot = 0; slot < source.getContainerSize(); slot++) {
                 ItemStack stack = source.getItem(slot);
                 if (isSophisticatedBackpack(stack)) {
@@ -287,9 +288,11 @@ public final class ResourceMonitor {
 
         try {
             Object uuidValue = wrapperClass.getMethod("getContentsUuid").invoke(wrapper);
-            if (uuidValue instanceof java.util.Optional<?> optional
-                    && optional.orElse(null) instanceof java.util.UUID uuid
-                    && !visited.add(uuid)) {
+            java.util.UUID storageId = uuidValue instanceof java.util.UUID uuid
+                    ? uuid
+                    : uuidValue instanceof java.util.Optional<?> optional
+                    && optional.orElse(null) instanceof java.util.UUID uuid ? uuid : null;
+            if (storageId != null && !visited.add(storageId)) {
                 return;
             }
         } catch (NoSuchMethodException ignored) {
