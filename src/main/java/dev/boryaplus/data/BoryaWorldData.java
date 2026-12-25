@@ -1110,7 +1110,7 @@ public final class BoryaWorldData extends SavedData {
     public boolean markCreateProductionPlanMilling(long planId, long millstoneJobId) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !"PENDING".equals(plan.status) || millstoneJobId < 1
-                || !"MILLSTONE".equals(plan.stationType)) return false;
+                || !"MILLSTONE".equals(plan.currentStage().stationType())) return false;
         plan.status = "MILLING";
         plan.millstoneJobId = millstoneJobId;
         plan.lastNotice = "";
@@ -1121,7 +1121,7 @@ public final class BoryaWorldData extends SavedData {
     public boolean markCreateProductionPlanMixing(long planId, long mixerJobId) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !"PENDING".equals(plan.status) || mixerJobId < 1
-                || !"MIXER".equals(plan.stationType)) return false;
+                || !"MIXER".equals(plan.currentStage().stationType())) return false;
         plan.status = "MIXING";
         plan.mixerJobId = mixerJobId;
         plan.lastNotice = "";
