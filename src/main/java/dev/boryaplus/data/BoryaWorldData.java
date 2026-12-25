@@ -1395,12 +1395,10 @@ public final class BoryaWorldData extends SavedData {
         public CreateProductionStage {
             if (ResourceLocation.tryParse(recipeId) == null
                     || ResourceLocation.tryParse(outputItemId) == null
-                    || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
-                    || ingredients.stream().anyMatch(ingredient -> ingredient == null
-                    || ingredient.amount() < batches)
-                    || !("PRESS".equals(stationType) || "MILLSTONE".equals(stationType)
-                    || "MIXER".equals(stationType))
-                    || batches < 1 || batches > 64) {
+                    || ingredients == null
+                    || !CreateProductionStageRules.isValid(stationType,
+                    ingredients.stream().map(ingredient -> ingredient == null ? null : ingredient.amount()).toList(),
+                    batches)) {
                 throw new IllegalArgumentException("Invalid Create production stage");
             }
             ingredients = List.copyOf(ingredients);
