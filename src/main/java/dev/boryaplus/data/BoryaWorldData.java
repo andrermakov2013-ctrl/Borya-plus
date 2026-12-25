@@ -1658,7 +1658,10 @@ public final class BoryaWorldData extends SavedData {
             }
             List<CreateProductionStage> stages = new ArrayList<>();
             ListTag stageList = tag.getList("Stages", Tag.TAG_COMPOUND);
-            for (int i = 0; i < stageList.size() && stages.size() < 32; i++) {
+            if (stageList.size() > 32) {
+                throw new IllegalArgumentException("Create production plan has too many stages");
+            }
+            for (int i = 0; i < stageList.size(); i++) {
                 CompoundTag stageTag = stageList.getCompound(i);
                 List<CreateMixerIngredient> stageIngredients = new ArrayList<>();
                 ListTag stageIngredientList = stageTag.getList("Ingredients", Tag.TAG_COMPOUND);
@@ -1673,13 +1676,32 @@ public final class BoryaWorldData extends SavedData {
             }
             if (stages.isEmpty()) stages.add(new CreateProductionStage(recipe,
                     tag.getString("StationType"), ingredients, output, batches));
+            int currentStageIndex = tag.getInt("CurrentStageIndex");
+            String status = tag.getString("Status");
+            if (currentStageIndex < 0 || currentStageIndex >= stages.size()
+                    || !("PENDING".equals(status) || "PRESSING".equals(status)
+                    || "MILLING".equals(status) || "MIXING".equals(status)
+                    || "COMPLETED".equals(status) || "NEEDS_ATTENTION".equals(status)
+                    || "CANCELLED".equals(status))) {
+                throw new IllegalArgumentException("Invalid Create production plan state");
+            }
+            CreateProductionStage finalStage = stages.getLast();
+            if (!finalStage.recipeId().equals(recipe) || !finalStage.outputItemId().equals(output)
+                    || finalStage.batches() != batches) {
+                throw new IllegalArgumentException("Create production plan final stage does not match target");
+            }
             CreateProductionPlan plan = new CreateProductionPlan(tag.getLong("Id"), requester,
                     tag.getString("RequesterName"), recipe, output, ingredients, batches,
-                    tag.getLong("CreatedAt"), tag.getString("StationType"), tag.getString("Status"), stages);
-            plan.currentStageIndex = Math.max(0, Math.min(plan.stages.size() - 1, tag.getInt("CurrentStageIndex")));
+                    tag.getLong("CreatedAt"), tag.getString("StationType"), status, stages);
+            plan.currentStageIndex = currentStageIndex;
             plan.pressJobId = Math.max(0L, tag.getLong("PressJobId"));
             plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
             plan.mixerJobId = Math.max(0L, tag.getLong("MixerJobId"));
+            if (("PRESSING".equals(status) && (!"PRESS".equals(plan.currentStage().stationType()) || plan.pressJobId < 1L))
+                    || ("MILLING".equals(status) && (!"MILLSTONE".equals(plan.currentStage().stationType()) || plan.millstoneJobId < 1L))
+                    || ("MIXING".equals(status) && (!"MIXER".equals(plan.currentStage().stationType()) || plan.mixerJobId < 1L))) {
+                throw new IllegalArgumentException("Create production plan job does not match active stage");
+            }
             plan.materialOrderId = Math.max(0L, tag.getLong("MaterialOrderId"));
             for (long orderId : tag.getLongArray("MaterialOrderIds")) {
                 if (orderId > 0L && !plan.materialOrderIds.contains(orderId))
