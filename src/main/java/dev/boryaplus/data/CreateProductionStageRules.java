@@ -15,8 +15,12 @@ final class CreateProductionStageRules {
                 || ingredientAmounts.isEmpty() || ingredientAmounts.size() > 9) {
             return false;
         }
-        if (!("PRESS".equals(stationType) || "MILLSTONE".equals(stationType)
-                || "MIXER".equals(stationType))) {
+        boolean singleInputStation = "PRESS".equals(stationType)
+                || "MILLSTONE".equals(stationType);
+        if (!singleInputStation && !"MIXER".equals(stationType)) {
+            return false;
+        }
+        if (singleInputStation && ingredientAmounts.size() != 1) {
             return false;
         }
         return ingredientAmounts.stream().allMatch(amount ->
