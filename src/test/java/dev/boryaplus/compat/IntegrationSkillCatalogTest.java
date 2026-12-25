@@ -28,6 +28,7 @@ class IntegrationSkillCatalogTest {
     @Test
     void optionalIntegrationBranchesExposeStableSkillIds() {
         assertTrue(IntegrationSkillCatalog.contains(IntegrationManager.CREATE, "processing"));
+        assertTrue(IntegrationSkillCatalog.contains(IntegrationManager.CREATE, "logistics"));
         assertTrue(IntegrationSkillCatalog.contains(IntegrationManager.BACKPACKS, "capacity"));
         assertTrue(IntegrationSkillCatalog.contains(IntegrationManager.AERONAUTICS, "flight"));
         assertTrue(IntegrationSkillCatalog.contains(IntegrationManager.STEAM_N_RAILS, "routing"));
