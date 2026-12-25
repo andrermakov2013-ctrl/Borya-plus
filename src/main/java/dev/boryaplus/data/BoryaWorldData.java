@@ -1153,8 +1153,10 @@ public final class BoryaWorldData extends SavedData {
                 .filter(candidate -> candidate.isOpen() && candidate.pressJobId == pressJobId)
                 .findFirst().orElse(null);
         if (plan == null) return 0L;
-        plan.status = "COMPLETED";
-        plan.lastNotice = "";
+        if (!plan.advanceStage()) {
+            plan.status = "COMPLETED";
+            plan.lastNotice = "";
+        }
         setDirty();
         return plan.id();
     }
@@ -1164,8 +1166,10 @@ public final class BoryaWorldData extends SavedData {
                 .filter(candidate -> candidate.isOpen() && candidate.millstoneJobId == millstoneJobId)
                 .findFirst().orElse(null);
         if (plan == null) return 0L;
-        plan.status = "COMPLETED";
-        plan.lastNotice = "";
+        if (!plan.advanceStage()) {
+            plan.status = "COMPLETED";
+            plan.lastNotice = "";
+        }
         setDirty();
         return plan.id();
     }
@@ -1175,7 +1179,12 @@ public final class BoryaWorldData extends SavedData {
                 .filter(candidate -> candidate.isOpen() && candidate.mixerJobId == mixerJobId)
                 .findFirst().orElse(null);
         if (plan == null) return 0L;
-        plan.status = "COMPLETED"; plan.lastNotice = ""; setDirty(); return plan.id();
+        if (!plan.advanceStage()) {
+            plan.status = "COMPLETED";
+            plan.lastNotice = "";
+        }
+        setDirty();
+        return plan.id();
     }
 
     public boolean flagCreateProductionPlanForMixerJob(long mixerJobId, String notice) {
@@ -1567,6 +1576,7 @@ public final class BoryaWorldData extends SavedData {
         private final int inputAmount;
         private final List<CreateMixerIngredient> mixerIngredients;
         private final List<CreateProductionStage> stages;
+        private int currentStageIndex;
         private final int batches;
         private final long createdAt;
         private final String stationType;
@@ -1608,6 +1618,7 @@ public final class BoryaWorldData extends SavedData {
             this.outputItemId = outputItemId;
             this.mixerIngredients = List.copyOf(ingredients);
             this.stages = List.copyOf(stages);
+            this.currentStageIndex = 0;
             this.inputItemId = this.mixerIngredients.getFirst().itemId();
             this.inputAmount = this.mixerIngredients.getFirst().amount();
             this.batches = Math.max(1, Math.min(64, batches));
@@ -1662,6 +1673,7 @@ public final class BoryaWorldData extends SavedData {
             CreateProductionPlan plan = new CreateProductionPlan(tag.getLong("Id"), requester,
                     tag.getString("RequesterName"), recipe, output, ingredients, batches,
                     tag.getLong("CreatedAt"), tag.getString("StationType"), tag.getString("Status"), stages);
+            plan.currentStageIndex = Math.max(0, Math.min(plan.stages.size() - 1, tag.getInt("CurrentStageIndex")));
             plan.pressJobId = Math.max(0L, tag.getLong("PressJobId"));
             plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
             plan.mixerJobId = Math.max(0L, tag.getLong("MixerJobId"));
@@ -1713,6 +1725,7 @@ public final class BoryaWorldData extends SavedData {
                 stageList.add(stageTag);
             }
             tag.put("Stages", stageList);
+            tag.putInt("CurrentStageIndex", currentStageIndex);
             tag.putLong("CreatedAt", createdAt);
             tag.putString("StationType", stationType);
             tag.putString("Status", status);
@@ -1735,6 +1748,15 @@ public final class BoryaWorldData extends SavedData {
         public int inputAmount() { return inputAmount; }
         public List<CreateMixerIngredient> mixerIngredients() { return mixerIngredients; }
         public List<CreateProductionStage> stages() { return stages; }
+        public int currentStageIndex() { return currentStageIndex; }
+        public CreateProductionStage currentStage() { return stages.get(currentStageIndex); }
+        private boolean advanceStage() {
+            if (currentStageIndex + 1 >= stages.size()) return false;
+            currentStageIndex++;
+            pressJobId = 0L; millstoneJobId = 0L; mixerJobId = 0L;
+            status = "PENDING"; lastNotice = ""; lastAttemptAt = 0L;
+            return true;
+        }
         public int batches() { return batches; }
         public long createdAt() { return createdAt; }
         public String status() { return status; }
