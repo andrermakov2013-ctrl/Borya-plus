@@ -845,7 +845,13 @@ public final class BoryaCommands {
             return 0;
         }
 
-        if (!data.canAddCreateMaterialOrders(plan.materials().size())) {
+        var chainPlan = CreateRecipeCatalog.planProductionChain(
+                (net.minecraft.server.level.ServerLevel) borya.level(),
+                borya.blockPosition(), player, borya, output, batches);
+        List<CreateRecipeCatalog.MaterialNeed> orderMaterials =
+                chainPlan.available() ? chainPlan.materials() : plan.materials();
+
+        if (!data.canAddCreateMaterialOrders(orderMaterials.size())) {
             source.sendFailure(Component.literal(
                     "В очереди недостаточно места для всего плана материалов. Ни один заказ не добавлен."
             ));
@@ -855,7 +861,7 @@ public final class BoryaCommands {
         CreateRecipeCatalog.MaterialNeed automaticNeed = null;
         List<BoryaWorldData.CreateMixerIngredient> automaticMixerIngredients = List.of();
         String automaticStation = "PRESS";
-        if (plan.mixerRecipe() && !plan.materials().isEmpty()
+        if (!chainPlan.available() && plan.mixerRecipe() && !plan.materials().isEmpty()
                 && plan.materials().size() <= 9 && plan.materials().stream().allMatch(need -> {
                     ResourceLocation id = ResourceLocation.tryParse(need.itemId());
                     return id != null && BuiltInRegistries.ITEM.containsKey(id)
@@ -866,7 +872,8 @@ public final class BoryaCommands {
                     .map(need -> new BoryaWorldData.CreateMixerIngredient(need.itemId(), need.amount()))
                     .toList();
             automaticStation = "MIXER";
-        } else if ((plan.pressingRecipe() || plan.millingRecipe()) && plan.materials().size() == 1) {
+        } else if (!chainPlan.available()
+                && (plan.pressingRecipe() || plan.millingRecipe()) && plan.materials().size() == 1) {
             CreateRecipeCatalog.MaterialNeed candidate = plan.materials().get(0);
             ResourceLocation candidateId = ResourceLocation.tryParse(candidate.itemId());
             boolean stackFits = candidateId != null && BuiltInRegistries.ITEM.containsKey(candidateId)
@@ -881,7 +888,14 @@ public final class BoryaCommands {
 
         data.registerPlayer(player.getUUID(), player.getGameProfile().getName());
         BoryaWorldData.CreateProductionPlan productionPlan = null;
-        if (automaticStation.equals("MIXER") && !automaticMixerIngredients.isEmpty()) {
+        if (chainPlan.available()) {
+            BoryaWorldData.CreateProductionStage finalStage = chainPlan.stages().getLast();
+            productionPlan = data.addCreateProductionPlan(
+                    player.getUUID(), player.getGameProfile().getName(),
+                    finalStage.recipeId(), finalStage.outputItemId(),
+                    finalStage.ingredients(), finalStage.batches(), finalStage.stationType(),
+                    chainPlan.stages(), source.getServer().overworld().getGameTime());
+        } else if (automaticStation.equals("MIXER") && !automaticMixerIngredients.isEmpty()) {
             productionPlan = data.addCreateProductionPlan(
                     player.getUUID(), player.getGameProfile().getName(), plan.recipeId(),
                     output.toString(), automaticMixerIngredients,
@@ -893,15 +907,13 @@ public final class BoryaCommands {
                     batches, automaticStation, source.getServer().overworld().getGameTime());
         }
         int created = 0;
-        for (CreateRecipeCatalog.MaterialNeed need : plan.materials()) {
+        for (CreateRecipeCatalog.MaterialNeed need : orderMaterials) {
             if (CreateRecipeCatalog.isProtectedRareItem(need.itemId())) continue;
             var order = data.addCreateMaterialOrder(
                     player.getUUID(), player.getGameProfile().getName(),
                     need.itemId(), need.amount(), source.getServer().overworld().getGameTime());
             if (order == null) break;
-            if (productionPlan != null && productionPlan.mixerIngredients().stream()
-                    .anyMatch(ingredient -> ingredient.itemId().equals(need.itemId())
-                            && ingredient.amount() == need.amount())
+            if (productionPlan != null
                     && !data.attachCreateMaterialOrderToPlan(productionPlan.id(), order.id())) {
                 data.cancelCreateMaterialOrder(order.id(), player.getUUID());
                 data.cancelCreateProductionPlan(productionPlan.id(), player.getUUID());
