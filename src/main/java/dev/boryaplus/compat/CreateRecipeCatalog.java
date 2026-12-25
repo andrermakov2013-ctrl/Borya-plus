@@ -458,7 +458,7 @@ public final class CreateRecipeCatalog {
                 needs.merge(selectedId.toString(), new MaterialNeed(
                         selectedId.toString(), required,
                         selected.getHoverName().getString(), bestStock),
-                        (left, right) -> new MaterialNeed(left.itemId(), left.amount() + right.amount(),
+                        (left, right) -> new MaterialNeed(left.itemId(), Math.addExact(left.amount(), right.amount()),
                                 left.displayName(), Math.max(left.availableStock(), right.availableStock())));
             }
             if (needs.isEmpty()) {
