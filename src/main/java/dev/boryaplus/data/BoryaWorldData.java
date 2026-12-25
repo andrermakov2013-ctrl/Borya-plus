@@ -777,7 +777,8 @@ public final class BoryaWorldData extends SavedData {
 
     public boolean completeCreatePressJob(long jobId) {
         CreatePressJob job = findCreatePressJob(jobId);
-        if (job == null || !job.isOpen()) return false;
+        if (job == null || !job.isOpen()
+                || job.collectedOutputCount() != job.expectedOutputCount()) return false;
         job.status = "COMPLETED";
         job.lastNotice = "";
         setDirty();
@@ -887,7 +888,8 @@ public final class BoryaWorldData extends SavedData {
 
     public boolean completeCreateMixerJob(long jobId) {
         CreateMixerJob job = findCreateMixerJob(jobId);
-        if (job == null || !job.isOpen()) return false;
+        if (job == null || !job.isOpen()
+                || job.collectedOutputCount() != job.expectedOutputCount()) return false;
         job.status = "COMPLETED"; job.lastNotice = ""; setDirty(); return true;
     }
 
@@ -979,7 +981,8 @@ public final class BoryaWorldData extends SavedData {
 
     public boolean completeCreateMillstoneJob(long jobId) {
         CreateMillstoneJob job = findCreateMillstoneJob(jobId);
-        if (job == null || !job.isOpen()) return false;
+        if (job == null || !job.isOpen()
+                || job.collectedOutputCount() != job.expectedOutputCount()) return false;
         job.status = "COMPLETED";
         job.lastNotice = "";
         setDirty();
