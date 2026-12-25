@@ -801,21 +801,23 @@ public final class CreateMixerAdapter {
     ) {
         if (ingredients == null || inputs == null || ingredients.isEmpty() || inputs.isEmpty()
                 || ingredients.size() > 9 || inputs.size() > INPUT_SLOTS) return false;
-        int totalInputCount = 0;
+        long totalInputCount = 0L;
         for (ItemStack input : inputs) {
             if (input == null || input.isEmpty()) return false;
             totalInputCount += input.getCount();
         }
         if (totalInputCount < ingredients.size() || totalInputCount % ingredients.size() != 0) return false;
-        int batches = totalInputCount / ingredients.size();
-        if (batches < 1 || batches > 64) return false;
+        long batchCount = totalInputCount / ingredients.size();
+        if (batchCount < 1L || batchCount > 64L) return false;
+        int batches = (int) batchCount;
 
         int[] capacities = new int[inputs.size()];
+        long capacityTotal = 0L;
         for (int i = 0; i < inputs.size(); i++) {
             if (inputs.get(i).getCount() % batches != 0) return false;
             capacities[i] = inputs.get(i).getCount() / batches;
+            capacityTotal += capacities[i];
         }
-        int capacityTotal = java.util.Arrays.stream(capacities).sum();
         if (capacityTotal != ingredients.size()) return false;
 
         List<Integer> order = new ArrayList<>();
