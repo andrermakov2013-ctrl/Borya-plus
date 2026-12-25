@@ -138,25 +138,38 @@ public final class OrderExecutionMonitor {
      */
     private static void reconcileCreateProductionPlanJobs(BoryaWorldData data) {
         for (BoryaWorldData.CreateProductionPlan plan : data.getCreateProductionPlans()) {
+            BoryaWorldData.CreateProductionStage stage = plan.currentStage();
             String notice;
             switch (plan.status()) {
                 case "PRESSING" -> {
-                    boolean jobExists = data.getCreatePressJobs().stream()
-                            .anyMatch(job -> job.id() == plan.pressJobId() && job.isOpen());
-                    if (jobExists) continue;
-                    notice = "Потеряна запись задания пресса. Цепочка остановлена: проверь входы и выходы станка вручную.";
+                    boolean jobMatches = data.getCreatePressJobs().stream()
+                            .anyMatch(job -> job.id() == plan.pressJobId() && job.isOpen()
+                                    && job.requesterId().equals(plan.requesterId())
+                                    && job.expectedOutputId().equals(stage.outputItemId())
+                                    && job.inputItemId().equals(stage.ingredients().getFirst().itemId())
+                                    && job.amount() == stage.ingredients().getFirst().amount());
+                    if (jobMatches) continue;
+                    notice = "Запись задания пресса отсутствует или не совпадает с текущим этапом. Цепочка остановлена: проверь станок вручную.";
                 }
                 case "MILLING" -> {
-                    boolean jobExists = data.getCreateMillstoneJobs().stream()
-                            .anyMatch(job -> job.id() == plan.millstoneJobId() && job.isOpen());
-                    if (jobExists) continue;
-                    notice = "Потеряна запись задания мельницы. Цепочка остановлена: проверь входы и выходы станка вручную.";
+                    boolean jobMatches = data.getCreateMillstoneJobs().stream()
+                            .anyMatch(job -> job.id() == plan.millstoneJobId() && job.isOpen()
+                                    && job.requesterId().equals(plan.requesterId())
+                                    && job.outputItemId().equals(stage.outputItemId())
+                                    && job.inputItemId().equals(stage.ingredients().getFirst().itemId())
+                                    && job.amount() == stage.ingredients().getFirst().amount());
+                    if (jobMatches) continue;
+                    notice = "Запись задания мельницы отсутствует или не совпадает с текущим этапом. Цепочка остановлена: проверь станок вручную.";
                 }
                 case "MIXING" -> {
-                    boolean jobExists = data.getCreateMixerJobs().stream()
-                            .anyMatch(job -> job.id() == plan.mixerJobId() && job.isOpen());
-                    if (jobExists) continue;
-                    notice = "Потеряна запись задания миксера. Цепочка остановлена: проверь Basin и выходы вручную.";
+                    boolean jobMatches = data.getCreateMixerJobs().stream()
+                            .anyMatch(job -> job.id() == plan.mixerJobId() && job.isOpen()
+                                    && job.requesterId().equals(plan.requesterId())
+                                    && job.outputItemId().equals(stage.outputItemId())
+                                    && job.amount() == stage.batches()
+                                    && sameMixerIngredients(job.ingredients(), stage.ingredients()));
+                    if (jobMatches) continue;
+                    notice = "Запись задания миксера отсутствует или не совпадает с текущим этапом. Цепочка остановлена: проверь Basin вручную.";
                 }
                 default -> {
                     continue;
@@ -164,6 +177,19 @@ public final class OrderExecutionMonitor {
             }
             data.flagCreateProductionPlanNeedsAttention(plan.id(), notice);
         }
+    }
+
+    private static boolean sameMixerIngredients(
+            List<BoryaWorldData.CreateMixerIngredient> actual,
+            List<BoryaWorldData.CreateMixerIngredient> expected
+    ) {
+        if (actual.size() != expected.size()) return false;
+        for (int i = 0; i < actual.size(); i++) {
+            BoryaWorldData.CreateMixerIngredient left = actual.get(i);
+            BoryaWorldData.CreateMixerIngredient right = expected.get(i);
+            if (!left.itemId().equals(right.itemId()) || left.amount() != right.amount()) return false;
+        }
+        return true;
     }
 
     /**
