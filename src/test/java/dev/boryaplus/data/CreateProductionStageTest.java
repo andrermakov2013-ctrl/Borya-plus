@@ -17,6 +17,13 @@ class CreateProductionStageTest {
     }
 
     @Test
+    void rejectsMultipleInputsForSingleInputStations() {
+        assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(1, 1), 1));
+        assertFalse(CreateProductionStageRules.isValid("MILLSTONE", List.of(1, 1), 1));
+        assertTrue(CreateProductionStageRules.isValid("MIXER", List.of(1, 1), 1));
+    }
+
+    @Test
     void rejectsInputsThatCannotCoverEveryBatch() {
         assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(1), 2));
         assertFalse(CreateProductionStageRules.isValid("MIXER", List.of(2, 1), 2));
