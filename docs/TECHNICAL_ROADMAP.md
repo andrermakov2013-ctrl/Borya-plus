@@ -173,10 +173,15 @@ Borya Plus проверяет наличие известных дополнит
   - Поддерживаются рецепты с одним или несколькими твёрдыми ингредиентами, без жидкостных входов/выходов и с одним гарантированным предметным результатом. Случайные и жидкостные рецепты отклоняются.
   - Задание сохраняется в SavedData; Боря ждёт завершения штатного цикла и постепенно забирает только ожидаемый результат из выходных слотов Basin.
   - GitHub Actions подтверждает компиляцию; фактическое поведение требует тестирования в Minecraft.
-- [ ] Create: связать несколько станков и Basin в полноценные многоэтапные производственные цепочки с подтверждением каждого промежуточного результата.
+- [~] Create: связать несколько станков в многоэтапные производственные цепочки с подтверждением каждого промежуточного результата.
+  - [x] Сохранять упорядоченные этапы плана в SavedData и мигрировать старые одноэтапные планы.
+  - [x] Строить ограниченную цепочку зависимостей по зарегистрированным рецептам PressingRecipe, MillingRecipe и поддерживаемым MixingRecipe; учитывать доступные запасы и резервировать их между зависимостями.
+  - [x] Исполнять текущий этап на соответствующем адаптере и переходить дальше только после завершения задания и сбора результата в мешок Бори.
+  - [ ] Проверить реальные цепочки в Minecraft: несколько станков, повторяющиеся материалы, частичные запасы, заполненный мешок, выгрузка чанка и перезапуск мира.
+  - Жидкостные Basin-рецепты, Sequenced Assembly и автоматический Mechanical Crafter остаются вне этого пути.
   - Пресс обрабатывает ItemEntity через tryProcessInWorld(itemEntity, simulate): сначала обязательная симуляция рецепта, затем штатная обработка Create. Это отдельный путь от обработки через Basin.
   - Миксер и пресс используют BasinOperatingBlockEntity: рецепты выбираются по фактическому содержимому Basin и применяются штатным механизмом Create. Нельзя подменять это ручным запуском анимации или менять внутренние поля.
-  - Следующий этап реализации: расширить Basin на многоингредиентные и жидкостные рецепты, затем связать адаптеры пресса, мельницы и миксера в последовательные цепочки.
+  - Цепочки уже хранят упорядоченные этапы, строят ограниченные зависимости по поддерживаемым рецептам и исполняют их последовательно после подтверждения сбора каждого результата. Следующий этап — игровые проверки цепочек и обработка граничных случаев.
   - Источник API: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
 - [ ] Sophisticated Backpacks: завершить поддержку API, вместимости, уровней и улучшений во всех задачах Бори.
 - [ ] Aeronautics: исследовать и завершить публичные API для конструкций, сидений и транспорта.
@@ -374,10 +379,15 @@ Adapters must safely disable themselves when a mod is absent. References to depe
   - Recipes with one or multiple solid ingredients are supported when they have no fluid inputs/outputs and one guaranteed item result. Random-output and fluid recipes are rejected.
   - The job is persisted in SavedData; Borya waits for the native cycle to finish and incrementally collects only the expected result from Basin output slots.
   - GitHub Actions confirms compilation; in-game behavior still needs validation.
-- [ ] Create: connect multiple machines and Basin into complete multi-stage production chains, verifying every intermediate result.
+- [~] Create: connect multiple supported machines into multi-stage production chains, verifying every intermediate result.
+  - [x] Persist ordered stages in SavedData and migrate legacy single-stage plans.
+  - [x] Build bounded dependency chains from registered PressingRecipe, MillingRecipe, and supported MixingRecipe entries; account for accessible stock and reserve it across dependencies.
+  - [x] Execute the active stage through its machine adapter and advance only after the job completes and its output is collected into Borya's bag.
+  - [ ] Validate real chains in Minecraft, including multiple machines, repeated materials, partial stock, a full bag, chunk unloads, and world restarts.
+  - Fluid Basin recipes, Sequenced Assembly, and automatic Mechanical Crafter execution remain outside this path.
   - The press processes ItemEntity inputs through tryProcessInWorld(itemEntity, simulate): recipe simulation is mandatory before invoking Create's native processing path. This is separate from Basin processing.
   - The mixer and press use BasinOperatingBlockEntity: recipes are selected from the Basin's actual contents and applied through Create's native processing flow. Do not fake the animation or mutate internal fields to start a job.
-  - Next implementation stage: extend Basin support to multi-ingredient and fluid recipes, then link the press, millstone, and mixer adapters into sequential production chains.
+  - Multi-stage plans now persist ordered stages, build bounded dependencies from supported recipes, and execute them sequentially after each result is confirmed and collected. The next stage is in-game validation and edge-case handling.
   - API source: Create repository, source snapshot c09e7a396d1a979ccd8637fd85551fa54132c33a (1.21.1 source tree); runtime behavior still requires in-game tests.
 - [ ] Sophisticated Backpacks: finish API, capacity, level, and upgrade support across Borya's tasks.
 - [ ] Aeronautics: investigate and complete public APIs for structures, seats, and transport.
