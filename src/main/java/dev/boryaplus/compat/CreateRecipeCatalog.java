@@ -577,8 +577,9 @@ public final class CreateRecipeCatalog {
         List<BoryaWorldData.CreateProductionStage> stages = new ArrayList<>();
         Map<String, MaterialNeed> terminalNeeds = new java.util.LinkedHashMap<>();
         Set<String> visiting = new java.util.HashSet<>();
+        Map<String, Long> reservedStock = new java.util.HashMap<>();
         if (!appendProductionStages(level, center, requester, borya, outputId, batches,
-                0, visiting, stages, terminalNeeds)) {
+                0, visiting, reservedStock, stages, terminalNeeds)) {
             return new ProductionChainPlan(false, List.of(), List.of(),
                     "Для конечного рецепта не удалось построить безопасный план поддерживаемых станков.");
         }
@@ -593,7 +594,7 @@ public final class CreateRecipeCatalog {
     private static boolean appendProductionStages(
             ServerLevel level, BlockPos center, ServerPlayer requester,
             net.donila.friend.entity.BoryaEntity borya, ResourceLocation outputId, int batches,
-            int depth, Set<String> visiting,
+            int depth, Set<String> visiting, Map<String, Long> reservedStock,
             List<BoryaWorldData.CreateProductionStage> stages,
             Map<String, MaterialNeed> terminalNeeds
     ) {
@@ -618,10 +619,19 @@ public final class CreateRecipeCatalog {
             List<BoryaWorldData.CreateProductionStage> childStages = new ArrayList<>();
             Map<String, MaterialNeed> childNeeds = new java.util.LinkedHashMap<>();
             for (MaterialNeed need : plan.materials()) {
-                if (need.availableStock() >= need.amount()) {
-                    mergeTerminalNeed(terminalNeeds, need);
+                long unreservedStock = Math.max(0L,
+                        need.availableStock() - reservedStock.getOrDefault(need.itemId(), 0L));
+                int availablePortion = (int) Math.min(need.amount(), unreservedStock);
+                if (availablePortion > 0) {
+                    reservedStock.merge(need.itemId(), (long) availablePortion, Long::sum);
+                }
+                int missing = need.amount() - availablePortion;
+                if (missing == 0) {
+                    mergeTerminalNeed(terminalNeeds, new MaterialNeed(
+                            need.itemId(), availablePortion, need.displayName(), need.availableStock()));
                     continue;
                 }
+
                 ResourceLocation ingredientId = ResourceLocation.tryParse(need.itemId());
                 if (ingredientId == null || depth >= 8) {
                     mergeTerminalNeed(terminalNeeds, need);
@@ -636,7 +646,6 @@ public final class CreateRecipeCatalog {
                     mergeTerminalNeed(terminalNeeds, need);
                     continue;
                 }
-                int missing = Math.max(1, need.amount() - (int) Math.min(Integer.MAX_VALUE, need.availableStock()));
                 int childBatches = (missing + childOneBatch.outputCountPerBatch() - 1)
                         / childOneBatch.outputCountPerBatch();
                 if (childBatches < 1 || childBatches > 64) {
@@ -645,12 +654,14 @@ public final class CreateRecipeCatalog {
                 }
                 List<BoryaWorldData.CreateProductionStage> nestedStages = new ArrayList<>();
                 Map<String, MaterialNeed> nestedNeeds = new java.util.LinkedHashMap<>();
+                Map<String, Long> nestedReservations = new java.util.HashMap<>(reservedStock);
                 boolean nested = appendProductionStages(level, center, requester, borya, ingredientId,
-                        childBatches, depth + 1, visiting, nestedStages, nestedNeeds);
+                        childBatches, depth + 1, visiting, nestedReservations, nestedStages, nestedNeeds);
                 if (nested) {
+                    reservedStock.clear();
+                    reservedStock.putAll(nestedReservations);
                     childStages.addAll(nestedStages);
                     nestedNeeds.values().forEach(n -> mergeTerminalNeed(childNeeds, n));
-                    int availablePortion = (int) Math.min(need.amount(), Math.max(0L, need.availableStock()));
                     if (availablePortion > 0) {
                         mergeTerminalNeed(childNeeds, new MaterialNeed(
                                 need.itemId(), availablePortion, need.displayName(), need.availableStock()));
