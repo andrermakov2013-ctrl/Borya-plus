@@ -412,6 +412,11 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    /** Returns a stable snapshot of players currently allowed to submit orders. */
+    public Map<UUID, Boolean> getHelperOrderPermissions() {
+        return Map.copyOf(helperOrderPermissions);
+    }
+
     /** Helpers receive no order permission unless the world owner grants it. */
     public boolean canSubmitOrders(UUID playerId) {
         return isOwner(playerId) || helperOrderPermissions.getOrDefault(playerId, false);
