@@ -376,42 +376,60 @@ public final class OrderExecutionMonitor {
                     && borya.distanceToSqr(pressPos.getX() + 0.5, pressPos.getY() + 0.5,
                     pressPos.getZ() + 0.5) <= 64.0;
 
+            // Validate the entire processing area before moving any output.
+            // Otherwise a valid-looking first stack could be collected before a
+            // later stack reveals that the press produced unexpected/extra items.
             for (ItemEntity item : entities) {
                 if (!item.isAlive() || item.getItem().isEmpty()) continue;
                 String itemId = BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString();
                 if (job.expectedOutputId().equals(itemId)) {
                     availableOutputCount += item.getItem().getCount();
                     item.setPickUpDelay(32767);
-                    int remainingExpected = Math.max(0, expected - collected);
-                    if (remainingExpected <= 0 || !boryaNearby) continue;
-
-                    int fit = CreateRecipeCatalog.insertIntoBoryaBag(
-                            borya, item.getItem(), remainingExpected, true);
-                    int inserted = fit <= 0 ? 0 : CreateRecipeCatalog.insertIntoBoryaBag(
-                            borya, item.getItem(), fit, false);
-                    if (inserted > 0) {
-                        ItemStack remainder = item.getItem().copy();
-                        remainder.shrink(inserted);
-                        if (remainder.isEmpty()) {
-                            item.discard();
-                        } else {
-                            item.setItem(remainder);
-                            item.setPickUpDelay(32767);
-                        }
-                        data.recordCreatePressOutputCollected(job.id(), inserted);
-                        collected += inserted;
-                    } else {
-                        String notice = "Результат готов, но мешок Бори заполнен. Освободи место у пресса.";
-                        if (data.updateCreatePressJobNotice(job.id(), notice)) {
-                            borya.bubble().сказать(notice);
-                        }
-                    }
-                } else if (item.getUUID().equals(job.inputEntityId())
-                        && job.inputItemId().equals(itemId)) {
-                    // Create keeps the original entity as the remaining input when
-                    // bulk pressing is disabled; the next native cycle will process it.
-                } else {
+                } else if (!(item.getUUID().equals(job.inputEntityId())
+                        && job.inputItemId().equals(itemId))) {
                     unexpectedItem = true;
+                }
+            }
+
+            if (unexpectedItem) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "В зоне пресса появился посторонний предмет. Автосбор остановлен, чтобы не перепутать результаты.");
+                continue;
+            }
+
+            if (availableOutputCount + previouslyCollectedOutputCount > expected) {
+                flagPressJobNeedsAttention(server, data, job, borya,
+                        "Под прессом найдено больше результата, чем ожидалось. Автосбор остановлен, чтобы не присвоить лишние предметы.");
+                continue;
+            }
+
+            for (ItemEntity item : entities) {
+                if (!item.isAlive() || item.getItem().isEmpty()
+                        || !job.expectedOutputId().equals(
+                        BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString())) continue;
+                int remainingExpected = Math.max(0, expected - collected);
+                if (remainingExpected <= 0 || !boryaNearby) continue;
+
+                int fit = CreateRecipeCatalog.insertIntoBoryaBag(
+                        borya, item.getItem(), remainingExpected, true);
+                int inserted = fit <= 0 ? 0 : CreateRecipeCatalog.insertIntoBoryaBag(
+                        borya, item.getItem(), fit, false);
+                if (inserted > 0) {
+                    ItemStack remainder = item.getItem().copy();
+                    remainder.shrink(inserted);
+                    if (remainder.isEmpty()) {
+                        item.discard();
+                    } else {
+                        item.setItem(remainder);
+                        item.setPickUpDelay(32767);
+                    }
+                    data.recordCreatePressOutputCollected(job.id(), inserted);
+                    collected += inserted;
+                } else {
+                    String notice = "Результат готов, но мешок Бори заполнен. Освободи место у пресса.";
+                    if (data.updateCreatePressJobNotice(job.id(), notice)) {
+                        borya.bubble().сказать(notice);
+                    }
                 }
             }
 
