@@ -78,6 +78,7 @@ public final class OrderExecutionMonitor {
             return;
         }
 
+        reconcileCreateProductionPlanJobs(data);
         executeCreateMaterialOrders(server, data, borya);
         executeCreateProductionPlans(server, data, borya);
 
@@ -127,6 +128,41 @@ public final class OrderExecutionMonitor {
                 boolean delivered = data.finishFoodExecution(order.id(), executorId, foodAfter);
                 notifyPlayers(server, order, delivered);
             }
+        }
+    }
+
+    /**
+     * A production plan must never remain in an active station state after its
+     * referenced adapter job disappears. Do not retry automatically: the machine
+     * may still contain inputs or outputs whose state cannot be reconstructed.
+     */
+    private static void reconcileCreateProductionPlanJobs(BoryaWorldData data) {
+        for (BoryaWorldData.CreateProductionPlan plan : data.getCreateProductionPlans()) {
+            String notice;
+            switch (plan.status()) {
+                case "PRESSING" -> {
+                    boolean jobExists = data.getCreatePressJobs().stream()
+                            .anyMatch(job -> job.id() == plan.pressJobId() && job.isOpen());
+                    if (jobExists) continue;
+                    notice = "Потеряна запись задания пресса. Цепочка остановлена: проверь входы и выходы станка вручную.";
+                }
+                case "MILLING" -> {
+                    boolean jobExists = data.getCreateMillstoneJobs().stream()
+                            .anyMatch(job -> job.id() == plan.millstoneJobId() && job.isOpen());
+                    if (jobExists) continue;
+                    notice = "Потеряна запись задания мельницы. Цепочка остановлена: проверь входы и выходы станка вручную.";
+                }
+                case "MIXING" -> {
+                    boolean jobExists = data.getCreateMixerJobs().stream()
+                            .anyMatch(job -> job.id() == plan.mixerJobId() && job.isOpen());
+                    if (jobExists) continue;
+                    notice = "Потеряна запись задания миксера. Цепочка остановлена: проверь Basin и выходы вручную.";
+                }
+                default -> {
+                    continue;
+                }
+            }
+            data.flagCreateProductionPlanNeedsAttention(plan.id(), notice);
         }
     }
 
