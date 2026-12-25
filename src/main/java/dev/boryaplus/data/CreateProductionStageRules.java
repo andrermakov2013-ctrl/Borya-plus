@@ -24,6 +24,6 @@ final class CreateProductionStageRules {
             return false;
         }
         return ingredientAmounts.stream().allMatch(amount ->
-                amount != null && amount >= batches && amount <= 64);
+                amount != null && amount >= batches && amount <= 64 && amount % batches == 0);
     }
 }
