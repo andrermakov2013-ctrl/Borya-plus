@@ -286,6 +286,14 @@ public final class CreateMillstoneAdapter {
                 if (data.completeCreateMillstoneJob(job.id())) {
                     IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
                     long completedPlanId = data.completeCreateProductionPlanForMillstoneJob(job.id());
+                    IntegrationManager.awardSkillExperience(
+                            server, IntegrationManager.CREATE, "processing", 3);
+                    if (completedPlanId > 0 && data.getCreateProductionPlans().stream()
+                            .anyMatch(plan -> plan.id() == completedPlanId
+                                    && "COMPLETED".equals(plan.status()))) {
+                        IntegrationManager.awardSkillExperience(
+                                server, IntegrationManager.CREATE, "automation", 5);
+                    }
                     if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                             completedPlanId > 0
                                     ? "План Create #" + completedPlanId + " выполнен: результат мельницы собран в мешок Бори."
