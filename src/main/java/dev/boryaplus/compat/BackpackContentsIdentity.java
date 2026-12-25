@@ -7,11 +7,11 @@ import java.util.UUID;
  * Normalizes the storage identity exposed by different Sophisticated Backpacks
  * API versions. Some versions return UUID directly, others wrap it in Optional.
  */
-final class BackpackContentsIdentity {
+public final class BackpackContentsIdentity {
     private BackpackContentsIdentity() {
     }
 
-    static UUID from(Object value) {
+    public static UUID from(Object value) {
         if (value instanceof UUID uuid) return uuid;
         if (value instanceof Optional<?> optional) {
             Object nested = optional.orElse(null);
