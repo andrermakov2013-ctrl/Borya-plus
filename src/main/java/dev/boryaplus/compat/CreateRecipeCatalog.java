@@ -544,7 +544,7 @@ public final class CreateRecipeCatalog {
                         ItemStack resultStack = (ItemStack) processingOutput.getClass()
                                 .getMethod("getStack").invoke(processingOutput);
                         deterministicMixerRecipe = chance >= 1.0f && !resultStack.isEmpty()
-                                && !outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
+                                && outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
                     }
                 }
             } catch (ClassNotFoundException | LinkageError ignored) {
@@ -616,7 +616,10 @@ public final class CreateRecipeCatalog {
             List<BoryaWorldData.CreateProductionStage> childStages = new ArrayList<>();
             Map<String, MaterialNeed> childNeeds = new java.util.LinkedHashMap<>();
             for (MaterialNeed need : plan.materials()) {
-                if (need.availableStock() >= need.amount()) continue;
+                if (need.availableStock() >= need.amount()) {
+                    mergeTerminalNeed(terminalNeeds, need);
+                    continue;
+                }
                 ResourceLocation ingredientId = ResourceLocation.tryParse(need.itemId());
                 if (ingredientId == null || depth >= 8) {
                     mergeTerminalNeed(terminalNeeds, need);
@@ -645,6 +648,11 @@ public final class CreateRecipeCatalog {
                 if (nested) {
                     childStages.addAll(nestedStages);
                     nestedNeeds.values().forEach(n -> mergeTerminalNeed(childNeeds, n));
+                    int availablePortion = (int) Math.min(need.amount(), Math.max(0L, need.availableStock()));
+                    if (availablePortion > 0) {
+                        mergeTerminalNeed(childNeeds, new MaterialNeed(
+                                need.itemId(), availablePortion, need.displayName(), need.availableStock()));
+                    }
                 } else {
                     mergeTerminalNeed(terminalNeeds, need);
                 }
