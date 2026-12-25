@@ -1046,7 +1046,7 @@ public final class BoryaWorldData extends SavedData {
                 || legacyIngredients.stream().anyMatch(ingredient -> ingredient == null
                 || ingredient.amount() < batches)
                 || stages == null || stages.isEmpty() || stages.size() > 32
-                || stages.stream().anyMatch(Objects::isNull)
+                || stages.stream().anyMatch(stage -> stage == null)
                 || !("PRESS".equals(stationType) || "MILLSTONE".equals(stationType) || "MIXER".equals(stationType))
                 || batches < 1 || batches > 64 || !canAddCreateProductionPlans(1)) return null;
         CreateProductionStage finalStage = stages.getLast();
