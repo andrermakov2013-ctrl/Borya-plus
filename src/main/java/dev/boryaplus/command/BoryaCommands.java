@@ -1283,6 +1283,41 @@ public final class BoryaCommands {
         return 1;
     }
 
+    private static int listHelpers(CommandSourceStack source) {
+        ServerPlayer viewer = source.getPlayer();
+        if (viewer == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(viewer.getUUID())) {
+            source.sendFailure(Component.literal("Список помощников может просматривать только главный игрок."));
+            return 0;
+        }
+
+        var helpers = data.getHelperOrderPermissions().entrySet().stream()
+                .filter(entry -> Boolean.TRUE.equals(entry.getValue()))
+                .map(entry -> {
+                    UUID id = entry.getKey();
+                    ServerPlayer online = source.getServer().getPlayerList().getPlayer(id);
+                    String name = online != null
+                            ? online.getGameProfile().getName()
+                            : data.getPlayerMemory(id).getLastKnownName();
+                    if (name == null || name.isBlank()) name = id.toString();
+                    return new java.util.AbstractMap.SimpleImmutableEntry<>(name, online != null);
+                })
+                .sorted(java.util.Map.Entry.comparingByKey(String.CASE_INSENSITIVE_ORDER))
+                .toList();
+
+        if (helpers.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("Помощников с разрешением на поручения пока нет."), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Помощники с разрешением на создание поручений:"), false);
+        for (var helper : helpers) {
+            String status = helper.getValue() ? "в сети" : "не в сети";
+            source.sendSuccess(() -> Component.literal("• " + helper.getKey() + " (" + status + ")"), false);
+        }
+        return helpers.size();
+    }
+
     private static int setHelperOrdersPermission(
             CommandSourceStack source, ServerPlayer target, boolean allowed) {
         ServerPlayer owner = source.getPlayer();
