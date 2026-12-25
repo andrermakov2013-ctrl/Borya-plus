@@ -33,6 +33,14 @@ class CreateProductionStageTest {
     }
 
     @Test
+    void rejectsNullIngredientAmountsAndUnknownStationValues() {
+        assertFalse(CreateProductionStageRules.isValid("PRESS",
+                java.util.Arrays.asList(2, null), 1));
+        assertFalse(CreateProductionStageRules.isValid(null, List.of(1), 1));
+        assertFalse(CreateProductionStageRules.isValid("UNKNOWN", List.of(1), 1));
+    }
+
+    @Test
     void acceptsBoundaryBatchAndIngredientCounts() {
         assertTrue(CreateProductionStageRules.isValid("PRESS", List.of(64), 64));
         assertTrue(CreateProductionStageRules.isValid("MIXER",
