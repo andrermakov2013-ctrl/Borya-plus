@@ -570,9 +570,11 @@ public final class CreateRecipeCatalog {
             ServerLevel level, BlockPos center, ServerPlayer requester,
             net.donila.friend.entity.BoryaEntity borya, ResourceLocation outputId, int batches
     ) {
-        if (batches < 1 || batches > 64) {
+        if (level == null || center == null || requester == null || borya == null
+                || outputId == null || batches < 1 || batches > 64
+                || requester.serverLevel() != level || borya.level() != level) {
             return new ProductionChainPlan(false, List.of(), List.of(),
-                    "Количество партий должно быть от 1 до 64.");
+                    "Некорректные параметры построения цепочки Create.");
         }
         List<BoryaWorldData.CreateProductionStage> stages = new ArrayList<>();
         Map<String, MaterialNeed> terminalNeeds = new java.util.LinkedHashMap<>();
