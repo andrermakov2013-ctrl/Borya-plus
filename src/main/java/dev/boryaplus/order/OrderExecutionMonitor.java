@@ -143,6 +143,7 @@ public final class OrderExecutionMonitor {
         boolean explainedBlocker = false;
         for (BoryaWorldData.CreateProductionPlan plan : data.getOpenCreateProductionPlans()) {
             if (!"PENDING".equals(plan.status())) continue;
+            BoryaWorldData.CreateProductionStage stage = plan.currentStage();
             ServerPlayer requester = server.getPlayerList().getPlayer(plan.requesterId());
             if (requester == null || requester.serverLevel() != level
                     || !data.canSubmitOrders(plan.requesterId())
@@ -151,9 +152,9 @@ public final class OrderExecutionMonitor {
 
             int slot = -1;
             List<CreateMixerAdapter.BagIngredient> mixerFeeds = new ArrayList<>();
-            if ("MIXER".equals(plan.stationType())) {
+            if ("MIXER".equals(stage.stationType())) {
                 boolean allReady = true;
-                for (BoryaWorldData.CreateMixerIngredient ingredient : plan.mixerIngredients()) {
+                for (BoryaWorldData.CreateMixerIngredient ingredient : stage.ingredients()) {
                     CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, ingredient.itemId(), ingredient.amount());
                     int ingredientSlot = findOrConsolidateBagSlot(
                             borya.bag(), ingredient.itemId(), ingredient.amount());
@@ -170,7 +171,7 @@ public final class OrderExecutionMonitor {
                     continue;
                 }
             } else {
-                CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, plan.inputItemId(), plan.inputAmount());
+                CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, stage.ingredients().getFirst().itemId(), stage.ingredients().getFirst().amount());
                 slot = findOrConsolidateBagSlot(borya.bag(), plan.inputItemId(), plan.inputAmount());
                 if (slot < 0) {
                     String targetStation = "MILLSTONE".equals(plan.stationType()) ? "мельницу" : "пресс";
@@ -191,8 +192,8 @@ public final class OrderExecutionMonitor {
             boolean linked;
             if ("MIXER".equals(plan.stationType())) {
                 CreateMixerAdapter.FeedResult result = CreateMixerAdapter.feedNearestMixer(
-                        level, requester, borya, mixerFeeds, plan.batches(),
-                        plan.outputItemId(), plan.recipeId());
+                        level, requester, borya, mixerFeeds, stage.batches(),
+                        stage.outputItemId(), stage.recipeId());
                 handedOff = result.success();
                 jobId = result.jobId();
                 handoffMessage = result.message();
