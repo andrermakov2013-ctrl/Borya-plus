@@ -1075,7 +1075,8 @@ public final class BoryaWorldData extends SavedData {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         CreateMaterialOrder order = createMaterialOrders.stream()
                 .filter(candidate -> candidate.id() == materialOrderId).findFirst().orElse(null);
-        boolean matchesIngredient = plan != null && order != null && plan.mixerIngredients.stream()
+        boolean matchesIngredient = plan != null && order != null && plan.stages.stream()
+                .flatMap(stage -> stage.ingredients().stream())
                 .anyMatch(ingredient -> ingredient.itemId().equals(order.itemId())
                         && ingredient.amount() == order.amount());
         if (plan == null || order == null || !"PENDING".equals(plan.status)
