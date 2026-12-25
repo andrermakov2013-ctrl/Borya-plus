@@ -1,0 +1,25 @@
+package dev.boryaplus.data;
+
+import java.util.List;
+
+/**
+ * Minecraft-independent validation rules for persisted Create production stages.
+ * Kept separate so the constraints can be tested without bootstrapping a game runtime.
+ */
+final class CreateProductionStageRules {
+    private CreateProductionStageRules() {
+    }
+
+    static boolean isValid(String stationType, List<Integer> ingredientAmounts, int batches) {
+        if (batches < 1 || batches > 64 || ingredientAmounts == null
+                || ingredientAmounts.isEmpty() || ingredientAmounts.size() > 9) {
+            return false;
+        }
+        if (!("PRESS".equals(stationType) || "MILLSTONE".equals(stationType)
+                || "MIXER".equals(stationType))) {
+            return false;
+        }
+        return ingredientAmounts.stream().allMatch(amount ->
+                amount != null && amount >= batches && amount <= 64);
+    }
+}
