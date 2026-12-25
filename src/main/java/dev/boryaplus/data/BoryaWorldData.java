@@ -1099,7 +1099,8 @@ public final class BoryaWorldData extends SavedData {
 
     public boolean markCreateProductionPlanPressing(long planId, long pressJobId) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
-        if (plan == null || !"PENDING".equals(plan.status) || pressJobId < 1) return false;
+        if (plan == null || !"PENDING".equals(plan.status) || pressJobId < 1
+                || !"PRESS".equals(plan.currentStage().stationType())) return false;
         plan.status = "PRESSING";
         plan.pressJobId = pressJobId;
         plan.lastNotice = "";
