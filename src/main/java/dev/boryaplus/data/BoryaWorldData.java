@@ -1327,6 +1327,25 @@ public final class BoryaWorldData extends SavedData {
         }
     }
 
+    /** One persisted operation in a multi-machine Create production chain. */
+    public record CreateProductionStage(String recipeId, String stationType,
+                                        List<CreateMixerIngredient> ingredients,
+                                        String outputItemId, int batches) {
+        public CreateProductionStage {
+            if (ResourceLocation.tryParse(recipeId) == null
+                    || ResourceLocation.tryParse(outputItemId) == null
+                    || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
+                    || ingredients.stream().anyMatch(ingredient -> ingredient == null
+                    || ingredient.amount() < batches)
+                    || !("PRESS".equals(stationType) || "MILLSTONE".equals(stationType)
+                    || "MIXER".equals(stationType))
+                    || batches < 1 || batches > 64) {
+                throw new IllegalArgumentException("Invalid Create production stage");
+            }
+            ingredients = List.copyOf(ingredients);
+        }
+    }
+
     public static final class CreateMixerJob {
         private final long id;
         private final UUID requesterId;
@@ -1525,6 +1544,7 @@ public final class BoryaWorldData extends SavedData {
         private final String inputItemId;
         private final int inputAmount;
         private final List<CreateMixerIngredient> mixerIngredients;
+        private final List<CreateProductionStage> stages;
         private final int batches;
         private final long createdAt;
         private final String stationType;
@@ -1549,12 +1569,23 @@ public final class BoryaWorldData extends SavedData {
                                      String recipeId, String outputItemId,
                                      List<CreateMixerIngredient> ingredients, int batches,
                                      long createdAt, String stationType, String status) {
+            this(id, requesterId, requesterName, recipeId, outputItemId, ingredients, batches,
+                    createdAt, stationType, status, List.of(new CreateProductionStage(
+                            recipeId, stationType, ingredients, outputItemId, batches)));
+        }
+
+        private CreateProductionPlan(long id, UUID requesterId, String requesterName,
+                                     String recipeId, String outputItemId,
+                                     List<CreateMixerIngredient> ingredients, int batches,
+                                     long createdAt, String stationType, String status,
+                                     List<CreateProductionStage> stages) {
             this.id = Math.max(1L, id);
             this.requesterId = requesterId;
             this.requesterName = requesterName == null ? "" : requesterName;
             this.recipeId = recipeId;
             this.outputItemId = outputItemId;
             this.mixerIngredients = List.copyOf(ingredients);
+            this.stages = List.copyOf(stages);
             this.inputItemId = this.mixerIngredients.getFirst().itemId();
             this.inputAmount = this.mixerIngredients.getFirst().amount();
             this.batches = Math.max(1, Math.min(64, batches));
@@ -1589,9 +1620,26 @@ public final class BoryaWorldData extends SavedData {
                     || batches < 1 || batches > 64 || ingredients.size() > 9) {
                 throw new IllegalArgumentException("Invalid Create production plan");
             }
+            List<CreateProductionStage> stages = new ArrayList<>();
+            ListTag stageList = tag.getList("Stages", Tag.TAG_COMPOUND);
+            for (int i = 0; i < stageList.size() && stages.size() < 32; i++) {
+                CompoundTag stageTag = stageList.getCompound(i);
+                List<CreateMixerIngredient> stageIngredients = new ArrayList<>();
+                ListTag stageIngredientList = stageTag.getList("Ingredients", Tag.TAG_COMPOUND);
+                for (int j = 0; j < stageIngredientList.size() && stageIngredients.size() < 9; j++) {
+                    CompoundTag ingredient = stageIngredientList.getCompound(j);
+                    stageIngredients.add(new CreateMixerIngredient(
+                            ingredient.getString("Item"), ingredient.getInt("Amount")));
+                }
+                stages.add(new CreateProductionStage(stageTag.getString("Recipe"),
+                        stageTag.getString("Station"), stageIngredients,
+                        stageTag.getString("Output"), stageTag.getInt("Batches")));
+            }
+            if (stages.isEmpty()) stages.add(new CreateProductionStage(recipe,
+                    tag.getString("StationType"), ingredients, output, batches));
             CreateProductionPlan plan = new CreateProductionPlan(tag.getLong("Id"), requester,
                     tag.getString("RequesterName"), recipe, output, ingredients, batches,
-                    tag.getLong("CreatedAt"), tag.getString("StationType"), tag.getString("Status"));
+                    tag.getLong("CreatedAt"), tag.getString("StationType"), tag.getString("Status"), stages);
             plan.pressJobId = Math.max(0L, tag.getLong("PressJobId"));
             plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
             plan.mixerJobId = Math.max(0L, tag.getLong("MixerJobId"));
@@ -1625,6 +1673,24 @@ public final class BoryaWorldData extends SavedData {
                 ingredientList.add(entry);
             }
             tag.put("MixerIngredients", ingredientList);
+            ListTag stageList = new ListTag();
+            for (CreateProductionStage stage : stages) {
+                CompoundTag stageTag = new CompoundTag();
+                stageTag.putString("Recipe", stage.recipeId());
+                stageTag.putString("Station", stage.stationType());
+                stageTag.putString("Output", stage.outputItemId());
+                stageTag.putInt("Batches", stage.batches());
+                ListTag stageIngredients = new ListTag();
+                for (CreateMixerIngredient ingredient : stage.ingredients()) {
+                    CompoundTag entry = new CompoundTag();
+                    entry.putString("Item", ingredient.itemId());
+                    entry.putInt("Amount", ingredient.amount());
+                    stageIngredients.add(entry);
+                }
+                stageTag.put("Ingredients", stageIngredients);
+                stageList.add(stageTag);
+            }
+            tag.put("Stages", stageList);
             tag.putLong("CreatedAt", createdAt);
             tag.putString("StationType", stationType);
             tag.putString("Status", status);
@@ -1646,6 +1712,7 @@ public final class BoryaWorldData extends SavedData {
         public String inputItemId() { return inputItemId; }
         public int inputAmount() { return inputAmount; }
         public List<CreateMixerIngredient> mixerIngredients() { return mixerIngredients; }
+        public List<CreateProductionStage> stages() { return stages; }
         public int batches() { return batches; }
         public long createdAt() { return createdAt; }
         public String status() { return status; }
