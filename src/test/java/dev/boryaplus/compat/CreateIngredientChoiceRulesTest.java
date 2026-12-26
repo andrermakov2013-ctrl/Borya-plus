@@ -72,7 +72,7 @@ class CreateIngredientChoiceRulesTest {
 
     @Test
     void ignoresInvalidCandidatesAndRejectsInvalidReservations() {
-        var choice = CreateIngredientChoiceRules.choose(List.of(
+        var choice = CreateIngredientChoiceRules.choose(java.util.Arrays.asList(
                 null,
                 new CreateIngredientChoiceRules.Candidate(-1, "minecraft:iron_ingot", 8, 1),
                 new CreateIngredientChoiceRules.Candidate(2, " ", 8, 1),
