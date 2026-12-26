@@ -446,10 +446,12 @@ public final class CreateMixerAdapter {
             if (level == null) continue;
             BlockPos pos = new BlockPos(job.x(), job.y(), job.z());
             if (!level.isLoaded(pos) || !level.isLoaded(pos.above(2))) continue;
+            ResourceLocation expectedProcessorId = "COMPACTING".equals(job.processorType()) ? PRESS_ID : MIXER_ID;
             if (!BASIN_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()))
-                    || !MIXER_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos.above(2)).getBlock()))
+                    || !expectedProcessorId.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos.above(2)).getBlock()))
                     || !hasDownwardOutput(level, pos)) {
-                flagJob(server, data, job, borya, "Basin или миксер был перемещён/изменён. Автосбор остановлен.");
+                flagJob(server, data, job, borya,
+                        "Basin или связанный механизм Create был перемещён/изменён. Автосбор остановлен.");
                 continue;
             }
             Object basinEntity = level.getBlockEntity(pos);
@@ -516,21 +518,32 @@ public final class CreateMixerAdapter {
                 continue;
             }
 
-            Object mixer = level.getBlockEntity(pos.above(2));
-            MixerState state = readMixerState(mixer);
-            if (!state.valid()) {
+            Object processor = level.getBlockEntity(pos.above(2));
+            boolean processorStateValid;
+            boolean processorRunning;
+            if ("COMPACTING".equals(job.processorType())) {
+                BasinProcessorState state = readBasinPressState(processor);
+                processorStateValid = state.valid();
+                processorRunning = state.running();
+            } else {
+                MixerState state = readMixerState(processor);
+                processorStateValid = state.valid();
+                processorRunning = state.running();
+            }
+            if (!processorStateValid) {
                 if (level.getGameTime() - job.createdAt() >= 600L)
-                    flagJob(server, data, job, borya, "Не удалось проверить состояние механического миксера.");
+                    flagJob(server, data, job, borya, "Не удалось проверить состояние механизма Basin Create.");
                 continue;
             }
             if (inputEmpty || outputCount > 0) data.markCreateMixerJobRunning(job.id());
 
             ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
             boolean requesterCanAccess = requester != null && requester.serverLevel() == level
+                    && data.canSubmitOrders(job.requesterId())
                     && requester.mayInteract(level, pos) && requester.mayInteract(level, pos.above(2));
             boolean boryaNearby = requesterCanAccess && borya != null && borya.level() == level
                     && borya.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
-            if (boryaNearby && outputCount > 0 && !state.running()) {
+            if (boryaNearby && outputCount > 0 && !processorRunning) {
                 Map<String, Integer> collectedOutputs = new java.util.LinkedHashMap<>(job.collectedOutputs());
                 for (int slot = OUTPUT_START; slot < items.getSlots(); slot++) {
                     ItemStack stack = items.getStackInSlot(slot);
@@ -586,7 +599,7 @@ public final class CreateMixerAdapter {
                                     : "Задание миксера #" + job.id() + " выполнено: результат собран в мешок Бори."));
                     if (boryaNearby) borya.bubble().сказать("Забрал готовый результат из миксера.");
                 }
-            } else if (inputEmpty && !state.running() && state.runningTicks() == 0
+            } else if (inputEmpty && !processorRunning
                     && outputCount + job.collectedOutputCount() < job.expectedOutputTotalCount()
                     && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya, "Вход Basin исчез, но ожидаемый результат не найден полностью.");
