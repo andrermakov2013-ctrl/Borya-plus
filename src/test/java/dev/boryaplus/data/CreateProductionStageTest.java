@@ -14,6 +14,7 @@ class CreateProductionStageTest {
         assertTrue(CreateProductionStageRules.isValid("MIXER", List.of(2, 4), 2));
         assertTrue(CreateProductionStageRules.isValid("COMPACTING", List.of(2, 4), 2));
         assertTrue(CreateProductionStageRules.isValid("SAW", List.of(2), 2));
+        assertTrue(CreateProductionStageRules.isValid("DEPLOYER", List.of(2), 2));
         assertFalse(CreateProductionStageRules.isValid("CRUSHING_WHEELS", List.of(2), 2));
     }
 
@@ -24,6 +25,7 @@ class CreateProductionStageTest {
         assertTrue(CreateProductionStageRules.isSupportedPlanStation("MIXER"));
         assertTrue(CreateProductionStageRules.isSupportedPlanStation("COMPACTING"));
         assertTrue(CreateProductionStageRules.isSupportedPlanStation("SAW"));
+        assertTrue(CreateProductionStageRules.isSupportedPlanStation("DEPLOYER"));
         assertFalse(CreateProductionStageRules.isSupportedPlanStation("CRUSHING_WHEELS"));
         assertFalse(CreateProductionStageRules.isSupportedPlanStation(null));
     }
@@ -33,6 +35,7 @@ class CreateProductionStageTest {
         assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(1, 1), 1));
         assertFalse(CreateProductionStageRules.isValid("MILLSTONE", List.of(1, 1), 1));
         assertFalse(CreateProductionStageRules.isValid("SAW", List.of(1, 1), 1));
+        assertFalse(CreateProductionStageRules.isValid("DEPLOYER", List.of(1, 1), 1));
         assertTrue(CreateProductionStageRules.isValid("COMPACTING", List.of(1, 1), 1));
         assertTrue(CreateProductionStageRules.isValid("MIXER", List.of(1, 1), 1));
     }
