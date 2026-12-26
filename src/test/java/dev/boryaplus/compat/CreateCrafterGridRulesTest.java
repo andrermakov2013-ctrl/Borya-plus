@@ -19,27 +19,27 @@ class CreateCrafterGridRulesTest {
         assertNotNull(layout);
         assertEquals(3, layout.width());
         assertEquals(3, layout.height());
-        assertEquals(new CreateCrafterGridRules.Cell(1, 1), layout.physicalCoordinates().get("root"));
-        assertEquals(new CreateCrafterGridRules.Cell(2, 1), layout.physicalCoordinates().get("left"));
-        assertEquals(new CreateCrafterGridRules.Cell(0, 1), layout.physicalCoordinates().get("right"));
-        assertEquals(new CreateCrafterGridRules.Cell(1, 2), layout.physicalCoordinates().get("up"));
-        assertEquals(new CreateCrafterGridRules.Cell(1, 0), layout.physicalCoordinates().get("down"));
+        assertEquals(new CreateCrafterGridRules.Cell(0, 0), layout.physicalCoordinates().get("root"));
+        assertEquals(new CreateCrafterGridRules.Cell(1, 0), layout.physicalCoordinates().get("left"));
+        assertEquals(new CreateCrafterGridRules.Cell(-1, 0), layout.physicalCoordinates().get("right"));
+        assertEquals(new CreateCrafterGridRules.Cell(0, -1), layout.physicalCoordinates().get("up"));
+        assertEquals(new CreateCrafterGridRules.Cell(0, 1), layout.physicalCoordinates().get("down"));
     }
 
     @Test
     void keepsCoveredInternalHolesAsEmptyRecipeCells() {
         var layout = CreateCrafterGridRules.map(List.of(
-                new CreateCrafterGridRules.CrafterNode("center", null, 0, 0, true, false),
+                new CreateCrafterGridRules.CrafterNode("center", null, 0, 0, false, true),
                 new CreateCrafterGridRules.CrafterNode("left", "center", 1, 0, true, false),
                 new CreateCrafterGridRules.CrafterNode("right", "center", -1, 0, true, false),
-                new CreateCrafterGridRules.CrafterNode("up", "center", 0, -1, false, true),
+                new CreateCrafterGridRules.CrafterNode("up", "center", 0, -1, true, false),
                 new CreateCrafterGridRules.CrafterNode("down", "center", 0, 1, true, false)));
 
         assertNotNull(layout);
         assertEquals(3, layout.width());
         assertEquals(3, layout.height());
         assertEquals(4, layout.recipeCells().size());
-        assertFalse(layout.recipeCells().containsKey(new CreateCrafterGridRules.Cell(1, 2)));
+        assertFalse(layout.recipeCells().containsKey(new CreateCrafterGridRules.Cell(1, 1)));
     }
 
     @Test
