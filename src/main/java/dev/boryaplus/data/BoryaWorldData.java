@@ -1277,6 +1277,17 @@ public final class BoryaWorldData extends SavedData {
         return true;
     }
 
+    public boolean markCreateProductionPlanSawing(long planId, long sawJobId) {
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        if (plan == null || !"PENDING".equals(plan.status) || sawJobId < 1
+                || !"SAW".equals(plan.currentStage().stationType())) return false;
+        plan.status = "SAWING";
+        plan.sawJobId = sawJobId;
+        plan.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
     public boolean flagCreateProductionPlanNeedsAttention(long planId, String notice) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !plan.isOpen()) return false;
@@ -1357,6 +1368,39 @@ public final class BoryaWorldData extends SavedData {
         }
         setDirty();
         return plan.id();
+    }
+
+    public long completeCreateProductionPlanForSawJob(long sawJobId) {
+        CreateSawJob job = findCreateSawJob(sawJobId);
+        CreateProductionPlan plan = createProductionPlans.stream()
+                .filter(candidate -> candidate.isOpen() && candidate.sawJobId == sawJobId)
+                .findFirst().orElse(null);
+        if (plan == null || job == null || !"COMPLETED".equals(job.status())
+                || !"SAWING".equals(plan.status)
+                || !"SAW".equals(plan.currentStage().stationType())
+                || !job.requesterId().equals(plan.requesterId)
+                || !job.recipeId().equals(plan.currentStage().recipeId())
+                || !job.inputItemId().equals(plan.currentStage().ingredients().getFirst().itemId())
+                || job.amount() != plan.currentStage().ingredients().getFirst().amount()
+                || !job.expectedOutputs().containsKey(plan.currentStage().outputItemId())
+                || !job.outputsComplete()) return 0L;
+        if (!plan.advanceStage()) {
+            plan.status = "COMPLETED";
+            plan.lastNotice = "";
+        }
+        setDirty();
+        return plan.id();
+    }
+
+    public boolean flagCreateProductionPlanForSawJob(long sawJobId, String notice) {
+        CreateProductionPlan plan = createProductionPlans.stream()
+                .filter(candidate -> candidate.isOpen() && candidate.sawJobId == sawJobId)
+                .findFirst().orElse(null);
+        if (plan == null) return false;
+        plan.status = "NEEDS_ATTENTION";
+        plan.lastNotice = safeCreateOrderNotice(notice);
+        setDirty();
+        return true;
     }
 
     public boolean flagCreateProductionPlanForMixerJob(long mixerJobId, String notice) {
@@ -2222,6 +2266,7 @@ public final class BoryaWorldData extends SavedData {
         private long pressJobId;
         private long millstoneJobId;
         private long mixerJobId;
+        private long sawJobId;
         private long materialOrderId;
         private final List<Long> materialOrderIds = new ArrayList<>();
         private long lastAttemptAt;
@@ -2264,6 +2309,7 @@ public final class BoryaWorldData extends SavedData {
             this.stationType = switch (stationType) {
                 case "MILLSTONE" -> "MILLSTONE";
                 case "MIXER" -> "MIXER";
+                case "SAW" -> "SAW";
                 default -> "PRESS";
             };
             this.status = OrderRecordRules.normalizeCreatePlanStatus(status);
@@ -2313,7 +2359,7 @@ public final class BoryaWorldData extends SavedData {
             if (currentStageIndex < 0 || currentStageIndex >= stages.size()
                     || !("PENDING".equals(status) || "PRESSING".equals(status)
                     || "MILLING".equals(status) || "MIXING".equals(status)
-                    || "COMPLETED".equals(status) || "NEEDS_ATTENTION".equals(status)
+                    || "SAWING".equals(status) || "COMPLETED".equals(status) || "NEEDS_ATTENTION".equals(status)
                     || "CANCELLED".equals(status))) {
                 throw new IllegalArgumentException("Invalid Create production plan state");
             }
@@ -2331,9 +2377,11 @@ public final class BoryaWorldData extends SavedData {
             plan.pressJobId = Math.max(0L, tag.getLong("PressJobId"));
             plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
             plan.mixerJobId = Math.max(0L, tag.getLong("MixerJobId"));
+            plan.sawJobId = Math.max(0L, tag.getLong("SawJobId"));
             if (("PRESSING".equals(status) && (!"PRESS".equals(plan.currentStage().stationType()) || plan.pressJobId < 1L))
                     || ("MILLING".equals(status) && (!"MILLSTONE".equals(plan.currentStage().stationType()) || plan.millstoneJobId < 1L))
-                    || ("MIXING".equals(status) && (!"MIXER".equals(plan.currentStage().stationType()) || plan.mixerJobId < 1L))) {
+                    || ("MIXING".equals(status) && (!"MIXER".equals(plan.currentStage().stationType()) || plan.mixerJobId < 1L))
+                    || ("SAWING".equals(status) && (!"SAW".equals(plan.currentStage().stationType()) || plan.sawJobId < 1L))) {
                 throw new IllegalArgumentException("Create production plan job does not match active stage");
             }
             plan.materialOrderId = Math.max(0L, tag.getLong("MaterialOrderId"));
@@ -2391,6 +2439,7 @@ public final class BoryaWorldData extends SavedData {
             tag.putLong("PressJobId", pressJobId);
             tag.putLong("MillstoneJobId", millstoneJobId);
             tag.putLong("MixerJobId", mixerJobId);
+            tag.putLong("SawJobId", sawJobId);
             tag.putLong("MaterialOrderId", materialOrderId);
             tag.putLongArray("MaterialOrderIds", materialOrderIds.stream().mapToLong(Long::longValue).toArray());
             tag.putLong("LastAttemptAt", lastAttemptAt);
@@ -2412,7 +2461,7 @@ public final class BoryaWorldData extends SavedData {
         private boolean advanceStage() {
             if (currentStageIndex + 1 >= stages.size()) return false;
             currentStageIndex++;
-            pressJobId = 0L; millstoneJobId = 0L; mixerJobId = 0L;
+            pressJobId = 0L; millstoneJobId = 0L; mixerJobId = 0L; sawJobId = 0L;
             status = "PENDING"; lastNotice = ""; lastAttemptAt = 0L;
             return true;
         }
@@ -2423,11 +2472,12 @@ public final class BoryaWorldData extends SavedData {
         public long pressJobId() { return pressJobId; }
         public long millstoneJobId() { return millstoneJobId; }
         public long mixerJobId() { return mixerJobId; }
+        public long sawJobId() { return sawJobId; }
         public long materialOrderId() { return materialOrderId; }
         public long lastAttemptAt() { return lastAttemptAt; }
         public String lastNotice() { return lastNotice; }
         public boolean isOpen() { return "PENDING".equals(status) || "PRESSING".equals(status)
-                || "MILLING".equals(status) || "MIXING".equals(status); }
+                || "MILLING".equals(status) || "MIXING".equals(status) || "SAWING".equals(status); }
     }
 
     /** Returns an immutable snapshot of all stored orders, including cancelled history. */
