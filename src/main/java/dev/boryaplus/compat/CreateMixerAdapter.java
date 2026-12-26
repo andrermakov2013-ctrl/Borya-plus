@@ -167,7 +167,8 @@ public final class CreateMixerAdapter {
             if (leftInBasin > 0) {
                 BoryaWorldData.CreateMixerJob attentionJob = data.addCreateMixerJob(
                         requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
-                        BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(),
+                        List.of(new BoryaWorldData.CreateMixerIngredient(
+                                BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), leftInBasin)),
                         recipeOutput.countsPerBatch().keySet().iterator().next(),
                         leftInBasin, recipeOutput.countsPerBatch(), level.getGameTime());
                 if (attentionJob != null) data.flagCreateMixerJobNeedsAttention(attentionJob.id(),
@@ -183,7 +184,8 @@ public final class CreateMixerAdapter {
 
         BoryaWorldData.CreateMixerJob job = data.addCreateMixerJob(
                 requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
-                BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(),
+                List.of(new BoryaWorldData.CreateMixerIngredient(
+                        BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), inserted)),
                 recipeOutput.countsPerBatch().keySet().iterator().next(),
                 inserted, recipeOutput.countsPerBatch(), level.getGameTime());
         if (job == null) {
