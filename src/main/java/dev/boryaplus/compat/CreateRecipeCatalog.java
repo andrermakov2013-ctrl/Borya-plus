@@ -435,6 +435,7 @@ public final class CreateRecipeCatalog {
             List<VaultInventory> vaults = findNearbyVaults(level, center, requester);
             List<DeliveryDestination> bag = createBagDestinations(borya);
             Map<String, MaterialNeed> needs = new java.util.LinkedHashMap<>();
+            Map<String, Long> plannedIngredientUse = new java.util.HashMap<>();
             List<Ingredient> materialIngredients = recipe.getIngredients();
             if (deployerApplication) {
                 if (materialIngredients.size() != 2) {
@@ -447,28 +448,31 @@ public final class CreateRecipeCatalog {
             for (Ingredient ingredient : materialIngredients) {
                 if (ingredient.isEmpty()) continue;
                 ItemStack[] alternatives = ingredient.getItems();
-                ItemStack selected = null;
-                long bestStock = -1;
-                for (ItemStack alternative : alternatives) {
+                List<CreateIngredientChoiceRules.Candidate> candidates = new ArrayList<>();
+                for (int index = 0; index < alternatives.length; index++) {
+                    ItemStack alternative = alternatives[index];
                     if (alternative.isEmpty()) continue;
                     ResourceLocation id = BuiltInRegistries.ITEM.getKey(alternative.getItem());
                     if (id == null || isProtectedRare(id.getPath())) continue;
-                    long stock = countItems(bag, alternative.getItem()) + countInVaults(vaults, alternative.getItem());
-                    if (selected == null || stock > bestStock) {
-                        selected = alternative;
-                        bestStock = stock;
-                    }
+                    long stock = Math.addExact(
+                            countItems(bag, alternative.getItem()),
+                            countInVaults(vaults, alternative.getItem()));
+                    int required = Math.multiplyExact(Math.max(1, alternative.getCount()), batches);
+                    candidates.add(new CreateIngredientChoiceRules.Candidate(
+                            index, id.toString(), stock, required));
                 }
-                if (selected == null) {
+                CreateIngredientChoiceRules.Candidate choice =
+                        CreateIngredientChoiceRules.choose(candidates, plannedIngredientUse);
+                if (choice == null) {
                     return new MaterialPlan(false, holder.id().toString(), List.of(),
                             "В рецепте есть пустой или защищённый ингредиент. Автоматический заказ отменён.");
                 }
-                ResourceLocation selectedId = BuiltInRegistries.ITEM.getKey(selected.getItem());
-                int perBatch = Math.max(1, selected.getCount());
-                int required = Math.multiplyExact(perBatch, batches);
-                needs.merge(selectedId.toString(), new MaterialNeed(
-                        selectedId.toString(), required,
-                        selected.getHoverName().getString(), bestStock),
+                ItemStack selected = alternatives[choice.index()];
+                int required = choice.requiredAmount();
+                plannedIngredientUse.merge(choice.itemId(), (long) required, Math::addExact);
+                needs.merge(choice.itemId(), new MaterialNeed(
+                        choice.itemId(), required,
+                        selected.getHoverName().getString(), choice.totalStock()),
                         (left, right) -> new MaterialNeed(left.itemId(), Math.addExact(left.amount(), right.amount()),
                                 left.displayName(), Math.max(left.availableStock(), right.availableStock())));
             }
