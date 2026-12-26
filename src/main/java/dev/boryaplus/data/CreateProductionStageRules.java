@@ -10,17 +10,23 @@ final class CreateProductionStageRules {
     private CreateProductionStageRules() {
     }
 
+    static boolean isSupportedPlanStation(String stationType) {
+        return "PRESS".equals(stationType)
+                || "MILLSTONE".equals(stationType)
+                || "MIXER".equals(stationType)
+                || "COMPACTING".equals(stationType)
+                || "SAW".equals(stationType);
+    }
+
     static boolean isValid(String stationType, List<Integer> ingredientAmounts, int batches) {
-        if (batches < 1 || batches > 64 || ingredientAmounts == null
+        if (!isSupportedPlanStation(stationType)
+                || batches < 1 || batches > 64 || ingredientAmounts == null
                 || ingredientAmounts.isEmpty() || ingredientAmounts.size() > 9) {
             return false;
         }
         boolean singleInputStation = "PRESS".equals(stationType)
                 || "MILLSTONE".equals(stationType)
                 || "SAW".equals(stationType);
-        if (!singleInputStation && !("MIXER".equals(stationType) || "COMPACTING".equals(stationType))) {
-            return false;
-        }
         if (singleInputStation && ingredientAmounts.size() != 1) {
             return false;
         }
