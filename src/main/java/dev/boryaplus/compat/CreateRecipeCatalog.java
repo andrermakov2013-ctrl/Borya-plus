@@ -567,14 +567,31 @@ public final class CreateRecipeCatalog {
                     Object rawFluidResults = holder.value().getClass().getMethod("getFluidResults").invoke(holder.value());
                     boolean noFluidOutputs = !(rawFluidResults instanceof List<?> fluidResults) || fluidResults.isEmpty();
                     if (allIngredientsRepresented && allNeedsUsed
-                            && rawResults instanceof List<?> outputs && outputs.size() == 1 && noFluidOutputs) {
-                        Object processingOutput = outputs.getFirst();
-                        float chance = ((Number) processingOutput.getClass().getMethod("getChance")
-                                .invoke(processingOutput)).floatValue();
-                        ItemStack resultStack = (ItemStack) processingOutput.getClass()
-                                .getMethod("getStack").invoke(processingOutput);
-                        deterministicMixerRecipe = chance >= 1.0f && !resultStack.isEmpty()
-                                && outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
+                            && rawResults instanceof List<?> outputs && !outputs.isEmpty()
+                            && outputs.size() <= 9 && noFluidOutputs) {
+                        Map<String, Integer> guaranteedOutputs = new java.util.LinkedHashMap<>();
+                        boolean allGuaranteed = true;
+                        for (Object processingOutput : outputs) {
+                            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                                    .invoke(processingOutput)).floatValue();
+                            ItemStack resultStack = (ItemStack) processingOutput.getClass()
+                                    .getMethod("getStack").invoke(processingOutput);
+                            ResourceLocation resultId = resultStack.isEmpty() ? null
+                                    : BuiltInRegistries.ITEM.getKey(resultStack.getItem());
+                            boolean duplicatesInput = resultId != null && needs.values().stream().anyMatch(need ->
+                                    resultId.toString().equals(need.itemId()));
+                            if (!Float.isFinite(chance) || chance < 1.0f || resultId == null
+                                    || duplicatesInput || resultStack.getCount() < 1
+                                    || resultStack.getCount() > 64) {
+                                allGuaranteed = false;
+                                break;
+                            }
+                            guaranteedOutputs.merge(resultId.toString(), resultStack.getCount(), Math::addExact);
+                        }
+                        deterministicMixerRecipe = allGuaranteed
+                                && guaranteedOutputs.containsKey(outputId.toString())
+                                && guaranteedOutputs.size() <= 9
+                                && guaranteedOutputs.values().stream().allMatch(count -> count <= 64);
                     }
                 }
             } catch (ClassNotFoundException | LinkageError ignored) {
