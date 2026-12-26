@@ -2137,10 +2137,7 @@ public final class BoryaWorldData extends SavedData {
             this.amount = Math.max(1, Math.min(64, amount));
             this.recipeId = recipeId;
             this.createdAt = Math.max(0L, createdAt);
-            this.status = switch (status) {
-                case "RUNNING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
-                default -> "PENDING";
-            };
+            this.status = OrderRecordRules.normalizeCreateProcessingStatus(status);
         }
 
         private static CreateSawJob load(CompoundTag tag) {
@@ -2167,8 +2164,10 @@ public final class BoryaWorldData extends SavedData {
                     || !validSawOutputMap(job.expectedOutputs)
                     || !job.expectedOutputs.isEmpty()
                     && !CreateMultiOutputRules.isWithinExpected(job.expectedOutputs, job.collectedOutputs)
-                    || job.expectedOutputs.isEmpty() && !job.collectedOutputs.isEmpty()) {
-                throw new IllegalArgumentException("Invalid Create saw output accounting");
+                    || job.expectedOutputs.isEmpty() && !job.collectedOutputs.isEmpty()
+                    || "RUNNING".equals(job.status) && job.expectedOutputs.isEmpty()
+                    || "COMPLETED".equals(job.status) && !job.outputsComplete()) {
+                throw new IllegalArgumentException("Invalid Create saw output accounting or state");
             }
             job.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
             return job;
