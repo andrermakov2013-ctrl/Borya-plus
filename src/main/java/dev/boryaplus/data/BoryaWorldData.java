@@ -688,7 +688,7 @@ public final class BoryaWorldData extends SavedData {
             return order;
         }
 
-        CompoundTag save() {
+        private CompoundTag save() {
             CompoundTag tag = new CompoundTag();
             tag.putLong("Id", id);
             tag.putString("Requester", requesterId.toString());
@@ -2084,16 +2084,11 @@ public final class BoryaWorldData extends SavedData {
             this.dispatchedAt = Math.max(0L, dispatchedAt);
         }
 
-        static OrderRecord load(CompoundTag tag) {
+        private static OrderRecord load(CompoundTag tag) {
             UUID requester = UUID.fromString(tag.getString("Requester"));
-            String status = tag.getString("Status");
-            if (!status.equals("PENDING") && !status.equals("IN_PROGRESS")
-                    && !status.equals("PAUSED") && !status.equals("COMPLETED")
-                    && !status.equals("CANCELLED") && !status.equals("NEEDS_ATTENTION")) {
-                status = "PENDING";
-            }
+            String status = OrderRecordRules.normalizeStatus(tag.getString("Status"));
             String description = tag.getString("Description");
-            if (description.isBlank() || description.length() > MAX_ORDER_LENGTH) {
+            if (!OrderRecordRules.isValidDescription(description, MAX_ORDER_LENGTH)) {
                 throw new IllegalArgumentException("Invalid order description");
             }
             return new OrderRecord(
@@ -2101,14 +2096,14 @@ public final class BoryaWorldData extends SavedData {
                     requester,
                     tag.getString("RequesterName"),
                     description,
-                    Math.max(0L, tag.getLong("CreatedAt")),
+                    OrderRecordRules.nonNegative(tag.getLong("CreatedAt")),
                     status,
                     tag.hasUUID("Assignee") ? tag.getUUID("Assignee") : null,
-                    Math.max(0, Math.min(100, tag.getInt("Progress"))),
+                    OrderRecordRules.clampProgress(tag.getInt("Progress")),
                     tag.getString("ExecutionAction"),
-                    Math.max(0, tag.getInt("TargetCount")),
-                    Math.max(0, tag.getInt("ObservedAmount")),
-                    Math.max(0L, tag.getLong("DispatchedAt"))
+                    OrderRecordRules.nonNegative(tag.getInt("TargetCount")),
+                    OrderRecordRules.nonNegative(tag.getInt("ObservedAmount")),
+                    OrderRecordRules.nonNegative(tag.getLong("DispatchedAt"))
             );
         }
 
