@@ -1780,8 +1780,10 @@ public final class BoryaCommands {
             source.sendFailure(Component.literal("Неизвестная категория запасов."));
             return 0;
         }
+        int effectiveThreshold = data.getResourceThreshold(categoryId);
         source.sendSuccess(() -> Component.literal(
-                "Нормальный запас «" + ResourceMonitor.categoryLabel(categoryId) + "» установлен: " + amount + "."
+                "Минимальный нормальный запас «" + ResourceMonitor.categoryLabel(categoryId)
+                        + "» установлен: " + effectiveThreshold + ". (Нижняя граница — 15.)"
         ), false);
         return 1;
     }
