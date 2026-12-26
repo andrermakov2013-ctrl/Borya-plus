@@ -183,6 +183,7 @@ public final class OrderExecutionMonitor {
                             .anyMatch(job -> job.id() == plan.mixerJobId() && job.isOpen()
                                     && job.requesterId().equals(plan.requesterId())
                                     && job.outputItemId().equals(stage.outputItemId())
+                                    && job.processorType().equals(stage.stationType())
                                     && job.amount() == stage.batches()
                                     && sameMixerIngredients(job.ingredients(), stage.ingredients()));
                     if (jobMatches) continue;
@@ -241,7 +242,7 @@ public final class OrderExecutionMonitor {
 
             int slot = -1;
             List<CreateMixerAdapter.BagIngredient> mixerFeeds = new ArrayList<>();
-            if ("MIXER".equals(stage.stationType())) {
+            if ("MIXER".equals(stage.stationType()) || "COMPACTING".equals(stage.stationType())) {
                 boolean allReady = true;
                 for (BoryaWorldData.CreateMixerIngredient ingredient : stage.ingredients()) {
                     CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, ingredient.itemId(), ingredient.amount());
@@ -252,7 +253,9 @@ public final class OrderExecutionMonitor {
                             ingredientSlot, ingredient.itemId(), ingredient.amount()));
                 }
                 if (!allReady) {
-                    String notice = "Жду все ингредиенты рецепта в мешке Бори перед подачей в механический миксер.";
+                    String notice = "Жду все ингредиенты рецепта в мешке Бори перед подачей в "
+                            + ("COMPACTING".equals(stage.stationType())
+                            ? "компактирующий пресс." : "механический миксер.");
                     if (data.updateCreateProductionPlanNotice(plan.id(), notice) && !explainedBlocker) {
                         borya.bubble().сказать("План Create #" + plan.id() + ": пока не хватает одного или нескольких ингредиентов.");
                         explainedBlocker = true;
@@ -283,14 +286,19 @@ public final class OrderExecutionMonitor {
             String handoffMessage;
             String stationLabel;
             boolean linked;
-            if ("MIXER".equals(stage.stationType())) {
-                CreateMixerAdapter.FeedResult result = CreateMixerAdapter.feedNearestMixer(
+            if ("MIXER".equals(stage.stationType()) || "COMPACTING".equals(stage.stationType())) {
+                boolean compacting = "COMPACTING".equals(stage.stationType());
+                CreateMixerAdapter.FeedResult result = compacting
+                        ? CreateMixerAdapter.feedNearestCompactingPress(
+                        level, requester, borya, mixerFeeds, stage.batches(),
+                        stage.outputItemId(), stage.recipeId())
+                        : CreateMixerAdapter.feedNearestMixer(
                         level, requester, borya, mixerFeeds, stage.batches(),
                         stage.outputItemId(), stage.recipeId());
                 handedOff = result.success();
                 jobId = result.jobId();
                 handoffMessage = result.message();
-                stationLabel = "механический миксер";
+                stationLabel = compacting ? "компактирующий пресс" : "механический миксер";
                 linked = handedOff && data.markCreateProductionPlanMixing(plan.id(), jobId);
             } else if ("MILLSTONE".equals(stage.stationType())) {
                 CreateMillstoneAdapter.FeedResult result = CreateMillstoneAdapter.feedNearestMillstone(
