@@ -1,0 +1,65 @@
+package dev.boryaplus.data;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Pure validation rules for Create machines that can emit several item types.
+ * Kept independent of Minecraft so output accounting can be tested without
+ * loading a game or optional Create classes.
+ */
+public final class CreateMultiOutputRules {
+    private CreateMultiOutputRules() {
+    }
+
+    /**
+     * Returns true when every observed output is part of the reserved result
+     * and no item count exceeds the expected amount. Partial collection is valid.
+     */
+    public static boolean isWithinExpected(Map<String, Integer> expected, Map<String, Integer> observed) {
+        Map<String, Integer> normalizedExpected = normalize(expected, false);
+        Map<String, Integer> normalizedObserved = normalize(observed, true);
+        if (normalizedExpected == null || normalizedObserved == null || normalizedExpected.isEmpty()) {
+            return false;
+        }
+        for (Map.Entry<String, Integer> entry : normalizedObserved.entrySet()) {
+            Integer limit = normalizedExpected.get(entry.getKey());
+            if (limit == null || entry.getValue() > limit) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Returns true only when every expected output has been collected exactly. */
+    public static boolean isComplete(Map<String, Integer> expected, Map<String, Integer> observed) {
+        Map<String, Integer> normalizedExpected = normalize(expected, false);
+        Map<String, Integer> normalizedObserved = normalize(observed, true);
+        return normalizedExpected != null && !normalizedExpected.isEmpty()
+                && normalizedObserved != null && normalizedExpected.equals(normalizedObserved);
+    }
+
+    private static Map<String, Integer> normalize(Map<String, Integer> source, boolean allowZero) {
+        if (source == null) {
+            return null;
+        }
+        Map<String, Integer> normalized = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> entry : source.entrySet()) {
+            String itemId = entry.getKey();
+            Integer count = entry.getValue();
+            if (itemId == null || itemId.isBlank() || count == null
+                    || count < 0 || (!allowZero && count == 0)) {
+                return null;
+            }
+            if (count == 0) {
+                continue;
+            }
+            try {
+                normalized.merge(itemId, count, Math::addExact);
+            } catch (ArithmeticException overflow) {
+                return null;
+            }
+        }
+        return normalized;
+    }
+}
