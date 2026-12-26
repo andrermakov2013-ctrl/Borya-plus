@@ -135,7 +135,7 @@ public final class SophisticatedBackpackAdapter {
      * their API interfaces are public. Resolve methods from the public API
      * declaration to avoid IllegalAccessException on implementation classes.
      */
-    private static Method findPublicApiMethod(
+    static Method findPublicApiMethod(
             Class<?> type, String name, Class<?>[] parameterTypes
     ) {
         for (Class<?> api : type.getInterfaces()) {
