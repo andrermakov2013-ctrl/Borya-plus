@@ -10,10 +10,18 @@ class CreateStationStatusRulesTest {
         assertEquals("Свободен", CreateStationStatusRules.mechanicalCrafter("IDLE", false));
         assertEquals("Предметы ждут запуска механического сборщика",
                 CreateStationStatusRules.mechanicalCrafter("IDLE", true));
+        assertEquals("Принимает предметы в сетку",
+                CreateStationStatusRules.mechanicalCrafter("ACCEPTING", false));
         assertEquals("Собирает матрицу рецепта",
                 CreateStationStatusRules.mechanicalCrafter("ASSEMBLING", false));
+        assertEquals("Передаёт предметы следующему сборщику",
+                CreateStationStatusRules.mechanicalCrafter("EXPORTING", false));
+        assertEquals("Ожидает соседние сборщики",
+                CreateStationStatusRules.mechanicalCrafter("WAITING", false));
         assertEquals("Создаёт результат рецепта",
                 CreateStationStatusRules.mechanicalCrafter("CRAFTING", false));
+        assertEquals("Выводит готовый результат",
+                CreateStationStatusRules.mechanicalCrafter("INSERTING", false));
         assertEquals("Состояние не определяется",
                 CreateStationStatusRules.mechanicalCrafter("UNKNOWN", false));
         assertEquals("Состояние не определяется",
@@ -32,6 +40,12 @@ class CreateStationStatusRulesTest {
                 CreateStationStatusRules.deployer("DUMPING", "USE", false, true, 0));
         assertEquals("Работает в режиме удара",
                 CreateStationStatusRules.deployer("EXPANDING", "PUNCH", false, true, 0));
+        assertEquals("Режим удара: нет вращения",
+                CreateStationStatusRules.deployer("EXPANDING", "PUNCH", false, false, 0));
+        assertEquals("Неизвестный режим деплойера",
+                CreateStationStatusRules.deployer("WAITING", "OTHER", false, true, 0));
+        assertEquals("Состояние не определяется",
+                CreateStationStatusRules.deployer(null, "USE", false, true, 0));
         assertEquals("Предметы ожидают применения",
                 CreateStationStatusRules.deployer("WAITING", "USE", false, true, 2));
         assertEquals("Ожидает предметы",
