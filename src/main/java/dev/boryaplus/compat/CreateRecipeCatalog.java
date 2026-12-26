@@ -1897,6 +1897,21 @@ public final class CreateRecipeCatalog {
                 Object inventory = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
                 boolean occupied = countItemsInHandler(inventory) > 0;
                 return CreateStationStatusRules.mechanicalCrafter(phase, occupied);
+            } else if (createBlock && "encased_fan".equals(path)) {
+                Object airCurrent = blockEntity.getClass().getField("airCurrent").get(blockEntity);
+                float maxDistance = ((Number) airCurrent.getClass().getField("maxDistance")
+                        .get(airCurrent)).floatValue();
+                Object processingType = null;
+                if (rotating && maxDistance > 0.0f) {
+                    Method getTypeAt = airCurrent.getClass().getMethod("getTypeAt", float.class);
+                    for (float offset = 0.5f; offset <= maxDistance; offset += 0.5f) {
+                        processingType = getTypeAt.invoke(airCurrent, offset);
+                        if (processingType != null) break;
+                    }
+                }
+                return CreateStationStatusRules.fan(
+                        processingType == null ? "" : processingType.getClass().getSimpleName(),
+                        maxDistance, rotating);
             } else if (createBlock && "mechanical_saw".equals(path)) {
                 Object inventory = blockEntity.getClass().getField("inventory").get(blockEntity);
                 float remainingTime = ((Number) inventory.getClass().getField("remainingTime")
