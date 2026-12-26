@@ -188,6 +188,16 @@ public final class OrderExecutionMonitor {
                     if (jobMatches) continue;
                     notice = "Запись задания миксера отсутствует или не совпадает с текущим этапом. Цепочка остановлена: проверь Basin вручную.";
                 }
+                case "SAWING" -> {
+                    boolean jobMatches = data.getCreateSawJobs().stream()
+                            .anyMatch(job -> job.id() == plan.sawJobId() && job.isOpen()
+                                    && job.requesterId().equals(plan.requesterId())
+                                    && job.recipeId().equals(stage.recipeId())
+                                    && job.inputItemId().equals(stage.ingredients().getFirst().itemId())
+                                    && job.amount() == stage.ingredients().getFirst().amount());
+                    if (jobMatches) continue;
+                    notice = "Запись задания механической пилы отсутствует или не совпадает с текущим этапом. Цепочка остановлена.";
+                }
                 default -> {
                     continue;
                 }
@@ -253,7 +263,11 @@ public final class OrderExecutionMonitor {
                 CreateRecipeCatalog.consolidateMaterialIntoMainBag(borya, stage.ingredients().getFirst().itemId(), stage.ingredients().getFirst().amount());
                 slot = findOrConsolidateBagSlot(borya.bag(), stage.ingredients().getFirst().itemId(), stage.ingredients().getFirst().amount());
                 if (slot < 0) {
-                    String targetStation = "MILLSTONE".equals(stage.stationType()) ? "мельницу" : "пресс";
+                    String targetStation = switch (stage.stationType()) {
+                        case "MILLSTONE" -> "мельницу";
+                        case "SAW" -> "механическую пилу";
+                        default -> "пресс";
+                    };
                     String notice = "Жду " + stage.ingredients().getFirst().amount() + " × " + stage.ingredients().getFirst().itemId()
                             + " в мешке Бори перед подачей в " + targetStation + ".";
                     if (data.updateCreateProductionPlanNotice(plan.id(), notice) && !explainedBlocker) {
@@ -286,6 +300,14 @@ public final class OrderExecutionMonitor {
                 handoffMessage = result.message();
                 stationLabel = "мельницу";
                 linked = handedOff && data.markCreateProductionPlanMilling(plan.id(), jobId);
+            } else if ("SAW".equals(stage.stationType())) {
+                CreateSawAdapter.FeedResult result = CreateSawAdapter.feedNearestSaw(
+                        level, requester, borya, slot, stage.ingredients().getFirst().amount(), stage.recipeId());
+                handedOff = result.success();
+                jobId = result.jobId();
+                handoffMessage = result.message();
+                stationLabel = "механическую пилу";
+                linked = handedOff && data.markCreateProductionPlanSawing(plan.id(), jobId);
             } else {
                 CreatePressAdapter.FeedResult result = CreatePressAdapter.feedNearestPress(
                         level, requester, borya, slot, stage.ingredients().getFirst().amount(), stage.outputItemId());
