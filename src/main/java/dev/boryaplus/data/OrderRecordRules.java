@@ -1,5 +1,7 @@
 package dev.boryaplus.data;
 
+import java.util.Set;
+
 /** Validation and bounds shared by persistent helper-order records. */
 final class OrderRecordRules {
     private OrderRecordRules() {
