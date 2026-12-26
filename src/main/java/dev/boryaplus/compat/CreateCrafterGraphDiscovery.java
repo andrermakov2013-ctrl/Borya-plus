@@ -125,11 +125,12 @@ final class CreateCrafterGraphDiscovery {
                         return Discovery.failed("Направление соединения не совпадает с целью Create.");
                     }
                     targetId = id(targetPos);
-                    offsetX = pos.getX() - targetPos.getX();
-                    offsetY = pos.getY() - targetPos.getY();
-                    if (pos.getZ() != targetPos.getZ()) {
-                        return Discovery.failed("Сетка Mechanical Crafter не лежит в одной плоскости.");
+                    int[] logicalOffset = pointingOffset(crafter);
+                    if (logicalOffset == null) {
+                        return Discovery.failed("Не удалось определить направление ячейки Mechanical Crafter.");
                     }
+                    offsetX = logicalOffset[0];
+                    offsetY = logicalOffset[1];
                 }
 
                 nodes.add(new CreateCrafterGridRules.CrafterNode(
@@ -169,6 +170,31 @@ final class CreateCrafterGraphDiscovery {
     private static Direction targetDirection(Object crafter) throws ReflectiveOperationException {
         Object result = crafter.getClass().getMethod("getTargetDirection").invoke(crafter);
         return result instanceof Direction direction ? direction : null;
+    }
+
+    private static int[] pointingOffset(Object crafter) throws ReflectiveOperationException {
+        ClassLoader loader = CreateCrafterGraphDiscovery.class.getClassLoader();
+        Class<?> blockClass = Class.forName(
+                "com.simibubi.create.content.kinetics.crafter.MechanicalCrafterBlock", false, loader);
+        Object property = blockClass.getField("POINTING").get(null);
+        Object state = crafter.getClass().getMethod("getBlockState").invoke(crafter);
+        Method getValue = null;
+        for (Method method : state.getClass().getMethods()) {
+            if ("getValue".equals(method.getName()) && method.getParameterCount() == 1) {
+                getValue = method;
+                break;
+            }
+        }
+        if (getValue == null) throw new NoSuchMethodException("BlockState.getValue");
+        Object pointing = getValue.invoke(state, property);
+        if (pointing == null) return null;
+        return switch (pointing.toString()) {
+            case "LEFT" -> new int[]{1, 0};
+            case "RIGHT" -> new int[]{-1, 0};
+            case "DOWN" -> new int[]{0, 1};
+            case "UP" -> new int[]{0, -1};
+            default -> null;
+        };
     }
 
     private static ItemStack readSingleStack(Object inventory) throws ReflectiveOperationException {
