@@ -42,7 +42,7 @@ final class OrderRecordRules {
         if (!"IN_PROGRESS".equals(normalized)) return normalized;
         boolean knownAction = action == null || action.isEmpty()
                 || "WOOD".equals(action) || "FOOD".equals(action);
-        boolean missingExecutor = ("WOOD".equals(action) || "FOOD".equals(action)) && !hasAssignee;
+        boolean missingExecutor = !hasAssignee;
         return !knownAction || missingExecutor ? "NEEDS_ATTENTION" : normalized;
     }
 
