@@ -384,7 +384,7 @@ Adapters must safely disable themselves when a mod is absent. References to depe
   - [x] Build bounded dependency chains from registered PressingRecipe, MillingRecipe, and supported MixingRecipe entries; account for accessible stock and reserve it across dependencies.
   - [x] Execute the active stage through its machine adapter and advance only after the job completes and its output is collected into Borya's bag.
   - [ ] Validate real chains in Minecraft, including multiple machines, repeated materials, partial stock, a full bag, chunk unloads, and world restarts.
-  - Fluid Basin recipes, Sequenced Assembly, and automatic Mechanical Crafter execution remain outside this path.
+  - Fluid Basin recipes, Sequenced Assembly, and automatic Mechanical Crafter execution remain outside this path. The Mechanical Crafter adapter contract and verified native state-machine constraints are documented in [CREATE_MECHANICAL_CRAFTER_ADAPTER.md](CREATE_MECHANICAL_CRAFTER_ADAPTER.md).
   - The press processes ItemEntity inputs through tryProcessInWorld(itemEntity, simulate): recipe simulation is mandatory before invoking Create's native processing path. This is separate from Basin processing.
   - The mixer and press use BasinOperatingBlockEntity: recipes are selected from the Basin's actual contents and applied through Create's native processing flow. Do not fake the animation or mutate internal fields to start a job.
   - Multi-stage plans now persist ordered stages, build bounded dependencies from supported recipes, and execute them sequentially after each result is confirmed and collected. The next stage is in-game validation and edge-case handling.
