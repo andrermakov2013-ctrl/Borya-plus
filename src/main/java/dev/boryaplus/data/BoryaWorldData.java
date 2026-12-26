@@ -716,8 +716,7 @@ public final class BoryaWorldData extends SavedData {
             this.itemId = itemId;
             this.amount = Math.max(1, Math.min(100000, amount));
             this.createdAt = Math.max(0L, createdAt);
-            this.status = "CANCELLED".equals(status) || "COMPLETED".equals(status)
-                    ? status : "PENDING";
+            this.status = OrderRecordRules.normalizeCreateMaterialStatus(status);
         }
 
         private static CreateMaterialOrder load(CompoundTag tag) {
@@ -1371,10 +1370,7 @@ public final class BoryaWorldData extends SavedData {
             this.amount = Math.max(1, Math.min(64, amount));
             this.outputCountPerInput = Math.max(1, Math.min(64, outputCountPerInput));
             this.createdAt = Math.max(0L, createdAt);
-            this.status = switch (status) {
-                case "STARTED", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
-                default -> "PENDING";
-            };
+            this.status = OrderRecordRules.normalizeCreatePressStatus(status);
         }
 
         private static CreatePressJob load(CompoundTag tag) {
@@ -1504,10 +1500,7 @@ public final class BoryaWorldData extends SavedData {
             this.amount = Math.max(1, Math.min(64, batches));
             this.outputCountPerInput = Math.max(1, Math.min(64, outputCountPerInput));
             this.createdAt = Math.max(0L, createdAt);
-            this.status = switch (status) {
-                case "RUNNING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
-                default -> "PENDING";
-            };
+            this.status = OrderRecordRules.normalizeCreateProcessingStatus(status);
         }
 
         private static CreateMixerJob load(CompoundTag tag) {
@@ -1723,10 +1716,7 @@ public final class BoryaWorldData extends SavedData {
                 case "MIXER" -> "MIXER";
                 default -> "PRESS";
             };
-            this.status = switch (status) {
-                case "PRESSING", "MILLING", "MIXING", "COMPLETED", "NEEDS_ATTENTION", "CANCELLED" -> status;
-                default -> "PENDING";
-            };
+            this.status = OrderRecordRules.normalizeCreatePlanStatus(status);
         }
 
         private static CreateProductionPlan load(CompoundTag tag) {
