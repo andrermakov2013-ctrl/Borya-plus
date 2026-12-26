@@ -151,9 +151,13 @@ public final class BoryaWorldData extends SavedData {
         data.helperOrderPermissions.putAll(HelperPermissionCodec.normalize(loadedHelperPermissions, data.ownerId));
         data.nextCreateMaterialOrderId = Math.max(1L, tag.getLong("NextCreateMaterialOrderId"));
         ListTag createMaterialList = tag.getList("CreateMaterialOrders", Tag.TAG_COMPOUND);
-        for (int i = 0; i < createMaterialList.size() && data.createMaterialOrders.size() < MAX_STORED_ORDERS; i++) {
+        Set<Long> loadedMaterialOrderIds = new LinkedHashSet<>();
+        for (int i = 0; i < createMaterialList.size() && i < MAX_STORED_ORDERS * 4
+                && data.createMaterialOrders.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreateMaterialOrder order = CreateMaterialOrder.load(createMaterialList.getCompound(i));
+                if (!OrderRecordRules.acceptRestoredId(order.id(), loadedMaterialOrderIds,
+                        data.createMaterialOrders.size(), MAX_STORED_ORDERS)) continue;
                 data.createMaterialOrders.add(order);
                 data.nextCreateMaterialOrderId = Math.max(data.nextCreateMaterialOrderId, order.id() + 1L);
             } catch (IllegalArgumentException ignored) {
@@ -162,9 +166,13 @@ public final class BoryaWorldData extends SavedData {
         }
         data.nextCreatePressJobId = Math.max(1L, tag.getLong("NextCreatePressJobId"));
         ListTag createPressList = tag.getList("CreatePressJobs", Tag.TAG_COMPOUND);
-        for (int i = 0; i < createPressList.size() && data.createPressJobs.size() < MAX_STORED_ORDERS; i++) {
+        Set<Long> loadedPressJobIds = new LinkedHashSet<>();
+        for (int i = 0; i < createPressList.size() && i < MAX_STORED_ORDERS * 4
+                && data.createPressJobs.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreatePressJob job = CreatePressJob.load(createPressList.getCompound(i));
+                if (!OrderRecordRules.acceptRestoredId(job.id(), loadedPressJobIds,
+                        data.createPressJobs.size(), MAX_STORED_ORDERS)) continue;
                 data.createPressJobs.add(job);
                 data.nextCreatePressJobId = Math.max(data.nextCreatePressJobId, job.id() + 1L);
             } catch (IllegalArgumentException ignored) {
@@ -173,10 +181,13 @@ public final class BoryaWorldData extends SavedData {
         }
         data.nextCreateMixerJobId = Math.max(1L, tag.getLong("NextCreateMixerJobId"));
         ListTag createMixerList = tag.getList("CreateMixerJobs", Tag.TAG_COMPOUND);
-        for (int i = 0; i < createMixerList.size()
+        Set<Long> loadedMixerJobIds = new LinkedHashSet<>();
+        for (int i = 0; i < createMixerList.size() && i < MAX_STORED_ORDERS * 4
                 && data.createMixerJobs.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreateMixerJob job = CreateMixerJob.load(createMixerList.getCompound(i));
+                if (!OrderRecordRules.acceptRestoredId(job.id(), loadedMixerJobIds,
+                        data.createMixerJobs.size(), MAX_STORED_ORDERS)) continue;
                 data.createMixerJobs.add(job);
                 data.nextCreateMixerJobId = Math.max(data.nextCreateMixerJobId, job.id() + 1L);
             } catch (IllegalArgumentException ignored) {
@@ -185,10 +196,13 @@ public final class BoryaWorldData extends SavedData {
         }
         data.nextCreateMillstoneJobId = Math.max(1L, tag.getLong("NextCreateMillstoneJobId"));
         ListTag createMillstoneList = tag.getList("CreateMillstoneJobs", Tag.TAG_COMPOUND);
-        for (int i = 0; i < createMillstoneList.size()
+        Set<Long> loadedMillstoneJobIds = new LinkedHashSet<>();
+        for (int i = 0; i < createMillstoneList.size() && i < MAX_STORED_ORDERS * 4
                 && data.createMillstoneJobs.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreateMillstoneJob job = CreateMillstoneJob.load(createMillstoneList.getCompound(i));
+                if (!OrderRecordRules.acceptRestoredId(job.id(), loadedMillstoneJobIds,
+                        data.createMillstoneJobs.size(), MAX_STORED_ORDERS)) continue;
                 data.createMillstoneJobs.add(job);
                 data.nextCreateMillstoneJobId = Math.max(data.nextCreateMillstoneJobId, job.id() + 1L);
             } catch (IllegalArgumentException ignored) {
@@ -197,10 +211,13 @@ public final class BoryaWorldData extends SavedData {
         }
         data.nextCreateProductionPlanId = Math.max(1L, tag.getLong("NextCreateProductionPlanId"));
         ListTag productionPlanList = tag.getList("CreateProductionPlans", Tag.TAG_COMPOUND);
-        for (int i = 0; i < productionPlanList.size()
+        Set<Long> loadedProductionPlanIds = new LinkedHashSet<>();
+        for (int i = 0; i < productionPlanList.size() && i < MAX_STORED_ORDERS * 4
                 && data.createProductionPlans.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreateProductionPlan plan = CreateProductionPlan.load(productionPlanList.getCompound(i));
+                if (!OrderRecordRules.acceptRestoredId(plan.id(), loadedProductionPlanIds,
+                        data.createProductionPlans.size(), MAX_STORED_ORDERS)) continue;
                 data.createProductionPlans.add(plan);
                 data.nextCreateProductionPlanId = Math.max(data.nextCreateProductionPlanId, plan.id() + 1L);
             } catch (IllegalArgumentException ignored) {
@@ -603,6 +620,7 @@ public final class BoryaWorldData extends SavedData {
             createMaterialOrders.removeIf(order -> !order.isOpen());
         }
         if (createMaterialOrders.size() >= MAX_STORED_ORDERS) return null;
+        if (!OrderRecordRules.isAllocatableId(nextCreateMaterialOrderId)) return null;
         CreateMaterialOrder order = new CreateMaterialOrder(nextCreateMaterialOrderId++, requesterId,
                 requesterName == null ? "" : requesterName, itemId, amount,
                 Math.max(0L, createdAt), "PENDING");
@@ -693,7 +711,9 @@ public final class BoryaWorldData extends SavedData {
             int amount = tag.getInt("Amount");
             if (item.isBlank() || item.length() > 128 || amount < 1 || amount > 100000)
                 throw new IllegalArgumentException("Invalid Create material order");
-            CreateMaterialOrder order = new CreateMaterialOrder(tag.getLong("Id"), requester,
+            long id = tag.getLong("Id");
+            if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create material order ID");
+            CreateMaterialOrder order = new CreateMaterialOrder(id, requester,
                     tag.getString("RequesterName"), item, amount, tag.getLong("CreatedAt"), tag.getString("Status"));
             order.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
             return order;
@@ -754,6 +774,7 @@ public final class BoryaWorldData extends SavedData {
         if (createPressJobs.size() >= MAX_STORED_ORDERS) {
             createPressJobs.removeIf(job -> !job.isOpen());
         }
+        if (!OrderRecordRules.isAllocatableId(nextCreatePressJobId)) return null;
         CreatePressJob job = new CreatePressJob(nextCreatePressJobId++, requesterId, dimensionId,
                 pressX, pressY, pressZ, inputEntityId, inputItemId, expectedOutputId,
                 amount, outputCountPerInput, Math.max(0L, createdAt), "PENDING");
@@ -854,6 +875,7 @@ public final class BoryaWorldData extends SavedData {
                 || batches < 1 || batches > 64 || outputCountPerInput < 1 || outputCountPerInput > 64
                 || (long) batches * outputCountPerInput > 4096L || !canAddCreateMixerJobs(1)) return null;
         if (createMixerJobs.size() >= MAX_STORED_ORDERS) createMixerJobs.removeIf(job -> !job.isOpen());
+        if (!OrderRecordRules.isAllocatableId(nextCreateMixerJobId)) return null;
         CreateMixerJob job = new CreateMixerJob(nextCreateMixerJobId++, requesterId, dimensionId,
                 x, y, z, List.copyOf(ingredients), outputItemId, batches, outputCountPerInput,
                 Math.max(0L, createdAt), "PENDING");
@@ -942,6 +964,7 @@ public final class BoryaWorldData extends SavedData {
         if (createMillstoneJobs.size() >= MAX_STORED_ORDERS) {
             createMillstoneJobs.removeIf(job -> !job.isOpen());
         }
+        if (!OrderRecordRules.isAllocatableId(nextCreateMillstoneJobId)) return null;
         CreateMillstoneJob job = new CreateMillstoneJob(nextCreateMillstoneJobId++, requesterId,
                 dimensionId, x, y, z, inputItemId, outputItemId, amount,
                 outputCountPerInput, Math.max(0L, createdAt), "PENDING");
@@ -1081,6 +1104,7 @@ public final class BoryaWorldData extends SavedData {
         if (createProductionPlans.size() >= MAX_STORED_ORDERS) {
             createProductionPlans.removeIf(plan -> !plan.isOpen());
         }
+        if (!OrderRecordRules.isAllocatableId(nextCreateProductionPlanId)) return null;
         CreateProductionPlan plan = new CreateProductionPlan(nextCreateProductionPlanId++, requesterId,
                 requesterName == null ? "" : requesterName, recipeId, outputItemId,
                 List.copyOf(legacyIngredients), batches, Math.max(0L, createdAt), stationType, "PENDING",
@@ -1352,7 +1376,9 @@ public final class BoryaWorldData extends SavedData {
                     || (long) amount * outputCountPerInput > 4096L) {
                 throw new IllegalArgumentException("Invalid Create press job");
             }
-            CreatePressJob job = new CreatePressJob(tag.getLong("Id"), requester, dimension,
+            long id = tag.getLong("Id");
+            if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create press job ID");
+            CreatePressJob job = new CreatePressJob(id, requester, dimension,
                     tag.getInt("PressX"), tag.getInt("PressY"), tag.getInt("PressZ"),
                     inputEntity, input, output, amount, outputCountPerInput,
                     tag.getLong("CreatedAt"), tag.getString("Status"));
@@ -1486,7 +1512,9 @@ public final class BoryaWorldData extends SavedData {
                     || ingredients.size() > 9 || ingredients.stream().anyMatch(ingredient -> ingredient.amount() < amount)
                     || (long) amount * outputCount > 4096L)
                 throw new IllegalArgumentException("Invalid Create mixer job");
-            CreateMixerJob job = new CreateMixerJob(tag.getLong("Id"), requester, dimension,
+            long id = tag.getLong("Id");
+            if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create mixer job ID");
+            CreateMixerJob job = new CreateMixerJob(id, requester, dimension,
                     tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), ingredients, output,
                     amount, outputCount, tag.getLong("CreatedAt"), tag.getString("Status"));
             job.collectedOutputCount = Math.max(0, Math.min(job.expectedOutputCount(), tag.getInt("CollectedOutputCount")));
@@ -1573,7 +1601,9 @@ public final class BoryaWorldData extends SavedData {
                     || outputCount < 1 || outputCount > 64 || (long) amount * outputCount > 4096L) {
                 throw new IllegalArgumentException("Invalid Create millstone job");
             }
-            CreateMillstoneJob job = new CreateMillstoneJob(tag.getLong("Id"), requester, dimension,
+            long id = tag.getLong("Id");
+            if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create millstone job ID");
+            CreateMillstoneJob job = new CreateMillstoneJob(id, requester, dimension,
                     tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), input, output,
                     amount, outputCount, tag.getLong("CreatedAt"), tag.getString("Status"));
             job.collectedOutputCount = Math.max(0, Math.min(job.expectedOutputCount(), tag.getInt("CollectedOutputCount")));
@@ -1737,7 +1767,9 @@ public final class BoryaWorldData extends SavedData {
                     || finalStage.batches() != batches) {
                 throw new IllegalArgumentException("Create production plan final stage does not match target");
             }
-            CreateProductionPlan plan = new CreateProductionPlan(tag.getLong("Id"), requester,
+            long id = tag.getLong("Id");
+            if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create production plan ID");
+            CreateProductionPlan plan = new CreateProductionPlan(id, requester,
                     tag.getString("RequesterName"), recipe, output, ingredients, batches,
                     tag.getLong("CreatedAt"), tag.getString("StationType"), status, stages);
             plan.currentStageIndex = currentStageIndex;
