@@ -49,7 +49,7 @@ Borya Plus будет хранить в собственных данных ми
 - Java: 21
 - ModDevGradle: 2.0.78
 - Mod ID: boryaplus
-- Версия проекта: 0.1.0
+- Версия проекта: 0.1.96 (Build 96)
 
 #### Сборка
 
@@ -128,7 +128,7 @@ New branches are intended to be integrated into the original circular skill menu
 - Java: 21
 - ModDevGradle: 2.0.78
 - Mod ID: boryaplus
-- Project version: 0.1.0
+- Project version: 0.1.96 (Build 96)
 
 #### Building
 
