@@ -163,6 +163,7 @@ public final class CreateCrafterRecipeMatcher {
         Set<String> ingredientCrafterIds = new HashSet<>(placement.ingredientCrafters().values());
         Set<String> requiredCovers = new HashSet<>(discovery.layout().physicalCoordinates().keySet());
         requiredCovers.removeAll(ingredientCrafterIds);
+        requiredCovers.removeAll(discovery.coveredCrafterIds());
         Set<String> requiredUncovers = new HashSet<>(ingredientCrafterIds);
         requiredUncovers.retainAll(discovery.coveredCrafterIds());
         Set<String> missingIngredients = new HashSet<>(ingredientCrafterIds);
