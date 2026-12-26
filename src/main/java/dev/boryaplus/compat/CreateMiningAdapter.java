@@ -1,5 +1,6 @@
 package dev.boryaplus.compat;
 
+import dev.boryaplus.data.BoryaWorldData;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.wheel.Wheel;
 import net.donila.friend.wheel.WheelPick;
@@ -34,6 +35,7 @@ public final class CreateMiningAdapter {
         if (level == null || requester == null || borya == null
                 || requester.serverLevel() != level || borya.level() != level
                 || !borya.isAlive() || borya.isSleeping() || borya.вОбмороке()
+                || !BoryaWorldData.get(level.getServer()).canSubmitOrders(requester.getUUID())
                 || borya.distanceToSqr(requester) > 36.0) {
             return new MiningResult(false, "Боря сейчас не может начать поход за рудой.");
         }
