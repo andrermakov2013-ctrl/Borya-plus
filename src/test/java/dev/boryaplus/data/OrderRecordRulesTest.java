@@ -39,6 +39,17 @@ class OrderRecordRulesTest {
     }
 
     @Test
+    void sendsUnknownCreateStatusesToManualReview() {
+        assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeCreateMaterialStatus("BROKEN"));
+        assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeCreatePressStatus(null));
+        assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeCreateProcessingStatus("UNKNOWN"));
+        assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeCreatePlanStatus("UNKNOWN"));
+        assertEquals("STARTED", OrderRecordRules.normalizeCreatePressStatus("STARTED"));
+        assertEquals("RUNNING", OrderRecordRules.normalizeCreateProcessingStatus("RUNNING"));
+        assertEquals("MIXING", OrderRecordRules.normalizeCreatePlanStatus("MIXING"));
+    }
+
+    @Test
     void validatesGenericPersistentIdsAndRejectsDuplicates() {
         java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
         assertTrue(OrderRecordRules.isAllocatableId(1L));
