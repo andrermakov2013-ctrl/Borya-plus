@@ -484,15 +484,29 @@ public final class CreateRecipeCatalog {
                     boolean noFluidOutputs = !(rawFluidResults instanceof List<?> fluidResults)
                             || fluidResults.isEmpty();
                     if (inputItem != null && inputItem.getDefaultInstance().getCraftingRemainingItem().isEmpty()
-                            && rawResults instanceof List<?> outputs && outputs.size() == 1 && noFluidOutputs) {
-                        Object processingOutput = outputs.getFirst();
-                        float chance = ((Number) processingOutput.getClass().getMethod("getChance")
-                                .invoke(processingOutput)).floatValue();
-                        ItemStack resultStack = (ItemStack) processingOutput.getClass()
-                                .getMethod("getStack").invoke(processingOutput);
-                        pressingRecipe = chance >= 1.0f && !resultStack.isEmpty()
-                                && !outputId.equals(inputId)
-                                && outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
+                            && rawResults instanceof List<?> outputs && !outputs.isEmpty()
+                            && outputs.size() <= 9 && noFluidOutputs) {
+                        Map<String, Integer> guaranteedOutputs = new java.util.LinkedHashMap<>();
+                        boolean allGuaranteed = true;
+                        for (Object processingOutput : outputs) {
+                            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                                    .invoke(processingOutput)).floatValue();
+                            ItemStack resultStack = (ItemStack) processingOutput.getClass()
+                                    .getMethod("getStack").invoke(processingOutput);
+                            ResourceLocation resultId = resultStack.isEmpty() ? null
+                                    : BuiltInRegistries.ITEM.getKey(resultStack.getItem());
+                            if (!Float.isFinite(chance) || chance < 1.0f || resultId == null
+                                    || resultId.equals(inputId) || resultStack.getCount() < 1
+                                    || resultStack.getCount() > 64) {
+                                allGuaranteed = false;
+                                break;
+                            }
+                            guaranteedOutputs.merge(resultId.toString(), resultStack.getCount(), Math::addExact);
+                        }
+                        pressingRecipe = allGuaranteed
+                                && guaranteedOutputs.containsKey(outputId.toString())
+                                && guaranteedOutputs.size() <= 9
+                                && guaranteedOutputs.values().stream().allMatch(count -> count <= 64);
                     }
                 }
                 Class<?> millingRecipeClass = Class.forName(
