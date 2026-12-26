@@ -11,6 +11,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.lang.reflect.Method;
@@ -106,6 +107,10 @@ public final class RailwayTransportAdapter {
         }
         return "Боря едет пассажиром в поезде Create: "
                 + BuiltInRegistries.ENTITY_TYPE.getKey(carriage.getType()) + ".";
+    }
+
+    public static void onServerStopping(ServerStoppingEvent event) {
+        ACTIVE_RIDES.clear();
     }
 
     public static void onServerTick(ServerTickEvent.Post event) {
