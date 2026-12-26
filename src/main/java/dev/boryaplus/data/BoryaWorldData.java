@@ -29,7 +29,7 @@ import java.util.UUID;
  */
 public final class BoryaWorldData extends SavedData {
     private static final String DATA_NAME = "boryaplus_world";
-    private static final int DATA_VERSION = 7;
+    private static final int DATA_VERSION = 8;
     private static final int MAX_STORED_ORDERS = 64;
     private static final int MAX_OPEN_ORDERS = 32;
     private static final int MAX_ORDER_LENGTH = 120;
