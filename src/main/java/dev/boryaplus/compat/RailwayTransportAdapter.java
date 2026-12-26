@@ -297,10 +297,11 @@ public final class RailwayTransportAdapter {
         private Vec3 lastPosition;
         private double distance;
 
-        private RideSession(UUID boryaId, ResourceKey<Level> dimension,
+        private RideSession(UUID boryaId, ResourceKey<Level> dimension, UUID vehicleId,
                             String integrationId, boolean steamNRails, Vec3 lastPosition) {
             this.boryaId = boryaId;
             this.dimension = dimension;
+            this.vehicleId = vehicleId;
             this.integrationId = integrationId;
             this.steamNRails = steamNRails;
             this.lastPosition = lastPosition;
