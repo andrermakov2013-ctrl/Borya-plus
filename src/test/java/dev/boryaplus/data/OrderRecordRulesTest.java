@@ -34,6 +34,7 @@ class OrderRecordRulesTest {
         assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeRestoredStatus("IN_PROGRESS", "UNKNOWN", true));
         assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeRestoredStatus("IN_PROGRESS", "FOOD", false));
         assertEquals("IN_PROGRESS", OrderRecordRules.normalizeRestoredStatus("IN_PROGRESS", "WOOD", true));
+        assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeRestoredStatus("IN_PROGRESS", "", false));
         assertEquals("PENDING", OrderRecordRules.normalizeRestoredStatus("BROKEN", "WOOD", true));
     }
 
