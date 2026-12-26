@@ -259,7 +259,7 @@ public final class BoryaCommands {
                                         .then(Commands.argument("x", IntegerArgumentType.integer())
                                                 .then(Commands.argument("y", IntegerArgumentType.integer())
                                                         .then(Commands.argument("z", IntegerArgumentType.integer())
-                                                                .then(Commands.argument("recipe", StringArgumentType.word())
+                                                                .then(Commands.argument("recipe", StringArgumentType.string())
                                                                         .executes(context -> inspectCreateCrafterRecipe(
                                                                                 context.getSource(),
                                                                                 IntegerArgumentType.getInteger(context, "x"),
