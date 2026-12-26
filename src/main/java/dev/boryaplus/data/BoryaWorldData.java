@@ -2101,7 +2101,9 @@ public final class BoryaWorldData extends SavedData {
                 throw new IllegalArgumentException("Invalid order ID");
             }
             UUID requester = UUID.fromString(tag.getString("Requester"));
-            String status = OrderRecordRules.normalizeStatus(tag.getString("Status"));
+            String executionAction = tag.getString("ExecutionAction");
+            String status = OrderRecordRules.normalizeRestoredStatus(
+                    tag.getString("Status"), executionAction, tag.hasUUID("Assignee"));
             String description = tag.getString("Description");
             if (!OrderRecordRules.isValidDescription(description, MAX_ORDER_LENGTH)) {
                 throw new IllegalArgumentException("Invalid order description");
@@ -2115,7 +2117,7 @@ public final class BoryaWorldData extends SavedData {
                     status,
                     tag.hasUUID("Assignee") ? tag.getUUID("Assignee") : null,
                     OrderRecordRules.clampProgress(tag.getInt("Progress")),
-                    tag.getString("ExecutionAction"),
+                    OrderRecordRules.normalizeExecutionAction(executionAction),
                     OrderRecordRules.nonNegative(tag.getInt("TargetCount")),
                     OrderRecordRules.nonNegative(tag.getInt("ObservedAmount")),
                     OrderRecordRules.nonNegative(tag.getLong("DispatchedAt"))
