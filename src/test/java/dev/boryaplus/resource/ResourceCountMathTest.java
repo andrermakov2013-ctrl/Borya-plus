@@ -1,0 +1,34 @@
+package dev.boryaplus.resource;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class ResourceCountMathTest {
+    @Test
+    void addsNormalAmounts() {
+        assertEquals(17, ResourceCountMath.add(10, 7));
+    }
+
+    @Test
+    void saturatesInsteadOfWrappingAtIntegerLimit() {
+        assertEquals(Integer.MAX_VALUE, ResourceCountMath.add(Integer.MAX_VALUE - 2, 10));
+    }
+
+    @Test
+    void accumulatesMapValuesWithoutOverflow() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        ResourceCountMath.add(counts, "stone", Integer.MAX_VALUE - 4);
+        ResourceCountMath.add(counts, "stone", 20);
+        assertEquals(Integer.MAX_VALUE, counts.get("stone"));
+    }
+
+    @Test
+    void ignoresNonPositiveAmounts() {
+        assertEquals(12, ResourceCountMath.add(12, 0));
+        assertEquals(12, ResourceCountMath.add(12, -5));
+    }
+}
