@@ -212,10 +212,9 @@ public final class BoryaWorldData extends SavedData {
         for (int i = 0; i < orderList.size() && data.orders.size() < MAX_STORED_ORDERS; i++) {
             try {
                 OrderRecord order = OrderRecord.load(orderList.getCompound(i));
-                if (!loadedOrderIds.add(order.id())) {
-                    continue;
-                }
-                if (order.isOpen() && loadedOpenOrderCount >= MAX_OPEN_ORDERS) {
+                if (!OrderRecordRules.acceptRestoredOrder(order.id(), order.isOpen(),
+                        loadedOrderIds, data.orders.size(), loadedOpenOrderCount,
+                        MAX_STORED_ORDERS, MAX_OPEN_ORDERS)) {
                     continue;
                 }
                 data.orders.add(order);
