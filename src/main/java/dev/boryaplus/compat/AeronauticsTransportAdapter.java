@@ -142,7 +142,7 @@ public final class AeronauticsTransportAdapter {
             Entity entity = level.getEntity(flight.boryaId);
             if (!(entity instanceof BoryaEntity borya) || !borya.isAlive()
                     || !borya.isPassenger() || !isAircraft(borya.getVehicle())
-                    || !ride.vehicleId.equals(borya.getVehicle().getUUID())
+                    || !flight.vehicleId.equals(borya.getVehicle().getUUID())
                     || !hasSeatMapping(borya.getVehicle(), borya.getUUID())) {
                 iterator.remove();
                 continue;
