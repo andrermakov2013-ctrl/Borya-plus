@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.lang.reflect.Method;
@@ -107,6 +108,10 @@ public final class AeronauticsTransportAdapter {
         }
         return "Боря находится на воздушной конструкции Aeronautics: "
                 + BuiltInRegistries.ENTITY_TYPE.getKey(vehicle.getType()) + ".";
+    }
+
+    public static void onServerStopping(ServerStoppingEvent event) {
+        ACTIVE_FLIGHTS.clear();
     }
 
     public static void onServerTick(ServerTickEvent.Post event) {
