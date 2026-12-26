@@ -18,6 +18,17 @@ class CreateProductionStageTest {
     }
 
     @Test
+    void recognizesEveryImplementedProductionPlanStation() {
+        assertTrue(CreateProductionStageRules.isSupportedPlanStation("PRESS"));
+        assertTrue(CreateProductionStageRules.isSupportedPlanStation("MILLSTONE"));
+        assertTrue(CreateProductionStageRules.isSupportedPlanStation("MIXER"));
+        assertTrue(CreateProductionStageRules.isSupportedPlanStation("COMPACTING"));
+        assertTrue(CreateProductionStageRules.isSupportedPlanStation("SAW"));
+        assertFalse(CreateProductionStageRules.isSupportedPlanStation("CRUSHING_WHEELS"));
+        assertFalse(CreateProductionStageRules.isSupportedPlanStation(null));
+    }
+
+    @Test
     void rejectsMultipleInputsForSingleInputStations() {
         assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(1, 1), 1));
         assertFalse(CreateProductionStageRules.isValid("MILLSTONE", List.of(1, 1), 1));
