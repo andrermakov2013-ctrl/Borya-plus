@@ -60,7 +60,7 @@ class CreateCrafterRecipeMatchRulesTest {
     }
 
     @Test
-    void doesNotTreatEquivalentMirroredMappingsAsAmbiguous() {
+    void keepsDistinctMirroredIngredientMappingsAmbiguous() {
         var singleCell = CreateCrafterRecipeMatchRules.findPlacements(
                 1, 1, true,
                 List.of(new CreateCrafterRecipeMatchRules.Cell(0, 0)),
