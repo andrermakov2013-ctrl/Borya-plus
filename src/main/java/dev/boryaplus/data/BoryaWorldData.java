@@ -137,7 +137,7 @@ public final class BoryaWorldData extends SavedData {
                 default -> fallback;
             };
             if (value == legacyDefault) value = fallback;
-            data.resourceThresholds.put(id, Math.max(0, Math.min(100000, value)));
+            data.resourceThresholds.put(id, ResourceThresholdRules.normalize(value));
         });
         data.nextOrderId = Math.max(1L, tag.getLong("NextOrderId"));
         ListTag helperList = tag.getList("HelperPermissions", Tag.TAG_COMPOUND);
@@ -584,7 +584,7 @@ public final class BoryaWorldData extends SavedData {
         if (categoryId == null || !resourceThresholds.containsKey(categoryId)) {
             return false;
         }
-        int safeAmount = Math.max(0, Math.min(100000, amount));
+        int safeAmount = ResourceThresholdRules.normalize(amount);
         if (resourceThresholds.get(categoryId) != safeAmount) {
             resourceThresholds.put(categoryId, safeAmount);
             setDirty();
