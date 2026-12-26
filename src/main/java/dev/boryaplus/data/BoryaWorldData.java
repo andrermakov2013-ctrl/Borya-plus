@@ -1912,6 +1912,19 @@ public final class BoryaWorldData extends SavedData {
      * Confirms delivery only when the request ended and the recipient's food
      * inventory increased. Otherwise the task stays for manual review.
      */
+    /** Marks a persisted execution for manual review when its executor cannot be found. */
+    public boolean flagOrderNeedsAttention(long orderId, UUID executorId) {
+        OrderRecord order = findOrder(orderId);
+        if (order == null || !order.isOpen() || !"IN_PROGRESS".equals(order.status)
+                || executorId == null || !executorId.equals(order.assigneeId)
+                || (!"WOOD".equals(order.executionAction) && !"FOOD".equals(order.executionAction))) {
+            return false;
+        }
+        order.status = "NEEDS_ATTENTION";
+        setDirty();
+        return true;
+    }
+
     public boolean finishFoodExecution(long orderId, UUID executorId, int playerFoodAfter) {
         OrderRecord order = findOrder(orderId);
         if (order == null || !order.isOpen() || !"IN_PROGRESS".equals(order.status)
