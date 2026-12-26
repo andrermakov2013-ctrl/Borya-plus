@@ -1201,7 +1201,7 @@ public final class BoryaWorldData extends SavedData {
                 || ingredient.amount() < batches)
                 || stages == null || stages.isEmpty() || stages.size() > 32
                 || stages.stream().anyMatch(stage -> stage == null)
-                || !("PRESS".equals(stationType) || "MILLSTONE".equals(stationType) || "MIXER".equals(stationType))
+                || !CreateProductionStageRules.isSupportedPlanStation(stationType)
                 || batches < 1 || batches > 64 || !canAddCreateProductionPlans(1)) return null;
         CreateProductionStage finalStage = stages.getLast();
         if (!recipeId.equals(finalStage.recipeId()) || !outputItemId.equals(finalStage.outputItemId())
