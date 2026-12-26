@@ -646,7 +646,7 @@ public final class CreateRecipeCatalog {
 
     /**
      * Builds a bounded, dependency-first chain for recipes that Borya can execute
-     * with the currently supported press, millstone and mixer adapters.
+     * with the currently supported press, millstone, mixer and mechanical-saw adapters.
      * Unsupported or ambiguous sub-recipes remain ordinary material requirements.
      */
     public static ProductionChainPlan planProductionChain(
