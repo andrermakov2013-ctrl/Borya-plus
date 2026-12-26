@@ -586,11 +586,10 @@ public final class BoryaCommands {
             source.sendFailure(Component.literal("Mechanical Crafter: " + result.reason()));
             return 0;
         }
-        var placement = result.placement();
         source.sendSuccess(() -> Component.literal(
                 "Mechanical Crafter: совпадение подтверждено. Ячеек ингредиентов: "
-                        + placement.ingredientCrafters().size()
-                        + "; зеркально: " + (placement.mirrored() ? "да" : "нет")
+                        + result.ingredientCellCount()
+                        + "; зеркально: " + (result.mirrored() ? "да" : "нет")
                         + "; установить заглушки: " + result.requiredCoverCrafterIds().size()
                         + "; снять заглушки: " + result.requiredUncoverCrafterIds().size()
                         + "; недостающих ингредиентов: " + result.missingIngredientCrafterIds().size()
