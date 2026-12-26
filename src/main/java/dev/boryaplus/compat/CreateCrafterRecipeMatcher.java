@@ -4,6 +4,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.resources.ResourceLocation;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -17,11 +24,59 @@ import java.util.Set;
  * Connects vanilla shaped-recipe ingredients to a read-only Create crafter
  * graph. No Create classes are linked and no block or inventory is mutated.
  */
-final class CreateCrafterRecipeMatcher {
+public final class CreateCrafterRecipeMatcher {
     private CreateCrafterRecipeMatcher() {
     }
 
-    static MatchResult match(Recipe<?> recipe, CreateCrafterGraphDiscovery.Discovery discovery) {
+    public static MatchResult inspect(ServerLevel level, ServerPlayer requester,
+                                      BlockPos selectedPos, ResourceLocation recipeId) {
+        if (level == null || requester == null || selectedPos == null || recipeId == null
+                || requester.serverLevel() != level || !ModCompat.isLoaded(ModCompat.CREATE)) {
+            return MatchResult.failed("Create не установлен или параметры проверки некорректны.");
+        }
+        CreateCrafterGraphDiscovery.Discovery discovery =
+                CreateCrafterGraphDiscovery.inspect(level, requester, selectedPos);
+        if (!discovery.valid()) return MatchResult.failed(discovery.reason());
+        try {
+            Class<?> typesClass = Class.forName(
+                    "com.simibubi.create.AllRecipeTypes", false,
+                    CreateCrafterRecipeMatcher.class.getClassLoader());
+            Method getType = typesClass.getMethod("getType");
+            Method getId = typesClass.getMethod("getId");
+            Method getAllRecipes = RecipeManager.class.getMethod(
+                    "getAllRecipesFor", RecipeType.class);
+            Object[] constants = typesClass.getEnumConstants();
+            if (constants == null) return MatchResult.failed("Не удалось прочитать типы рецептов Create.");
+            for (Object constant : constants) {
+                Object rawId = getId.invoke(constant);
+                if (rawId == null || !"mechanical_crafting".equals(
+                        rawId.toString().substring(rawId.toString().lastIndexOf(':') + 1))) continue;
+                Object rawType = getType.invoke(constant);
+                if (!(rawType instanceof RecipeType<?> type)) {
+                    return MatchResult.failed("Тип Mechanical Crafting имеет неизвестный формат.");
+                }
+                Object rawRecipes = getAllRecipes.invoke(level.getRecipeManager(), type);
+                if (!(rawRecipes instanceof List<?> recipes)) {
+                    return MatchResult.failed("Список Mechanical Crafting недоступен.");
+                }
+                for (Object rawHolder : recipes) {
+                    if (rawHolder instanceof RecipeHolder<?> holder && recipeId.equals(holder.id())) {
+                        if (!(holder.value() instanceof Recipe<?> recipe)) {
+                            return MatchResult.failed("Рецепт Create имеет неподдерживаемый формат.");
+                        }
+                        return match(recipe, discovery);
+                    }
+                }
+                return MatchResult.failed("Рецепт Mechanical Crafting с таким ID не найден.");
+            }
+            return MatchResult.failed("В этой версии Create отсутствует тип Mechanical Crafting.");
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return MatchResult.failed("Не удалось безопасно прочитать рецепт Create: "
+                    + error.getClass().getSimpleName() + ".");
+        }
+    }
+
+    private static MatchResult match(Recipe<?> recipe, CreateCrafterGraphDiscovery.Discovery discovery) {
         if (recipe == null || discovery == null || !discovery.valid()
                 || discovery.layout() == null) {
             return MatchResult.failed("Нет достоверной структуры Mechanical Crafter.");
@@ -115,7 +170,7 @@ final class CreateCrafterRecipeMatcher {
         return new MatchResult(true, "", placement, requiredCovers, requiredUncovers, missingIngredients);
     }
 
-    record MatchResult(boolean valid, String reason,
+    public record MatchResult(boolean valid, String reason,
                        CreateCrafterRecipeMatchRules.Placement placement,
                        Set<String> requiredCoverCrafterIds,
                        Set<String> requiredUncoverCrafterIds,
