@@ -552,6 +552,7 @@ public final class OrderExecutionMonitor {
             if (!order.isOpen()) continue;
             ServerPlayer requester = server.getPlayerList().getPlayer(order.requesterId());
             if (requester == null || requester.serverLevel() != level
+                    || !data.canSubmitOrders(order.requesterId())
                     || borya.distanceToSqr(requester) > 36.0) {
                 continue;
             }
