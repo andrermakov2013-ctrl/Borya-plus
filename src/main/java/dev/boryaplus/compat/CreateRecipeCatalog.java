@@ -468,6 +468,7 @@ public final class CreateRecipeCatalog {
             boolean pressingRecipe = false;
             boolean deterministicMillingRecipe = false;
             boolean deterministicMixerRecipe = false;
+            boolean deterministicSawRecipe = false;
             try {
                 Class<?> pressingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.press.PressingRecipe", false, loader);
@@ -507,6 +508,43 @@ public final class CreateRecipeCatalog {
                                 && guaranteedOutputs.containsKey(outputId.toString())
                                 && guaranteedOutputs.size() <= 9
                                 && guaranteedOutputs.values().stream().allMatch(count -> count <= 64);
+                    }
+                }
+                Class<?> cuttingRecipeClass = Class.forName(
+                        "com.simibubi.create.content.kinetics.saw.CuttingRecipe", false, loader);
+                if (cuttingRecipeClass.isInstance(holder.value()) && recipe.getIngredients().size() == 1
+                        && needs.size() == 1) {
+                    MaterialNeed onlyNeed = needs.values().iterator().next();
+                    ResourceLocation inputId = ResourceLocation.tryParse(onlyNeed.itemId());
+                    Item inputItem = inputId == null ? null : BuiltInRegistries.ITEM.getOptional(inputId).orElse(null);
+                    if (inputItem != null && inputItem.getDefaultInstance().getCraftingRemainingItem().isEmpty()) {
+                        Object rawResults = holder.value().getClass().getMethod("getRollableResults").invoke(holder.value());
+                        Object rawFluidResults = holder.value().getClass().getMethod("getFluidResults").invoke(holder.value());
+                        boolean noFluidOutputs = !(rawFluidResults instanceof List<?> fluidResults) || fluidResults.isEmpty();
+                        if (rawResults instanceof List<?> outputs && !outputs.isEmpty()
+                                && outputs.size() <= 31 && noFluidOutputs) {
+                            Map<String, Integer> guaranteedOutputs = new java.util.LinkedHashMap<>();
+                            boolean allGuaranteed = true;
+                            for (Object processingOutput : outputs) {
+                                float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                                        .invoke(processingOutput)).floatValue();
+                                ItemStack resultStack = (ItemStack) processingOutput.getClass()
+                                        .getMethod("getStack").invoke(processingOutput);
+                                ResourceLocation resultId = resultStack.isEmpty() ? null
+                                        : BuiltInRegistries.ITEM.getKey(resultStack.getItem());
+                                if (!Float.isFinite(chance) || chance < 1.0f || resultId == null
+                                        || resultId.equals(inputId) || resultStack.getCount() < 1
+                                        || resultStack.getCount() > 64) {
+                                    allGuaranteed = false;
+                                    break;
+                                }
+                                guaranteedOutputs.merge(resultId.toString(), resultStack.getCount(), Math::addExact);
+                            }
+                            deterministicSawRecipe = allGuaranteed
+                                    && guaranteedOutputs.containsKey(outputId.toString())
+                                    && guaranteedOutputs.size() <= 31
+                                    && guaranteedOutputs.values().stream().allMatch(count -> count <= 4096);
+                        }
                     }
                 }
                 Class<?> millingRecipeClass = Class.forName(
@@ -599,7 +637,7 @@ public final class CreateRecipeCatalog {
             }
             return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()),
                     "", pressingRecipe, deterministicMillingRecipe, deterministicMixerRecipe,
-                    mechanicalCraftingMatch, outputCountPerBatch);
+                    deterministicSawRecipe, mechanicalCraftingMatch, outputCountPerBatch);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new MaterialPlan(false, "", List.of(),
                     "Не удалось составить план Create (" + error.getClass().getSimpleName() + ").");
@@ -736,6 +774,7 @@ public final class CreateRecipeCatalog {
         if (plan.mixerRecipe() && plan.materials().size() <= 9) return "MIXER";
         if (plan.millingRecipe() && plan.materials().size() == 1) return "MILLSTONE";
         if (plan.pressingRecipe() && plan.materials().size() == 1) return "PRESS";
+        if (plan.sawingRecipe() && plan.materials().size() == 1) return "SAW";
         return "";
     }
 
@@ -858,38 +897,41 @@ public final class CreateRecipeCatalog {
 
     public record MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                                String message, boolean pressingRecipe, boolean millingRecipe,
-                               boolean mixerRecipe, boolean mechanicalCraftingRecipe,
-                               int outputCountPerBatch) {
+                               boolean mixerRecipe, boolean sawingRecipe,
+                               boolean mechanicalCraftingRecipe, int outputCountPerBatch) {
+        public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
+                            String message, boolean pressingRecipe, boolean millingRecipe,
+                            boolean mixerRecipe, boolean mechanicalCraftingRecipe,
+                            int outputCountPerBatch) {
+            this(available, recipeId, materials, message, pressingRecipe, millingRecipe,
+                    mixerRecipe, false, mechanicalCraftingRecipe, outputCountPerBatch);
+        }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe,
                             boolean mixerRecipe, boolean mechanicalCraftingRecipe) {
             this(available, recipeId, materials, message, pressingRecipe, millingRecipe,
-                    mixerRecipe, mechanicalCraftingRecipe, 1);
+                    mixerRecipe, false, mechanicalCraftingRecipe, 1);
         }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials, String message) {
-            this(available, recipeId, materials, message, false, false, false, false);
+            this(available, recipeId, materials, message, false, false, false, false, false, 1);
         }
-
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe) {
-            this(available, recipeId, materials, message, pressingRecipe, false, false, false);
+            this(available, recipeId, materials, message, pressingRecipe, false, false, false, false, 1);
         }
-
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe) {
-            this(available, recipeId, materials, message, pressingRecipe, millingRecipe, false, false);
+            this(available, recipeId, materials, message, pressingRecipe, millingRecipe, false, false, false, 1);
         }
-
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe, boolean mixerRecipe) {
-            this(available, recipeId, materials, message, pressingRecipe, millingRecipe, mixerRecipe, false);
+            this(available, recipeId, materials, message, pressingRecipe, millingRecipe, mixerRecipe, false, false, 1);
         }
-
         public MaterialPlan {
             recipeId = recipeId == null ? "" : recipeId;
             materials = materials == null ? List.of() : List.copyOf(materials);
             message = message == null ? "" : message;
-            outputCountPerBatch = Math.max(1, Math.min(64, outputCountPerBatch));
+            outputCountPerBatch = Math.max(1, Math.min(4096, outputCountPerBatch));
         }
     }
 
