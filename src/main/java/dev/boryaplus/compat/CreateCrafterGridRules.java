@@ -29,7 +29,6 @@ final class CreateCrafterGridRules {
         for (CrafterNode node : nodes) {
             if (node == null || node.id() == null || node.id().isBlank()
                     || node.id().length() > 128 || node.hasItem() && node.covered()
-                    || !node.hasItem() && !node.covered()
                     || byId.putIfAbsent(node.id(), node) != null) {
                 return null;
             }
