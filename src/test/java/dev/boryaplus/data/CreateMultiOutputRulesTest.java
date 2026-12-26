@@ -36,6 +36,30 @@ class CreateMultiOutputRulesTest {
     }
 
     @Test
+    void calculatesRemainingAmountsForEveryOutput() {
+        Map<String, Integer> expected = Map.of(
+                "minecraft:oak_planks", 8,
+                "minecraft:bark", 4);
+        assertEquals(Map.of("minecraft:oak_planks", 5, "minecraft:bark", 3),
+                CreateMultiOutputRules.remaining(expected,
+                        Map.of("minecraft:oak_planks", 3, "minecraft:bark", 1)));
+        assertEquals(Map.of("minecraft:bark", 4),
+                CreateMultiOutputRules.remaining(expected, Map.of("minecraft:oak_planks", 8)));
+        assertEquals(Map.of(), CreateMultiOutputRules.remaining(expected, expected));
+    }
+
+    @Test
+    void rejectsInvalidTalliesWhenCalculatingRemainingAmounts() {
+        Map<String, Integer> expected = Map.of("minecraft:oak_planks", 8);
+        assertNull(CreateMultiOutputRules.remaining(null, Map.of()));
+        assertNull(CreateMultiOutputRules.remaining(expected, null));
+        assertNull(CreateMultiOutputRules.remaining(expected,
+                Map.of("minecraft:stick", 1)));
+        assertNull(CreateMultiOutputRules.remaining(expected,
+                Map.of("minecraft:oak_planks", 9)));
+    }
+
+    @Test
     void aggregatesRepeatedOutputsWithoutLosingCounts() {
         Map<String, Integer> first = CreateMultiOutputRules.addObserved(
                 Map.of(), "minecraft:oak_planks", 3);
