@@ -82,12 +82,23 @@ final class CreateCrafterGraphDiscovery {
 
             Set<Long> chainPositions = new HashSet<>();
             List<BlockPos> chainBlockPositions = new ArrayList<>(chain.size());
+            Object rootFacing = horizontalFacing(root);
+            if (rootFacing == null) {
+                return Discovery.failed("Не удалось определить ориентацию основной цепочки.");
+            }
             for (Object member : chain) {
                 BlockPos memberPos = blockPos(member);
                 if (memberPos == null || !chainPositions.add(memberPos.asLong())) {
                     return Discovery.failed("Create вернула некорректную или повторяющуюся позицию сборщика.");
                 }
+                Object memberFacing = horizontalFacing(member);
+                if (memberFacing == null || !rootFacing.equals(memberFacing)) {
+                    return Discovery.failed("Сборщики цепочки имеют разную горизонтальную ориентацию.");
+                }
                 chainBlockPositions.add(memberPos);
+            }
+            if (!chainPositions.contains(selectedPos.asLong())) {
+                return Discovery.failed("Выбранный блок не входит в подтверждённую цепочку Create.");
             }
 
             List<CreateCrafterGridRules.CrafterNode> nodes = new ArrayList<>(chain.size());
@@ -174,6 +185,20 @@ final class CreateCrafterGraphDiscovery {
     private static Direction targetDirection(Object crafter) throws ReflectiveOperationException {
         Object result = crafter.getClass().getMethod("getTargetDirection").invoke(crafter);
         return result instanceof Direction direction ? direction : null;
+    }
+
+    private static Object horizontalFacing(Object crafter) throws ReflectiveOperationException {
+        ClassLoader loader = CreateCrafterGraphDiscovery.class.getClassLoader();
+        Class<?> blockClass = Class.forName(
+                "com.simibubi.create.content.kinetics.crafter.MechanicalCrafterBlock", false, loader);
+        Object property = blockClass.getField("HORIZONTAL_FACING").get(null);
+        Object state = crafter.getClass().getMethod("getBlockState").invoke(crafter);
+        for (Method method : state.getClass().getMethods()) {
+            if ("getValue".equals(method.getName()) && method.getParameterCount() == 1) {
+                return method.invoke(state, property);
+            }
+        }
+        throw new NoSuchMethodException("BlockState.getValue(HORIZONTAL_FACING)");
     }
 
     private static int[] pointingOffset(Object crafter) throws ReflectiveOperationException {
