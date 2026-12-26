@@ -37,6 +37,8 @@ public final class CreateMixerAdapter {
             ResourceLocation.fromNamespaceAndPath("create", "basin");
     private static final ResourceLocation MIXER_ID =
             ResourceLocation.fromNamespaceAndPath("create", "mechanical_mixer");
+    private static final ResourceLocation PRESS_ID =
+            ResourceLocation.fromNamespaceAndPath("create", "mechanical_press");
     private static final int SEARCH_RADIUS = 12;
     private static final int VERTICAL_RANGE = 6;
     private static final int INPUT_SLOTS = 9;
@@ -401,6 +403,13 @@ public final class CreateMixerAdapter {
     }
 
     private static BlockPos findNearestMixerBasin(ServerLevel level, BlockPos center, ServerPlayer requester) {
+        return findNearestBasinProcessorBasin(level, center, requester, "MIXER");
+    }
+
+    private static BlockPos findNearestBasinProcessorBasin(
+            ServerLevel level, BlockPos center, ServerPlayer requester, String processorType
+    ) {
+        ResourceLocation requiredBlock = "COMPACTING".equals(processorType) ? PRESS_ID : MIXER_ID;
         BlockPos nearest = null;
         long nearestDistance = Long.MAX_VALUE;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -411,10 +420,10 @@ public final class CreateMixerAdapter {
                     cursor.set(x, y, z);
                     if (!level.isLoaded(cursor) || !requester.mayInteract(level, cursor)
                             || !BASIN_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(cursor).getBlock()))) continue;
-                    BlockPos mixerPos = cursor.above(2);
-                    if (!level.isLoaded(mixerPos) || !requester.mayInteract(level, mixerPos)
-                            || !MIXER_ID.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(mixerPos).getBlock()))
-                            || level.getBlockEntity(cursor) == null || level.getBlockEntity(mixerPos) == null
+                    BlockPos processorPos = cursor.above(2);
+                    if (!level.isLoaded(processorPos) || !requester.mayInteract(level, processorPos)
+                            || !requiredBlock.equals(BuiltInRegistries.BLOCK.getKey(level.getBlockState(processorPos).getBlock()))
+                            || level.getBlockEntity(cursor) == null || level.getBlockEntity(processorPos) == null
                             || !hasDownwardOutput(level, cursor)) continue;
                     long dx = (long) cursor.getX() - center.getX();
                     long dy = (long) cursor.getY() - center.getY();
@@ -894,6 +903,31 @@ public final class CreateMixerAdapter {
         return false;
     }
 
+    private static boolean isBasinProcessorReady(Object processor, String processorType) {
+        if ("COMPACTING".equals(processorType)) {
+            BasinProcessorState state = readBasinPressState(processor);
+            return state.valid() && state.speedRequirement() && !state.running();
+        }
+        MixerState state = readMixerState(processor);
+        return state.valid() && state.speedRequirement() && !state.running();
+    }
+
+    private static BasinProcessorState readBasinPressState(Object press) {
+        if (press == null) return BasinProcessorState.UNKNOWN;
+        try {
+            float speed = Math.abs(((Number) press.getClass().getMethod("getSpeed").invoke(press)).floatValue());
+            boolean speedRequirement = Boolean.TRUE.equals(
+                    press.getClass().getMethod("isSpeedRequirementFulfilled").invoke(press));
+            Object behaviour = press.getClass().getMethod("getPressingBehaviour").invoke(press);
+            if (behaviour == null) return BasinProcessorState.UNKNOWN;
+            boolean running = behaviour.getClass().getField("running").getBoolean(behaviour);
+            int runningTicks = behaviour.getClass().getField("runningTicks").getInt(behaviour);
+            return new BasinProcessorState(true, running, runningTicks, speed, speedRequirement);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            return BasinProcessorState.UNKNOWN;
+        }
+    }
+
     private static MixerState readMixerState(Object mixer) {
         if (mixer == null) return new MixerState(false, false, 0, false);
         try {
@@ -927,6 +961,11 @@ public final class CreateMixerAdapter {
         }
     }
     private record MixerState(boolean valid, boolean running, int runningTicks, boolean speedRequirement) { }
+    private record BasinProcessorState(boolean valid, boolean running, int runningTicks,
+                                       float speed, boolean speedRequirement) {
+        private static final BasinProcessorState UNKNOWN =
+                new BasinProcessorState(false, false, 0, 0.0f, false);
+    }
 
     public record FeedResult(boolean success, int inserted, BlockPos basinPos, String message, long jobId) {
         public FeedResult(boolean success, int inserted, BlockPos basinPos, String message) {
