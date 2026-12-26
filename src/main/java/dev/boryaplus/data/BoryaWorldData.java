@@ -471,10 +471,6 @@ public final class BoryaWorldData extends SavedData {
                 && helperOrderPermissions.size() >= HelperPermissionCodec.MAX_HELPERS) {
             return;
         }
-        if (allowed && !helperOrderPermissions.containsKey(helperId)
-                && helperOrderPermissions.size() >= HelperPermissionCodec.MAX_HELPERS) {
-            return;
-        }
         boolean changed = allowed
                 ? !Boolean.TRUE.equals(helperOrderPermissions.put(helperId, true))
                 : helperOrderPermissions.remove(helperId) != null;
