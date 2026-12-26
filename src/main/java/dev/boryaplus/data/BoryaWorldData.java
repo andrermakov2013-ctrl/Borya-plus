@@ -668,7 +668,7 @@ public final class BoryaWorldData extends SavedData {
             return order;
         }
 
-        private CompoundTag save() {
+        CompoundTag save() {
             CompoundTag tag = new CompoundTag();
             tag.putLong("Id", id);
             tag.putString("Requester", requesterId.toString());
@@ -2064,7 +2064,7 @@ public final class BoryaWorldData extends SavedData {
             this.dispatchedAt = Math.max(0L, dispatchedAt);
         }
 
-        private static OrderRecord load(CompoundTag tag) {
+        static OrderRecord load(CompoundTag tag) {
             UUID requester = UUID.fromString(tag.getString("Requester"));
             String status = tag.getString("Status");
             if (!status.equals("PENDING") && !status.equals("IN_PROGRESS")
