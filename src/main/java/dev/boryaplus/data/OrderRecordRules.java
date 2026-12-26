@@ -33,7 +33,7 @@ final class OrderRecordRules {
     static boolean acceptRestoredOrder(long id, boolean open, Set<Long> loadedIds,
                                         int storedCount, int openCount,
                                         int maxStored, int maxOpen) {
-        if (id < 1L || loadedIds == null || storedCount >= maxStored
+        if (id < 1L || id == Long.MAX_VALUE || loadedIds == null || storedCount >= maxStored
                 || loadedIds.contains(id) || open && openCount >= maxOpen) {
             return false;
         }
