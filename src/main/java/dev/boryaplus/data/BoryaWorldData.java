@@ -128,7 +128,7 @@ public final class BoryaWorldData extends SavedData {
         defaultResourceThresholds().forEach((id, fallback) -> {
             int value = thresholdTag.contains(id, Tag.TAG_INT) ? thresholdTag.getInt(id) : fallback;
             // Migrate the former built-in defaults (64/128/256) to the new
-            // uniform 15-item alert threshold, while preserving explicit custom values.
+            // uniform 15-item alert threshold, while preserving valid custom values.
             int legacyDefault = switch (id) {
                 case "food", "metals", "fuel", "plants" -> 64;
                 case "wood" -> 128;
