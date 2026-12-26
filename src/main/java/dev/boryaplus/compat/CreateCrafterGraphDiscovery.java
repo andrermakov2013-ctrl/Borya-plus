@@ -13,6 +13,8 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Set;
 
 /**
@@ -102,6 +104,7 @@ final class CreateCrafterGraphDiscovery {
             }
 
             List<CreateCrafterGridRules.CrafterNode> nodes = new ArrayList<>(chain.size());
+            Map<String, ItemStack> occupiedStacks = new LinkedHashMap<>();
             Set<Long> visited = new HashSet<>();
             for (Object crafter : chain) {
                 BlockPos pos = blockPos(crafter);
@@ -150,15 +153,17 @@ final class CreateCrafterGraphDiscovery {
                     offsetY = logicalOffset[1];
                 }
 
+                String crafterId = id(pos);
                 nodes.add(new CreateCrafterGridRules.CrafterNode(
-                        id(pos), targetId, offsetX, offsetY, !stack.isEmpty(), covered));
+                        crafterId, targetId, offsetX, offsetY, !stack.isEmpty(), covered));
+                if (!stack.isEmpty()) occupiedStacks.put(crafterId, stack.copy());
             }
 
             CreateCrafterGridRules.Layout layout = CreateCrafterGridRules.map(nodes);
             if (layout == null) {
                 return Discovery.failed("Граф сборщиков не образует допустимую сетку рецепта.");
             }
-            return new Discovery(true, "", layout, chainBlockPositions);
+            return new Discovery(true, "", layout, chainBlockPositions, occupiedStacks);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return Discovery.failed("Не удалось прочитать структуру Mechanical Crafter: "
                     + error.getClass().getSimpleName() + ".");
@@ -250,13 +255,18 @@ final class CreateCrafterGraphDiscovery {
     }
 
     record Discovery(boolean valid, String reason, CreateCrafterGridRules.Layout layout,
-                     List<BlockPos> crafters) {
+                     List<BlockPos> crafters, Map<String, ItemStack> occupiedStacks) {
         Discovery {
             crafters = crafters == null ? List.of() : List.copyOf(crafters);
+            Map<String, ItemStack> copies = new LinkedHashMap<>();
+            if (occupiedStacks != null) occupiedStacks.forEach((id, stack) -> {
+                if (id != null && stack != null && !stack.isEmpty()) copies.put(id, stack.copy());
+            });
+            occupiedStacks = Map.copyOf(copies);
         }
 
         static Discovery failed(String reason) {
-            return new Discovery(false, reason, null, List.of());
+            return new Discovery(false, reason, null, List.of(), Map.of());
         }
     }
 }
