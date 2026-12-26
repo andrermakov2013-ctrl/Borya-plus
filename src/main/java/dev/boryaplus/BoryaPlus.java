@@ -48,6 +48,8 @@ public final class BoryaPlus {
         NeoForge.EVENT_BUS.addListener(IntegrationManager::onServerStarted);
         NeoForge.EVENT_BUS.addListener(RailwayTransportAdapter::onServerTick);
         NeoForge.EVENT_BUS.addListener(AeronauticsTransportAdapter::onServerTick);
+        NeoForge.EVENT_BUS.addListener(RailwayTransportAdapter::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(AeronauticsTransportAdapter::onServerStopping);
         NeoForge.EVENT_BUS.addListener(BoryaWorldData::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(BoryaCommands::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(BoryaChatManager::onServerChat);
