@@ -598,29 +598,48 @@ public final class CreateMixerAdapter {
             List<BagIngredient> offeredIngredients, int batches,
             String requiredOutputId, String requiredRecipeId
     ) {
+        return feedNearestBasinProcessor(level, requester, borya, offeredIngredients, batches,
+                requiredOutputId, requiredRecipeId, "MIXER");
+    }
+
+    public static FeedResult feedNearestCompactingPress(
+            ServerLevel level, ServerPlayer requester, BoryaEntity borya,
+            List<BagIngredient> offeredIngredients, int batches,
+            String requiredOutputId, String requiredRecipeId
+    ) {
+        return feedNearestBasinProcessor(level, requester, borya, offeredIngredients, batches,
+                requiredOutputId, requiredRecipeId, "COMPACTING");
+    }
+
+    private static FeedResult feedNearestBasinProcessor(
+            ServerLevel level, ServerPlayer requester, BoryaEntity borya,
+            List<BagIngredient> offeredIngredients, int batches,
+            String requiredOutputId, String requiredRecipeId, String processorType
+    ) {
         if (!ModCompat.isLoaded(ModCompat.CREATE))
             return new FeedResult(false, 0, BlockPos.ZERO, "Create не установлен.");
         if (level == null || requester == null || borya == null || offeredIngredients == null
                 || offeredIngredients.isEmpty() || offeredIngredients.size() > INPUT_SLOTS
                 || batches < 1 || batches > 64 || requester.serverLevel() != level || borya.level() != level
-                || !borya.isAlive() || borya.isSleeping() || borya.вОбмороке())
+                || !borya.isAlive() || borya.isSleeping() || borya.вОбмороке()
+                || !BoryaWorldData.get(level.getServer()).canSubmitOrders(requester.getUUID()))
             return new FeedResult(false, 0, BlockPos.ZERO, "Некорректный запрос или Боря сейчас не может работать.");
 
-        BlockPos basinPos = findNearestMixerBasin(level, borya.blockPosition(), requester);
+        BlockPos basinPos = findNearestBasinProcessorBasin(level, borya.blockPosition(), requester, processorType);
         if (basinPos == null) return new FeedResult(false, 0, BlockPos.ZERO,
-                "Рядом нет доступного Basin с механическим миксером.");
+                "Рядом нет доступного Basin с подходящим механизмом Create.");
         if (borya.distanceToSqr(basinPos.getX() + .5, basinPos.getY() + .5, basinPos.getZ() + .5) > 64.0
                 || requester.distanceToSqr(basinPos.getX() + .5, basinPos.getY() + .5, basinPos.getZ() + .5) > 64.0)
             return new FeedResult(false, 0, basinPos, "Боря и заказчик должны находиться не дальше 8 блоков от Basin.");
-        BlockPos mixerPos = basinPos.above(2);
-        if (!requester.mayInteract(level, basinPos) || !requester.mayInteract(level, mixerPos))
-            return new FeedResult(false, 0, basinPos, "Нет разрешения работать с Basin или механическим миксером.");
+        BlockPos processorPos = basinPos.above(2);
+        if (!requester.mayInteract(level, basinPos) || !requester.mayInteract(level, processorPos))
+            return new FeedResult(false, 0, basinPos, "Нет разрешения работать с Basin или механизмом Create.");
 
         Object basin = level.getBlockEntity(basinPos);
-        Object mixer = level.getBlockEntity(mixerPos);
-        if (basin == null || mixer == null || !isMixerRunning(mixer)
+        Object processor = level.getBlockEntity(processorPos);
+        if (basin == null || processor == null || !isBasinProcessorReady(processor, processorType)
                 || !hasEmptyBasinOutputBuffer(basin) || !hasDownwardOutput(level, basinPos))
-            return new FeedResult(false, 0, basinPos, "Миксер должен вращаться, а Basin должен выводить результат вниз.");
+            return new FeedResult(false, 0, basinPos, "Механизм Create должен вращаться, а Basin выводить результат вниз.");
         IItemHandler items = level.getCapability(Capabilities.ItemHandler.BLOCK, basinPos, null);
         IFluidHandler fluids = level.getCapability(Capabilities.FluidHandler.BLOCK, basinPos, null);
         if (items == null || items.getSlots() < 18 || fluids == null)
@@ -668,7 +687,8 @@ public final class CreateMixerAdapter {
 
         MillingOutput recipeOutput;
         try {
-            recipeOutput = resolveDeterministicMixingOutput(level, stacks, requiredOutputId, requiredRecipeId);
+            recipeOutput = resolveDeterministicBasinOutput(
+                    level, stacks, requiredOutputId, requiredRecipeId, processorType);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new FeedResult(false, 0, basinPos,
                     "Не удалось безопасно проверить рецепт миксера (" + error.getClass().getSimpleName() + ").");
@@ -694,7 +714,8 @@ public final class CreateMixerAdapter {
 
         boolean recipeMatches;
         try {
-            recipeMatches = nativeBasinRecipeMatches(basin, level, stacks, requiredOutputId, requiredRecipeId);
+            recipeMatches = nativeBasinRecipeMatches(
+                    basin, level, stacks, requiredOutputId, requiredRecipeId, processorType);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             recipeMatches = false;
         }
@@ -708,7 +729,8 @@ public final class CreateMixerAdapter {
 
         BoryaWorldData.CreateMixerJob job = data.addCreateMixerJob(
                 requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
-                savedIngredients, primaryOutputId, batches, recipeOutput.countsPerBatch(), level.getGameTime());
+                savedIngredients, primaryOutputId, batches, recipeOutput.countsPerBatch(),
+                processorType, level.getGameTime());
         if (job == null) {
             List<Integer> insertedCounts = stacks.stream().map(ItemStack::getCount).toList();
             boolean restored = rollbackMixerInputs(level, borya, bag, items, stacks, sourceBagSlots, insertedCounts);
@@ -726,7 +748,9 @@ public final class CreateMixerAdapter {
         IntegrationManager.recordUse(level.getServer(), IntegrationManager.CREATE);
         IntegrationManager.awardSkillExperience(level.getServer(), IntegrationManager.CREATE, "mechanisms", 1);
         return new FeedResult(true, totalInserted, basinPos,
-                "Боря подал " + savedIngredients.size() + " видов ингредиентов в Basin. Результат будет отслеживаться.",
+                "Боря подал " + savedIngredients.size() + " видов ингредиентов в Basin для "
+                        + ("COMPACTING".equals(processorType) ? "компактирования прессом" : "смешивания миксером")
+                        + ". Результат будет отслеживаться.",
                 job.id());
     }
 
