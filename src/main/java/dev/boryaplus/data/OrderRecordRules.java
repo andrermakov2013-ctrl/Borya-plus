@@ -46,6 +46,34 @@ final class OrderRecordRules {
         return !knownAction || missingExecutor ? "NEEDS_ATTENTION" : normalized;
     }
 
+    static String normalizeCreateMaterialStatus(String status) {
+        return switch (status == null ? "" : status) {
+            case "PENDING", "COMPLETED", "CANCELLED", "NEEDS_ATTENTION" -> status;
+            default -> "NEEDS_ATTENTION";
+        };
+    }
+
+    static String normalizeCreatePressStatus(String status) {
+        return switch (status == null ? "" : status) {
+            case "PENDING", "STARTED", "COMPLETED", "CANCELLED", "NEEDS_ATTENTION" -> status;
+            default -> "NEEDS_ATTENTION";
+        };
+    }
+
+    static String normalizeCreateProcessingStatus(String status) {
+        return switch (status == null ? "" : status) {
+            case "PENDING", "RUNNING", "COMPLETED", "CANCELLED", "NEEDS_ATTENTION" -> status;
+            default -> "NEEDS_ATTENTION";
+        };
+    }
+
+    static String normalizeCreatePlanStatus(String status) {
+        return switch (status == null ? "" : status) {
+            case "PENDING", "PRESSING", "MILLING", "MIXING", "COMPLETED", "CANCELLED", "NEEDS_ATTENTION" -> status;
+            default -> "NEEDS_ATTENTION";
+        };
+    }
+
     static boolean isAllocatableId(long id) {
         return id > 0L && id < Long.MAX_VALUE;
     }
