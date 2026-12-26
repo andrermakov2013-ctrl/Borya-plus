@@ -351,7 +351,7 @@ public final class ResourceMonitor {
     }
 
     private static void mergeCounts(Map<String, Integer> target, Map<String, Integer> source) {
-        source.forEach((id, amount) -> target.merge(id, amount, Integer::sum));
+        source.forEach((id, amount) -> ResourceCountMath.add(target, id, amount));
     }
 
     public static BoryaEntity findBorya(MinecraftServer server) {
@@ -398,7 +398,7 @@ public final class ResourceMonitor {
     }
 
     private static void add(Map<String, Integer> counts, String id, int amount) {
-        counts.merge(id, amount, Integer::sum);
+        ResourceCountMath.add(counts, id, amount);
     }
 
     private static boolean isWood(String path) {
