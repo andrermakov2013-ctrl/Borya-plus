@@ -69,7 +69,8 @@ final class OrderRecordRules {
 
     static String normalizeCreatePlanStatus(String status) {
         return switch (status == null ? "" : status) {
-            case "PENDING", "PRESSING", "MILLING", "MIXING", "COMPLETED", "CANCELLED", "NEEDS_ATTENTION" -> status;
+            case "PENDING", "PRESSING", "MILLING", "MIXING", "SAWING",
+                    "COMPLETED", "CANCELLED", "NEEDS_ATTENTION" -> status;
             default -> "NEEDS_ATTENTION";
         };
     }
