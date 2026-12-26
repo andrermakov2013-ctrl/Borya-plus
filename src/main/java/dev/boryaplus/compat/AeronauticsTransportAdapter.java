@@ -113,6 +113,17 @@ public final class AeronauticsTransportAdapter {
         MinecraftServer server = event.getServer();
         if (server.getTickCount() % 20 != 0) return;
 
+        // Rebuild transient tracking after a world reload or chunk unload.
+        // The passenger relationship is persisted by Minecraft; flight XP
+        // tracking must not silently remain disabled after that relationship loads.
+        BoryaEntity loadedBorya = dev.boryaplus.resource.ResourceMonitor.findBorya(server);
+        if (loadedBorya != null && loadedBorya.level() instanceof ServerLevel loadedLevel
+                && loadedBorya.isPassenger() && isAircraft(loadedBorya.getVehicle())
+                && hasSeatMapping(loadedBorya.getVehicle(), loadedBorya.getUUID())) {
+            ACTIVE_FLIGHTS.putIfAbsent(loadedBorya.getUUID(), new FlightSession(
+                    loadedBorya.getUUID(), loadedLevel.dimension(), loadedBorya.position()));
+        }
+
         Iterator<FlightSession> iterator = ACTIVE_FLIGHTS.values().iterator();
         while (iterator.hasNext()) {
             FlightSession flight = iterator.next();
