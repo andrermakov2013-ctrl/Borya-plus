@@ -39,6 +39,17 @@ class OrderRecordRulesTest {
     }
 
     @Test
+    void validatesGenericPersistentIdsAndRejectsDuplicates() {
+        java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
+        assertTrue(OrderRecordRules.isAllocatableId(1L));
+        assertFalse(OrderRecordRules.isAllocatableId(0L));
+        assertFalse(OrderRecordRules.isAllocatableId(Long.MAX_VALUE));
+        assertTrue(OrderRecordRules.acceptRestoredId(1L, ids, 0, 64));
+        assertFalse(OrderRecordRules.acceptRestoredId(1L, ids, 1, 64));
+        assertFalse(OrderRecordRules.acceptRestoredId(2L, ids, 64, 64));
+    }
+
+    @Test
     void rejectsDuplicateIdsAndCapsRestoredOpenOrders() {
         java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
         assertTrue(OrderRecordRules.acceptRestoredOrder(1L, true, ids, 0, 0, 64, 32));
