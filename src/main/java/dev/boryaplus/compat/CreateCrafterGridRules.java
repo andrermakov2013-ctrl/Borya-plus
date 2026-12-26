@@ -77,9 +77,12 @@ final class CreateCrafterGridRules {
             for (int column = 0; column < width; column++) {
                 Cell physical = new Cell(minX + column, maxY - row);
                 CrafterNode node = physicalCells.get(physical);
-                if (node == null) return null;
-                if (node.hasItem()) recipeCells.put(new Cell(column, row), node.id());
-                else if (!node.covered()) return null;
+                // Create's GroupedItems grid includes empty coordinates between
+                // occupied crafters even when no physical crafter occupies that
+                // coordinate. A physical crafter with no item must be covered.
+                if (node != null && node.hasItem()) {
+                    recipeCells.put(new Cell(column, row), node.id());
+                }
             }
         }
 
