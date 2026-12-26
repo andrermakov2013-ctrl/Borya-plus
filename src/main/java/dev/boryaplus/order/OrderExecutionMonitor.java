@@ -6,6 +6,7 @@ import dev.boryaplus.compat.CreatePressAdapter;
 import dev.boryaplus.compat.CreateMillstoneAdapter;
 import dev.boryaplus.compat.CreateMixerAdapter;
 import dev.boryaplus.compat.CreateSawAdapter;
+import dev.boryaplus.compat.CreateDeployerAdapter;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
@@ -53,6 +54,7 @@ public final class OrderExecutionMonitor {
         CreateMillstoneAdapter.tickJobs(server, data);
         CreateMixerAdapter.tickJobs(server, data);
         CreateSawAdapter.tickJobs(server, data);
+        CreateDeployerAdapter.tickJobs(server, data);
         reconcileCreateProductionPlanJobs(data);
         if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0) {
             return;
@@ -74,8 +76,11 @@ public final class OrderExecutionMonitor {
                 .anyMatch(BoryaWorldData.CreateMixerJob::isOpen);
         boolean hasCreateSawJobs = data.getCreateSawJobs().stream()
                 .anyMatch(BoryaWorldData.CreateSawJob::isOpen);
+        boolean hasCreateDeployerJobs = data.getCreateDeployerJobs().stream()
+                .anyMatch(BoryaWorldData.CreateDeployerJob::isOpen);
         if (running.isEmpty() && !hasCreateMaterialOrders && !hasCreateProductionPlans
-                && !hasCreatePressJobs && !hasCreateMillstoneJobs && !hasCreateMixerJobs && !hasCreateSawJobs) {
+                && !hasCreatePressJobs && !hasCreateMillstoneJobs && !hasCreateMixerJobs
+                && !hasCreateSawJobs && !hasCreateDeployerJobs) {
             return;
         }
 
@@ -199,6 +204,16 @@ public final class OrderExecutionMonitor {
                     if (jobMatches) continue;
                     notice = "Запись задания механической пилы отсутствует или не совпадает с текущим этапом. Цепочка остановлена.";
                 }
+                case "DEPLOYING" -> {
+                    boolean jobMatches = data.getCreateDeployerJobs().stream()
+                            .anyMatch(job -> job.id() == plan.deployerJobId() && job.isOpen()
+                                    && job.requesterId().equals(plan.requesterId())
+                                    && job.recipeId().equals(stage.recipeId())
+                                    && job.inputItemId().equals(stage.ingredients().getFirst().itemId())
+                                    && job.amount() == stage.ingredients().getFirst().amount());
+                    if (jobMatches) continue;
+                    notice = "Запись задания деплойера отсутствует или не совпадает с текущим этапом. Цепочка остановлена.";
+                }
                 default -> {
                     continue;
                 }
@@ -269,6 +284,7 @@ public final class OrderExecutionMonitor {
                     String targetStation = switch (stage.stationType()) {
                         case "MILLSTONE" -> "мельницу";
                         case "SAW" -> "механическую пилу";
+                        case "DEPLOYER" -> "механический деплойер";
                         default -> "пресс";
                     };
                     String notice = "Жду " + stage.ingredients().getFirst().amount() + " × " + stage.ingredients().getFirst().itemId()
@@ -316,6 +332,15 @@ public final class OrderExecutionMonitor {
                 handoffMessage = result.message();
                 stationLabel = "механическую пилу";
                 linked = handedOff && data.markCreateProductionPlanSawing(plan.id(), jobId);
+            } else if ("DEPLOYER".equals(stage.stationType())) {
+                CreateDeployerAdapter.FeedResult result = CreateDeployerAdapter.feedNearestDeployer(
+                        level, requester, borya, slot, stage.ingredients().getFirst().amount(),
+                        stage.outputItemId(), stage.recipeId());
+                handedOff = result.success();
+                jobId = result.jobId();
+                handoffMessage = result.message();
+                stationLabel = "механический деплойер";
+                linked = handedOff && data.markCreateProductionPlanDeploying(plan.id(), jobId);
             } else {
                 CreatePressAdapter.FeedResult result = CreatePressAdapter.feedNearestPress(
                         level, requester, borya, slot, stage.ingredients().getFirst().amount(), stage.outputItemId());
