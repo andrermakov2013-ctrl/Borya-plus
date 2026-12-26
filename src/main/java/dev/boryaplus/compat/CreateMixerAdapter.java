@@ -134,6 +134,8 @@ public final class CreateMixerAdapter {
             return new FeedResult(false, 0, basinPos,
                     "Рецепт содержит неоднозначные или негарантированные выходы либо результат не помещается в Basin.");
         }
+        String primaryOutputId = requiredOutputId == null
+                ? recipeOutput.countsPerBatch().keySet().iterator().next() : requiredOutputId;
 
         ItemStack simulated = items.insertItem(0, offered.copy(), true);
         if (!simulated.isEmpty()) {
@@ -152,8 +154,7 @@ public final class CreateMixerAdapter {
 
         boolean recipeMatches;
         try {
-            recipeMatches = nativeBasinRecipeMatches(basin, level, offered,
-                    recipeOutput.countsPerBatch().keySet().iterator().next());
+            recipeMatches = nativeBasinRecipeMatches(basin, level, offered, primaryOutputId);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             recipeMatches = false;
         }
@@ -169,8 +170,7 @@ public final class CreateMixerAdapter {
                         requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
                         List.of(new BoryaWorldData.CreateMixerIngredient(
                                 BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), leftInBasin)),
-                        recipeOutput.countsPerBatch().keySet().iterator().next(),
-                        leftInBasin, recipeOutput.countsPerBatch(), level.getGameTime());
+                        primaryOutputId, leftInBasin, recipeOutput.countsPerBatch(), level.getGameTime());
                 if (attentionJob != null) data.flagCreateMixerJobNeedsAttention(attentionJob.id(),
                         "Проверка Basin отклонила рецепт, но не все входы удалось вернуть. Проверь Basin вручную.");
                 ItemStack toBag = current.copy();
@@ -186,8 +186,7 @@ public final class CreateMixerAdapter {
                 requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
                 List.of(new BoryaWorldData.CreateMixerIngredient(
                         BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), inserted)),
-                recipeOutput.countsPerBatch().keySet().iterator().next(),
-                inserted, recipeOutput.countsPerBatch(), level.getGameTime());
+                primaryOutputId, inserted, recipeOutput.countsPerBatch(), level.getGameTime());
         if (job == null) {
             ItemStack returned = items.extractItem(0, inserted, false);
             if (returned.getCount() == inserted) {
