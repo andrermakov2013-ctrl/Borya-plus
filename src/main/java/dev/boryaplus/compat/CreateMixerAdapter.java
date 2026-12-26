@@ -28,6 +28,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Safe solid-ingredient bridge to Create's native Basin/Mechanical Mixer processing. */
@@ -129,18 +130,9 @@ public final class CreateMixerAdapter {
             return new FeedResult(false, 0, basinPos,
                     "Не удалось безопасно проверить рецепт миксера (" + error.getClass().getSimpleName() + ").");
         }
-        if (recipeOutput == null) {
+        if (recipeOutput == null || !hasOutputCapacity(items, recipeOutput, amount)) {
             return new FeedResult(false, 0, basinPos,
-                    "Автоподача принимает только рецепт миксера с одним ингредиентом, без жидкостей и с гарантированным одиночным выходом.");
-        }
-
-        long expectedTotal = (long) amount * recipeOutput.count();
-        long capacity = 0L;
-        for (int slot = OUTPUT_START; slot < items.getSlots(); slot++) {
-            capacity += Math.min(items.getSlotLimit(slot), recipeOutput.maxStackSize());
-        }
-        if (expectedTotal > capacity) {
-            return new FeedResult(false, 0, basinPos, "Для всего результата недостаточно свободной ёмкости Basin.");
+                    "Рецепт содержит неоднозначные или негарантированные выходы либо результат не помещается в Basin.");
         }
 
         ItemStack simulated = items.insertItem(0, offered.copy(), true);
@@ -160,7 +152,8 @@ public final class CreateMixerAdapter {
 
         boolean recipeMatches;
         try {
-            recipeMatches = nativeBasinRecipeMatches(basin, level, offered, recipeOutput.itemId());
+            recipeMatches = nativeBasinRecipeMatches(basin, level, offered,
+                    recipeOutput.countsPerBatch().keySet().iterator().next());
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             recipeMatches = false;
         }
@@ -174,8 +167,9 @@ public final class CreateMixerAdapter {
             if (leftInBasin > 0) {
                 BoryaWorldData.CreateMixerJob attentionJob = data.addCreateMixerJob(
                         requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
-                        BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), recipeOutput.itemId(),
-                        leftInBasin, recipeOutput.count(), level.getGameTime());
+                        BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(),
+                        recipeOutput.countsPerBatch().keySet().iterator().next(),
+                        leftInBasin, recipeOutput.countsPerBatch(), level.getGameTime());
                 if (attentionJob != null) data.flagCreateMixerJobNeedsAttention(attentionJob.id(),
                         "Проверка Basin отклонила рецепт, но не все входы удалось вернуть. Проверь Basin вручную.");
                 ItemStack toBag = current.copy();
@@ -189,8 +183,9 @@ public final class CreateMixerAdapter {
 
         BoryaWorldData.CreateMixerJob job = data.addCreateMixerJob(
                 requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
-                BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(), recipeOutput.itemId(),
-                inserted, recipeOutput.count(), level.getGameTime());
+                BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(),
+                recipeOutput.countsPerBatch().keySet().iterator().next(),
+                inserted, recipeOutput.countsPerBatch(), level.getGameTime());
         if (job == null) {
             ItemStack returned = items.extractItem(0, inserted, false);
             if (returned.getCount() == inserted) {
@@ -231,27 +226,14 @@ public final class CreateMixerAdapter {
         MillingOutput match = null;
         int matches = 0;
         for (Object rawHolder : recipes) {
-            if (!(rawHolder instanceof RecipeHolder<?> holder)) continue;
-            if (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString())) continue;
+            if (!(rawHolder instanceof RecipeHolder<?> holder)
+                    || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe) || typedRecipe.getIngredients().size() != 1
                     || !typedRecipe.getIngredients().getFirst().test(input)) continue;
-            Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
-            if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
-            Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
-            if (rawFluidOutputs instanceof List<?> fluidResults && !fluidResults.isEmpty()) continue;
-            Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
-            if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) continue;
-            Object processingOutput = outputs.getFirst();
-            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
-                    .invoke(processingOutput)).floatValue();
-            if (chance < 1.0f) continue;
-            ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack").invoke(processingOutput);
-            ResourceLocation outputId = output.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(output.getItem());
-            if (outputId == null || outputId.equals(BuiltInRegistries.ITEM.getKey(input.getItem()))
-                    || (requiredOutputId != null && !requiredOutputId.equals(outputId.toString()))
-                    || !input.getCraftingRemainingItem().isEmpty()) continue;
-            match = new MillingOutput(outputId.toString(), output.getCount(), output.getMaxStackSize());
+            MillingOutput candidate = readGuaranteedOutputs(recipe, List.of(input));
+            if (candidate == null || !candidate.countsPerBatch().containsKey(requiredOutputId)) continue;
+            match = candidate;
             matches++;
         }
         return matches == 1 ? match : null;
@@ -261,8 +243,10 @@ public final class CreateMixerAdapter {
             Object basin, ServerLevel level, ItemStack input, String requiredOutputId
     ) throws ReflectiveOperationException {
         ClassLoader loader = CreateMixerAdapter.class.getClassLoader();
-        Class<?> basinClass = Class.forName("com.simibubi.create.content.processing.basin.BasinBlockEntity", false, loader);
-        Class<?> basinRecipeClass = Class.forName("com.simibubi.create.content.processing.basin.BasinRecipe", false, loader);
+        Class<?> basinClass = Class.forName(
+                "com.simibubi.create.content.processing.basin.BasinBlockEntity", false, loader);
+        Class<?> basinRecipeClass = Class.forName(
+                "com.simibubi.create.content.processing.basin.BasinRecipe", false, loader);
         Method match = basinRecipeClass.getMethod("match", basinClass, Recipe.class);
         MillingOutput expected = resolveDeterministicMixingOutput(level, input, requiredOutputId, null);
         if (expected == null) return false;
@@ -270,29 +254,16 @@ public final class CreateMixerAdapter {
         Class<?> allTypesClass = Class.forName("com.simibubi.create.AllRecipeTypes", false, loader);
         Object mixingType = allTypesClass.getField("MIXING").get(null);
         Object rawType = allTypesClass.getMethod("getType").invoke(mixingType);
-        Method getAllRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class);
-        Object rawRecipes = getAllRecipes.invoke(level.getRecipeManager(), rawType);
+        Object rawRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class)
+                .invoke(level.getRecipeManager(), rawType);
         if (!(rawRecipes instanceof List<?> recipes)) return false;
-
         for (Object rawHolder : recipes) {
             if (!(rawHolder instanceof RecipeHolder<?> holder)) continue;
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe) || typedRecipe.getIngredients().size() != 1
                     || !typedRecipe.getIngredients().getFirst().test(input)) continue;
-            Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
-            if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
-            Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
-            if (rawFluidOutputs instanceof List<?> fluidResults && !fluidResults.isEmpty()) continue;
-            Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
-            if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) continue;
-            Object processingOutput = outputs.getFirst();
-            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
-                    .invoke(processingOutput)).floatValue();
-            ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack").invoke(processingOutput);
-            ResourceLocation outputId = output.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(output.getItem());
-            if (chance >= 1.0f && outputId != null
-                    && expected.itemId().equals(outputId.toString())
-                    && output.getCount() == expected.count()) {
+            MillingOutput candidate = readGuaranteedOutputs(recipe, List.of(input));
+            if (candidate != null && candidate.countsPerBatch().equals(expected.countsPerBatch())) {
                 return Boolean.TRUE.equals(match.invoke(null, basin, recipe));
             }
         }
@@ -309,6 +280,9 @@ public final class CreateMixerAdapter {
         Class<?> basinRecipeClass = Class.forName(
                 "com.simibubi.create.content.processing.basin.BasinRecipe", false, loader);
         Method match = basinRecipeClass.getMethod("match", basinClass, Recipe.class);
+        MillingOutput expected = resolveDeterministicMixingOutput(level, inputs, requiredOutputId, requiredRecipeId);
+        if (expected == null) return false;
+
         Class<?> allTypesClass = Class.forName("com.simibubi.create.AllRecipeTypes", false, loader);
         Object mixingType = allTypesClass.getField("MIXING").get(null);
         Object rawType = allTypesClass.getMethod("getType").invoke(mixingType);
@@ -321,24 +295,69 @@ public final class CreateMixerAdapter {
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe)
                     || !matchesMixerIngredientMultiset(typedRecipe.getIngredients(), inputs)) continue;
-            Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
-            if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
-            Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
-            if (rawFluidOutputs instanceof List<?> fluidResults && !fluidResults.isEmpty()) continue;
-            Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
-            if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) continue;
-            Object processingOutput = outputs.getFirst();
+            MillingOutput candidate = readGuaranteedOutputs(recipe, inputs);
+            if (candidate != null && candidate.countsPerBatch().equals(expected.countsPerBatch())) {
+                return Boolean.TRUE.equals(match.invoke(null, basin, recipe));
+            }
+        }
+        return false;
+    }
+
+    private static MillingOutput readGuaranteedOutputs(Object recipe, List<ItemStack> inputs)
+            throws ReflectiveOperationException {
+        Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
+        if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) return null;
+        Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
+        if (rawFluidOutputs instanceof List<?> fluidResults && !fluidResults.isEmpty()) return null;
+        if (inputs == null || inputs.isEmpty()
+                || inputs.stream().anyMatch(input -> input == null || input.isEmpty()
+                || !input.getCraftingRemainingItem().isEmpty())) return null;
+
+        Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
+        if (!(rawOutputs instanceof List<?> outputs) || outputs.isEmpty() || outputs.size() > 9) return null;
+        java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> maxStackSizes = new java.util.LinkedHashMap<>();
+        for (Object processingOutput : outputs) {
             float chance = ((Number) processingOutput.getClass().getMethod("getChance")
                     .invoke(processingOutput)).floatValue();
-            if (chance < 1.0f) continue;
             ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack")
                     .invoke(processingOutput);
             ResourceLocation outputId = output.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(output.getItem());
-            if (outputId == null || (requiredOutputId != null && !requiredOutputId.equals(outputId.toString())))
-                continue;
-            return Boolean.TRUE.equals(match.invoke(null, basin, recipe));
+            if (!Float.isFinite(chance) || chance < 1.0f || outputId == null
+                    || inputs.stream().anyMatch(input ->
+                    outputId.equals(BuiltInRegistries.ITEM.getKey(input.getItem())))
+                    || output.getCount() < 1 || output.getCount() > 64) return null;
+            try {
+                counts.merge(outputId.toString(), output.getCount(), Math::addExact);
+            } catch (ArithmeticException overflow) {
+                return null;
+            }
+            maxStackSizes.put(outputId.toString(), output.getMaxStackSize());
         }
-        return false;
+        if (counts.isEmpty() || counts.size() > 9
+                || counts.values().stream().anyMatch(count -> count < 1 || count > 64)) return null;
+        return new MillingOutput(Map.copyOf(counts), Map.copyOf(maxStackSizes));
+    }
+
+    private static boolean hasOutputCapacity(IItemHandler items, MillingOutput output, int batches) {
+        if (items == null || output == null || batches < 1) return false;
+        long requiredSlots = 0L;
+        for (var entry : output.countsPerBatch().entrySet()) {
+            int stackLimit = Math.min(output.maxStackSizes().getOrDefault(entry.getKey(), 0),
+                    minimumOutputSlotLimit(items));
+            if (stackLimit < 1) return false;
+            long total = (long) batches * entry.getValue();
+            requiredSlots += (total + stackLimit - 1L) / stackLimit;
+        }
+        return requiredSlots <= items.getSlots() - OUTPUT_START;
+    }
+
+    private static int minimumOutputSlotLimit(IItemHandler items) {
+        int limit = Integer.MAX_VALUE;
+        for (int slot = OUTPUT_START; slot < items.getSlots(); slot++) {
+            limit = Math.min(limit, items.getSlotLimit(slot));
+        }
+        return limit == Integer.MAX_VALUE ? 0 : limit;
     }
 
     private static boolean hasEmptyBasinOutputBuffer(Object basin) {
@@ -770,21 +789,9 @@ public final class CreateMixerAdapter {
             Object recipe = holder.value();
             if (!(recipe instanceof Recipe<?> typedRecipe)
                     || !matchesMixerIngredientMultiset(typedRecipe.getIngredients(), inputs)) continue;
-            Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
-            if (rawFluids instanceof List<?> fluidList && !fluidList.isEmpty()) continue;
-            Object rawFluidOutputs = recipe.getClass().getMethod("getFluidResults").invoke(recipe);
-            if (rawFluidOutputs instanceof List<?> fluidResults && !fluidResults.isEmpty()) continue;
-            Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
-            if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) continue;
-            Object processingOutput = outputs.getFirst();
-            float chance = ((Number) processingOutput.getClass().getMethod("getChance").invoke(processingOutput)).floatValue();
-            if (chance < 1.0f) continue;
-            ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack").invoke(processingOutput);
-            ResourceLocation outputId = output.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(output.getItem());
-            if (outputId == null || (requiredOutputId != null && !requiredOutputId.equals(outputId.toString()))
-                    || inputs.stream().anyMatch(input -> outputId.equals(BuiltInRegistries.ITEM.getKey(input.getItem())))
-                    || inputs.stream().anyMatch(input -> !input.getCraftingRemainingItem().isEmpty())) continue;
-            match = new MillingOutput(outputId.toString(), output.getCount(), output.getMaxStackSize());
+            MillingOutput candidate = readGuaranteedOutputs(recipe, inputs);
+            if (candidate == null || !candidate.countsPerBatch().containsKey(requiredOutputId)) continue;
+            match = candidate;
             matches++;
         }
         return matches == 1 ? match : null;
@@ -869,7 +876,13 @@ public final class CreateMixerAdapter {
             borya.bubble().сказать(notice);
     }
 
-    private record MillingOutput(String itemId, int count, int maxStackSize) { }
+    private record MillingOutput(Map<String, Integer> countsPerBatch,
+                                 Map<String, Integer> maxStackSizes) {
+        private MillingOutput {
+            countsPerBatch = Map.copyOf(countsPerBatch);
+            maxStackSizes = Map.copyOf(maxStackSizes);
+        }
+    }
     private record MixerState(boolean valid, boolean running, int runningTicks, boolean speedRequirement) { }
 
     public record FeedResult(boolean success, int inserted, BlockPos basinPos, String message, long jobId) {
