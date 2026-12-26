@@ -74,8 +74,18 @@ public final class OrderExecutionMonitor {
             return;
         }
 
+        long gameTime = server.overworld().getGameTime();
         BoryaEntity borya = ResourceMonitor.findBorya(server);
         if (borya == null) {
+            for (BoryaWorldData.OrderRecord order : running) {
+                UUID executorId = order.assigneeId();
+                if (executorId != null
+                        && dev.boryaplus.data.OrderRecordRules.hasExceededGracePeriod(
+                                order.dispatchedAt(), gameTime, START_GRACE_TICKS)
+                        && data.flagOrderNeedsAttention(order.id(), executorId)) {
+                    notifyPlayers(server, order, false);
+                }
+            }
             return;
         }
 
@@ -83,7 +93,6 @@ public final class OrderExecutionMonitor {
         executeCreateProductionPlans(server, data, borya);
 
         Request request = borya.дрова();
-        long gameTime = server.overworld().getGameTime();
 
         for (BoryaWorldData.OrderRecord order : running) {
             UUID executorId = order.assigneeId();
