@@ -5,7 +5,7 @@ issueTrackerURL="https://github.com/andrermakov2013-ctrl/Borya-plus/issues"
 
 [[mods]]
 modId="boryaplus"
-version="0.1.0"
+version="${mod_version}"
 displayName="Borya Plus"
 authors="DoNila, Borya Plus contributors"
 description='''
