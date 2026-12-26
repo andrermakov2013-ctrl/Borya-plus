@@ -232,7 +232,8 @@ public final class CreateMixerAdapter {
             if (!(recipe instanceof Recipe<?> typedRecipe) || typedRecipe.getIngredients().size() != 1
                     || !typedRecipe.getIngredients().getFirst().test(input)) continue;
             MillingOutput candidate = readGuaranteedOutputs(recipe, List.of(input));
-            if (candidate == null || !candidate.countsPerBatch().containsKey(requiredOutputId)) continue;
+            if (candidate == null || (requiredOutputId != null
+                    && !candidate.countsPerBatch().containsKey(requiredOutputId))) continue;
             match = candidate;
             matches++;
         }
@@ -481,15 +482,26 @@ public final class CreateMixerAdapter {
 
             int outputCount = 0;
             boolean badOutput = false;
+            Map<String, Integer> observedOutputs = new java.util.LinkedHashMap<>();
             for (int slot = OUTPUT_START; slot < items.getSlots(); slot++) {
                 ItemStack stack = items.getStackInSlot(slot);
                 if (stack.isEmpty()) continue;
-                if (!job.outputItemId().equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())) {
-                    badOutput = true; break;
-                }
+                String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                Map<String, Integer> updated = dev.boryaplus.data.CreateMultiOutputRules.addObserved(
+                        observedOutputs, itemId, stack.getCount());
+                if (updated == null) { badOutput = true; break; }
+                observedOutputs = updated;
                 outputCount += stack.getCount();
             }
-            if (badOutput || outputCount + job.collectedOutputCount() > job.expectedOutputCount()) {
+            Map<String, Integer> allObservedOutputs = new java.util.LinkedHashMap<>(job.collectedOutputs());
+            for (var entry : observedOutputs.entrySet()) {
+                Map<String, Integer> updated = dev.boryaplus.data.CreateMultiOutputRules.addObserved(
+                        allObservedOutputs, entry.getKey(), entry.getValue());
+                if (updated == null) { badOutput = true; break; }
+                allObservedOutputs = updated;
+            }
+            if (badOutput || !dev.boryaplus.data.CreateMultiOutputRules.isWithinExpected(
+                    job.expectedOutputs(), allObservedOutputs)) {
                 flagJob(server, data, job, borya, "В выходных слотах Basin найден посторонний или лишний результат.");
                 continue;
             }
@@ -509,11 +521,15 @@ public final class CreateMixerAdapter {
             boolean boryaNearby = requesterCanAccess && borya != null && borya.level() == level
                     && borya.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
             if (boryaNearby && outputCount > 0 && !state.running()) {
+                Map<String, Integer> collectedOutputs = new java.util.LinkedHashMap<>(job.collectedOutputs());
                 for (int slot = OUTPUT_START; slot < items.getSlots(); slot++) {
-                    int remainingExpected = Math.max(0, job.expectedOutputCount() - job.collectedOutputCount());
-                    if (remainingExpected <= 0) break;
                     ItemStack stack = items.getStackInSlot(slot);
                     if (stack.isEmpty()) continue;
+                    String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                    int remainingExpected = Math.max(0,
+                            job.expectedOutputs().getOrDefault(itemId, 0)
+                                    - collectedOutputs.getOrDefault(itemId, 0));
+                    if (remainingExpected <= 0) continue;
                     int desired = Math.min(stack.getCount(), remainingExpected);
                     int fit = CreateRecipeCatalog.insertIntoBoryaBag(borya, stack, desired, true);
                     if (fit <= 0) {
@@ -524,7 +540,12 @@ public final class CreateMixerAdapter {
                     ItemStack extracted = items.extractItem(slot, fit, false);
                     if (extracted.isEmpty()) continue;
                     int inserted = CreateRecipeCatalog.insertIntoBoryaBag(borya, extracted, extracted.getCount(), false);
-                    if (inserted > 0) data.recordCreateMixerOutputCollected(job.id(), inserted);
+                    if (inserted > 0) {
+                        data.recordCreateMixerOutputCollected(job.id(), itemId, inserted);
+                        Map<String, Integer> updated = dev.boryaplus.data.CreateMultiOutputRules.addObserved(
+                                collectedOutputs, itemId, inserted);
+                        if (updated != null) collectedOutputs = updated;
+                    }
                     if (inserted < extracted.getCount()) {
                         ItemStack remainder = extracted.copy(); remainder.shrink(inserted);
                         level.addFreshEntity(new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 1.0,
@@ -537,7 +558,7 @@ public final class CreateMixerAdapter {
             }
 
             if (inputEmpty && !state.running() && state.runningTicks() == 0
-                    && job.collectedOutputCount() >= job.expectedOutputCount()) {
+                    && job.outputsComplete()) {
                 if (data.completeCreateMixerJob(job.id())) {
                     IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
                     long completedPlanId = data.completeCreateProductionPlanForMixerJob(job.id());
@@ -556,7 +577,7 @@ public final class CreateMixerAdapter {
                     if (boryaNearby) borya.bubble().сказать("Забрал готовый результат из миксера.");
                 }
             } else if (inputEmpty && !state.running() && state.runningTicks() == 0
-                    && outputCount + job.collectedOutputCount() < job.expectedOutputCount()
+                    && outputCount + job.collectedOutputCount() < job.expectedOutputTotalCount()
                     && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya, "Вход Basin исчез, но ожидаемый результат не найден полностью.");
             } else if (!inputEmpty && !state.speedRequirement()
@@ -651,15 +672,11 @@ public final class CreateMixerAdapter {
             return new FeedResult(false, 0, basinPos,
                     "Не удалось безопасно проверить рецепт миксера (" + error.getClass().getSimpleName() + ").");
         }
-        if (recipeOutput == null)
+        if (recipeOutput == null || !hasOutputCapacity(items, recipeOutput, batches))
             return new FeedResult(false, 0, basinPos,
-                    "Рецепт миксера неоднозначен, содержит жидкости или не совпадает с заданными ингредиентами.");
-        long expectedTotal = (long) batches * recipeOutput.count();
-        long capacity = 0;
-        for (int slot = OUTPUT_START; slot < items.getSlots(); slot++)
-            capacity += Math.min(items.getSlotLimit(slot), recipeOutput.maxStackSize());
-        if (expectedTotal > capacity)
-            return new FeedResult(false, 0, basinPos, "Для всего результата недостаточно свободной ёмкости Basin.");
+                    "Рецепт миксера неоднозначен, содержит негарантированные выходы или не помещается в Basin.");
+        String primaryOutputId = requiredOutputId == null
+                ? recipeOutput.countsPerBatch().keySet().iterator().next() : requiredOutputId;
 
         List<Integer> insertedBySlot = new ArrayList<>();
         for (int i = 0; i < stacks.size(); i++) {
@@ -690,7 +707,7 @@ public final class CreateMixerAdapter {
 
         BoryaWorldData.CreateMixerJob job = data.addCreateMixerJob(
                 requester.getUUID(), dimensionId, basinPos.getX(), basinPos.getY(), basinPos.getZ(),
-                savedIngredients, recipeOutput.itemId(), batches, recipeOutput.count(), level.getGameTime());
+                savedIngredients, primaryOutputId, batches, recipeOutput.countsPerBatch(), level.getGameTime());
         if (job == null) {
             List<Integer> insertedCounts = stacks.stream().map(ItemStack::getCount).toList();
             boolean restored = rollbackMixerInputs(level, borya, bag, items, stacks, sourceBagSlots, insertedCounts);
@@ -790,7 +807,8 @@ public final class CreateMixerAdapter {
             if (!(recipe instanceof Recipe<?> typedRecipe)
                     || !matchesMixerIngredientMultiset(typedRecipe.getIngredients(), inputs)) continue;
             MillingOutput candidate = readGuaranteedOutputs(recipe, inputs);
-            if (candidate == null || !candidate.countsPerBatch().containsKey(requiredOutputId)) continue;
+            if (candidate == null || (requiredOutputId != null
+                    && !candidate.countsPerBatch().containsKey(requiredOutputId))) continue;
             match = candidate;
             matches++;
         }
