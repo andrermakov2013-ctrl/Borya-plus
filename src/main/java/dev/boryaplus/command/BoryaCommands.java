@@ -689,12 +689,18 @@ public final class BoryaCommands {
                 .filter(BoryaWorldData.CreateMillstoneJob::isOpen).count();
         long activeMixerJobs = worldData.getCreateMixerJobs().stream()
                 .filter(BoryaWorldData.CreateMixerJob::isOpen).count();
+        long activeSawJobs = worldData.getCreateSawJobs().stream()
+                .filter(BoryaWorldData.CreateSawJob::isOpen).count();
+        long activeDeployerJobs = worldData.getCreateDeployerJobs().stream()
+                .filter(BoryaWorldData.CreateDeployerJob::isOpen).count();
         long activeProductionPlans = worldData.getOpenCreateProductionPlans().size();
         source.sendSuccess(() -> Component.literal(
                 "Автоматические задания: производственные планы — " + activeProductionPlans
                         + "; циклы пресса — " + activePressJobs
                         + "; задания мельницы — " + activeMillstoneJobs
-                        + "; задания миксера — " + activeMixerJobs
+                        + "; задания миксера/компактирующего пресса — " + activeMixerJobs
+                        + "; задания пилы — " + activeSawJobs
+                        + "; задания деплойера — " + activeDeployerJobs
                         + ". Просмотр планов: /borya create plan list; отмена ожидающего плана: /borya create plan cancel <id>."
         ), false);
         return snapshot.totalRecipes() + snapshot.stationCount();
@@ -1096,8 +1102,26 @@ public final class BoryaCommands {
         for (BoryaWorldData.CreateMixerJob job : data.getCreateMixerJobs()) {
             if (!job.isOpen() || !job.requesterId().equals(player.getUUID())) continue;
             source.sendSuccess(() -> Component.literal(
-                    "Create #" + job.id() + " | миксер | " + job.status()
+                    "Create #" + job.id() + " | миксер/компактирующий пресс | " + job.status()
                             + " | результат " + job.collectedOutputCount() + "/" + job.expectedOutputCount()
+                            + " | " + job.x() + " " + job.y() + " " + job.z()), false);
+            listed++;
+        }
+        for (BoryaWorldData.CreateSawJob job : data.getCreateSawJobs()) {
+            if (!job.isOpen() || !job.requesterId().equals(player.getUUID())) continue;
+            source.sendSuccess(() -> Component.literal(
+                    "Create #" + job.id() + " | механическая пила | " + job.status()
+                            + " | результат " + job.collectedOutputs().values().stream().mapToInt(Integer::intValue).sum()
+                            + "/" + job.expectedOutputs().values().stream().mapToInt(Integer::intValue).sum()
+                            + " | " + job.x() + " " + job.y() + " " + job.z()), false);
+            listed++;
+        }
+        for (BoryaWorldData.CreateDeployerJob job : data.getCreateDeployerJobs()) {
+            if (!job.isOpen() || !job.requesterId().equals(player.getUUID())) continue;
+            source.sendSuccess(() -> Component.literal(
+                    "Create #" + job.id() + " | деплойер | " + job.status()
+                            + " | результат " + job.collectedOutputs().values().stream().mapToInt(Integer::intValue).sum()
+                            + "/" + job.expectedOutputs().values().stream().mapToInt(Integer::intValue).sum()
                             + " | " + job.x() + " " + job.y() + " " + job.z()), false);
             listed++;
         }
