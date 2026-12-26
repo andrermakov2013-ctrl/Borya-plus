@@ -184,8 +184,10 @@ public final class CreateRecipeCatalog {
                         Object heat = getHeat.invoke(recipe);
                         Object fluidInputs = getFluids.invoke(recipe);
                         int fluidCount = fluidInputs instanceof List<?> list ? list.size() : 0;
+                        String fluidDetails = describeFluidInputs(fluidInputs);
                         details = duration + " тиков; нагрев: " + String.valueOf(heat)
-                                + "; жидкостных входов: " + fluidCount;
+                                + "; жидкостных входов: " + fluidCount
+                                + (fluidDetails.isEmpty() ? "" : "; " + fluidDetails);
                     } else if (sequencedAssembly) {
                         int loops = ((Number) recipe.getClass().getMethod("getLoops").invoke(recipe)).intValue();
                         Object sequence = recipe.getClass().getMethod("getSequence").invoke(recipe);
@@ -277,8 +279,10 @@ public final class CreateRecipeCatalog {
                         Object heat = getHeat.invoke(recipe);
                         Object fluids = getFluids.invoke(recipe);
                         int fluidCount = fluids instanceof List<?> list ? list.size() : 0;
+                        String fluidDetails = describeFluidInputs(fluids);
                         details = duration + " тиков; нагрев: " + String.valueOf(heat)
-                                + "; жидкостных входов: " + fluidCount;
+                                + "; жидкостных входов: " + fluidCount
+                                + (fluidDetails.isEmpty() ? "" : "; " + fluidDetails);
                     } else if (sequencedAssembly) {
                         int loops = ((Number) recipe.getClass().getMethod("getLoops").invoke(recipe)).intValue();
                         Object sequence = recipe.getClass().getMethod("getSequence").invoke(recipe);
@@ -1769,6 +1773,57 @@ public final class CreateRecipeCatalog {
             }
         }
         return descriptions.isEmpty() ? "Выход не указан" : trim(String.join(", ", descriptions), 100);
+    }
+
+    /**
+     * Describes Create fluid ingredients without linking Create classes at load time.
+     * Unknown API shapes are reported as unavailable rather than guessed.
+     */
+    private static String describeFluidInputs(Object rawInputs) {
+        if (!(rawInputs instanceof List<?> inputs) || inputs.isEmpty()) return "";
+        List<String> descriptions = new ArrayList<>();
+        for (Object ingredient : inputs) {
+            if (ingredient == null) continue;
+            try {
+                Object rawAmount = null;
+                for (String methodName : List.of("getRequiredAmount", "getAmount")) {
+                    try {
+                        rawAmount = ingredient.getClass().getMethod(methodName).invoke(ingredient);
+                        if (rawAmount instanceof Number) break;
+                    } catch (ReflectiveOperationException ignored) {
+                        // Try the next known API shape.
+                    }
+                }
+                Object rawStacks = null;
+                for (String methodName : List.of("getMatchingFluidStacks", "getMatchingFluids")) {
+                    try {
+                        rawStacks = ingredient.getClass().getMethod(methodName).invoke(ingredient);
+                        if (rawStacks instanceof List<?>) break;
+                    } catch (ReflectiveOperationException ignored) {
+                        // Try the next known API shape.
+                    }
+                }
+                if (!(rawAmount instanceof Number amount) || !(rawStacks instanceof List<?> stacks)
+                        || stacks.isEmpty()) {
+                    descriptions.add("жидкость (состав API недоступен)");
+                    continue;
+                }
+                List<String> alternatives = new ArrayList<>();
+                for (Object rawStack : stacks) {
+                    if (!(rawStack instanceof net.neoforged.neoforge.fluids.FluidStack stack)
+                            || stack.isEmpty()) continue;
+                    ResourceLocation id = BuiltInRegistries.FLUID.getKey(stack.getFluid());
+                    if (id != null) alternatives.add(id.toString());
+                    if (alternatives.size() >= 3) break;
+                }
+                String fluidNames = alternatives.isEmpty()
+                        ? "неизвестная жидкость" : String.join(" или ", alternatives);
+                descriptions.add(fluidNames + " " + amount.intValue() + " мБ");
+            } catch (LinkageError | RuntimeException error) {
+                descriptions.add("жидкость (не удалось прочитать)");
+            }
+        }
+        return descriptions.isEmpty() ? "" : "жидкости: " + String.join(", ", descriptions);
     }
 
     private static String categoryLabel(String rawId) {
