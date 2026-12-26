@@ -138,7 +138,8 @@ public final class BoryaWorldData extends SavedData {
         data.nextOrderId = Math.max(1L, tag.getLong("NextOrderId"));
         ListTag helperList = tag.getList("HelperPermissions", Tag.TAG_COMPOUND);
         Map<UUID, Boolean> loadedHelperPermissions = new LinkedHashMap<>();
-        for (int i = 0; i < helperList.size(); i++) {
+        for (int i = 0; i < helperList.size() && i < HelperPermissionCodec.MAX_HELPERS * 4
+                && loadedHelperPermissions.size() < HelperPermissionCodec.MAX_HELPERS; i++) {
             CompoundTag entry = helperList.getCompound(i);
             if (!entry.getBoolean("CanCreateOrders")) continue;
             try {
@@ -209,7 +210,8 @@ public final class BoryaWorldData extends SavedData {
         ListTag orderList = tag.getList("Orders", Tag.TAG_COMPOUND);
         Set<Long> loadedOrderIds = new LinkedHashSet<>();
         int loadedOpenOrderCount = 0;
-        for (int i = 0; i < orderList.size() && data.orders.size() < MAX_STORED_ORDERS; i++) {
+        for (int i = 0; i < orderList.size() && i < MAX_STORED_ORDERS * 4
+                && data.orders.size() < MAX_STORED_ORDERS; i++) {
             try {
                 OrderRecord order = OrderRecord.load(orderList.getCompound(i));
                 if (!OrderRecordRules.acceptRestoredOrder(order.id(), order.isOpen(),
