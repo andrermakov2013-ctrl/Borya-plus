@@ -508,15 +508,29 @@ public final class CreateRecipeCatalog {
                         Object rawResults = holder.value().getClass().getMethod("getRollableResults").invoke(holder.value());
                         Object rawFluidResults = holder.value().getClass().getMethod("getFluidResults").invoke(holder.value());
                         boolean noFluidOutputs = !(rawFluidResults instanceof List<?> fluidResults) || fluidResults.isEmpty();
-                        if (rawResults instanceof List<?> outputs && outputs.size() == 1 && noFluidOutputs) {
-                            Object processingOutput = outputs.getFirst();
-                            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
-                                    .invoke(processingOutput)).floatValue();
-                            ItemStack resultStack = (ItemStack) processingOutput.getClass()
-                                    .getMethod("getStack").invoke(processingOutput);
-                            deterministicMillingRecipe = chance >= 1.0f && !resultStack.isEmpty()
-                                    && !outputId.equals(inputId)
-                                    && outputId.equals(BuiltInRegistries.ITEM.getKey(resultStack.getItem()));
+                        if (rawResults instanceof List<?> outputs && !outputs.isEmpty()
+                                && outputs.size() <= 9 && noFluidOutputs) {
+                            Map<String, Integer> guaranteedOutputs = new java.util.LinkedHashMap<>();
+                            boolean allGuaranteed = true;
+                            for (Object processingOutput : outputs) {
+                                float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                                        .invoke(processingOutput)).floatValue();
+                                ItemStack resultStack = (ItemStack) processingOutput.getClass()
+                                        .getMethod("getStack").invoke(processingOutput);
+                                ResourceLocation resultId = resultStack.isEmpty() ? null
+                                        : BuiltInRegistries.ITEM.getKey(resultStack.getItem());
+                                if (!Float.isFinite(chance) || chance < 1.0f || resultId == null
+                                        || resultId.equals(inputId) || resultStack.getCount() < 1
+                                        || resultStack.getCount() > 64) {
+                                    allGuaranteed = false;
+                                    break;
+                                }
+                                guaranteedOutputs.merge(resultId.toString(), resultStack.getCount(), Math::addExact);
+                            }
+                            deterministicMillingRecipe = allGuaranteed
+                                    && guaranteedOutputs.containsKey(outputId.toString())
+                                    && guaranteedOutputs.size() <= 9
+                                    && guaranteedOutputs.values().stream().allMatch(count -> count <= 64);
                         }
                     }
                 }
