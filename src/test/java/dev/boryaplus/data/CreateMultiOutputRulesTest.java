@@ -36,6 +36,19 @@ class CreateMultiOutputRulesTest {
     }
 
     @Test
+    void scalesEveryRecipeOutputByBatchCount() {
+        assertEquals(Map.of("minecraft:oak_planks", 16, "minecraft:bark", 8),
+                CreateMultiOutputRules.scaleExpected(
+                        Map.of("minecraft:oak_planks", 8, "minecraft:bark", 4), 2));
+        assertNull(CreateMultiOutputRules.scaleExpected(Map.of(), 1));
+        assertNull(CreateMultiOutputRules.scaleExpected(
+                Map.of("minecraft:oak_planks", Integer.MAX_VALUE), 2));
+        assertNull(CreateMultiOutputRules.scaleExpected(
+                Map.of("minecraft:oak_planks", 1), 65));
+        assertNull(CreateMultiOutputRules.scaleExpected(null, 1));
+    }
+
+    @Test
     void calculatesRemainingAmountsForEveryOutput() {
         Map<String, Integer> expected = Map.of(
                 "minecraft:oak_planks", 8,
