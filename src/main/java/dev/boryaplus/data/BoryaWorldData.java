@@ -2329,6 +2329,7 @@ public final class BoryaWorldData extends SavedData {
             this.stationType = switch (stationType) {
                 case "MILLSTONE" -> "MILLSTONE";
                 case "MIXER" -> "MIXER";
+                case "COMPACTING" -> "COMPACTING";
                 case "SAW" -> "SAW";
                 default -> "PRESS";
             };
