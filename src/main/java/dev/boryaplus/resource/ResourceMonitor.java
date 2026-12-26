@@ -84,6 +84,7 @@ public final class ResourceMonitor {
         Map<String, Integer> counts = countAvailableResources(borya);
 
         StringBuilder alerts = new StringBuilder();
+        List<String> pendingAlertIds = new ArrayList<>();
         for (Category category : CATEGORIES) {
             String id = category.id();
             int amount = counts.getOrDefault(id, 0);
@@ -102,14 +103,16 @@ public final class ResourceMonitor {
             if (alerts.length() > 0) alerts.append(", ");
             alerts.append(category.label()).append(": ").append(amount)
                     .append(" из ").append(threshold);
-            data.setLowResourceAlert(id, true);
+            pendingAlertIds.add(id);
         }
 
-        // Shortages are spoken by Borya through his original speech bubble.
-        // They are never sent as system/chat messages.
+        // Do not mark an alert as delivered while Borya cannot speak: otherwise
+        // sleeping/unconscious ticks would permanently consume the one-shot warning.
+        // Shortages are spoken through Borya's original bubble, never sent to chat.
         if (alerts.length() > 0 && !borya.isSleeping() && !borya.вОбмороке()) {
             borya.bubble().сказать("У меня заканчиваются запасы: " + alerts
                     + ". Нужно пополнить их.");
+            pendingAlertIds.forEach(id -> data.setLowResourceAlert(id, true));
         }
     }
 
