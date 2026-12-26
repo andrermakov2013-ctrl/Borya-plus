@@ -73,7 +73,8 @@ public final class RailwayTransportAdapter {
                 IntegrationManager.recordUse(player.server, IntegrationManager.STEAM_N_RAILS);
             }
             ACTIVE_RIDES.put(borya.getUUID(), new RideSession(
-                    borya.getUUID(), level.dimension(), IntegrationManager.CREATE, steamNRails, borya.position()
+                    borya.getUUID(), level.dimension(), carriage.getUUID(),
+                    IntegrationManager.CREATE, steamNRails, borya.position()
             ));
             return new ActionResult(true, "Боря занял пассажирское место в поезде Create.");
         }
@@ -127,8 +128,8 @@ public final class RailwayTransportAdapter {
             Entity loadedCarriage = loadedBorya.getVehicle();
             boolean steamNRails = isSteamNRailsCarriage(loadedCarriage);
             ACTIVE_RIDES.putIfAbsent(loadedBorya.getUUID(), new RideSession(
-                    loadedBorya.getUUID(), loadedLevel.dimension(), IntegrationManager.CREATE,
-                    steamNRails, loadedBorya.position()));
+                    loadedBorya.getUUID(), loadedLevel.dimension(), loadedCarriage.getUUID(),
+                    IntegrationManager.CREATE, steamNRails, loadedBorya.position()));
         }
 
         Iterator<RideSession> iterator = ACTIVE_RIDES.values().iterator();
@@ -143,6 +144,7 @@ public final class RailwayTransportAdapter {
             Entity entity = level.getEntity(ride.boryaId);
             if (!(entity instanceof BoryaEntity borya) || !borya.isAlive()
                     || !borya.isPassenger() || !isCreateCarriage(borya.getVehicle())
+                    || !ride.vehicleId.equals(borya.getVehicle().getUUID())
                     || !hasSeatMapping(borya.getVehicle(), borya.getUUID())) {
                 iterator.remove();
                 continue;
@@ -289,6 +291,7 @@ public final class RailwayTransportAdapter {
     private static final class RideSession {
         private final UUID boryaId;
         private final ResourceKey<Level> dimension;
+        private final UUID vehicleId;
         private final String integrationId;
         private final boolean steamNRails;
         private Vec3 lastPosition;
