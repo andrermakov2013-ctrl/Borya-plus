@@ -63,6 +63,7 @@ public final class CreateMixerAdapter {
         }
         if (level == null || requester == null || borya == null
                 || requester.serverLevel() != level || borya.level() != level
+                || !BoryaWorldData.get(level.getServer()).canSubmitOrders(requester.getUUID())
                 || bagSlot < 0 || requestedAmount < 1
                 || !borya.isAlive() || borya.isSleeping() || borya.вОбмороке()) {
             return new FeedResult(false, 0, BlockPos.ZERO,
@@ -307,6 +308,75 @@ public final class CreateMixerAdapter {
         return false;
     }
 
+    private static Object getBasinRecipeType(String processorType)
+            throws ReflectiveOperationException {
+        ClassLoader loader = CreateMixerAdapter.class.getClassLoader();
+        Class<?> allTypesClass = Class.forName("com.simibubi.create.AllRecipeTypes", false, loader);
+        String fieldName = "COMPACTING".equals(processorType) ? "COMPACTING" : "MIXING";
+        Object recipeType = allTypesClass.getField(fieldName).get(null);
+        return allTypesClass.getMethod("getType").invoke(recipeType);
+    }
+
+    private static MillingOutput resolveDeterministicBasinOutput(
+            ServerLevel level, List<ItemStack> inputs, String requiredOutputId,
+            String requiredRecipeId, String processorType
+    ) throws ReflectiveOperationException {
+        if (inputs == null || inputs.isEmpty() || inputs.size() > INPUT_SLOTS) return null;
+        Object rawType = getBasinRecipeType(processorType);
+        if (!(rawType instanceof RecipeType<?> recipeType)) return null;
+        Object rawRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class)
+                .invoke(level.getRecipeManager(), recipeType);
+        if (!(rawRecipes instanceof List<?> recipes)) return null;
+        MillingOutput match = null;
+        int matches = 0;
+        for (Object rawHolder : recipes) {
+            if (!(rawHolder instanceof RecipeHolder<?> holder)
+                    || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
+            Object recipe = holder.value();
+            if (!(recipe instanceof Recipe<?> typedRecipe)
+                    || !matchesMixerIngredientMultiset(typedRecipe.getIngredients(), inputs)) continue;
+            MillingOutput candidate = readGuaranteedOutputs(recipe, inputs);
+            if (candidate == null || (requiredOutputId != null
+                    && !candidate.countsPerBatch().containsKey(requiredOutputId))) continue;
+            match = candidate;
+            matches++;
+        }
+        return matches == 1 ? match : null;
+    }
+
+    private static boolean nativeBasinRecipeMatches(
+            Object basin, ServerLevel level, List<ItemStack> inputs,
+            String requiredOutputId, String requiredRecipeId, String processorType
+    ) throws ReflectiveOperationException {
+        ClassLoader loader = CreateMixerAdapter.class.getClassLoader();
+        Class<?> basinClass = Class.forName(
+                "com.simibubi.create.content.processing.basin.BasinBlockEntity", false, loader);
+        Class<?> basinRecipeClass = Class.forName(
+                "com.simibubi.create.content.processing.basin.BasinRecipe", false, loader);
+        Method match = basinRecipeClass.getMethod("match", basinClass, Recipe.class);
+        MillingOutput expected = resolveDeterministicBasinOutput(
+                level, inputs, requiredOutputId, requiredRecipeId, processorType);
+        if (expected == null) return false;
+
+        Object rawType = getBasinRecipeType(processorType);
+        if (!(rawType instanceof RecipeType<?> recipeType)) return false;
+        Object rawRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class)
+                .invoke(level.getRecipeManager(), recipeType);
+        if (!(rawRecipes instanceof List<?> recipes)) return false;
+        for (Object rawHolder : recipes) {
+            if (!(rawHolder instanceof RecipeHolder<?> holder)
+                    || (requiredRecipeId != null && !requiredRecipeId.equals(holder.id().toString()))) continue;
+            Object recipe = holder.value();
+            if (!(recipe instanceof Recipe<?> typedRecipe)
+                    || !matchesMixerIngredientMultiset(typedRecipe.getIngredients(), inputs)) continue;
+            MillingOutput candidate = readGuaranteedOutputs(recipe, inputs);
+            if (candidate != null && candidate.countsPerBatch().equals(expected.countsPerBatch())) {
+                return Boolean.TRUE.equals(match.invoke(null, basin, recipe));
+            }
+        }
+        return false;
+    }
+
     private static MillingOutput readGuaranteedOutputs(Object recipe, List<ItemStack> inputs)
             throws ReflectiveOperationException {
         Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
@@ -521,14 +591,20 @@ public final class CreateMixerAdapter {
             Object processor = level.getBlockEntity(pos.above(2));
             boolean processorStateValid;
             boolean processorRunning;
+            int processorRunningTicks;
+            boolean processorSpeedRequirement;
             if ("COMPACTING".equals(job.processorType())) {
                 BasinProcessorState state = readBasinPressState(processor);
                 processorStateValid = state.valid();
                 processorRunning = state.running();
+                processorRunningTicks = state.runningTicks();
+                processorSpeedRequirement = state.speedRequirement() && state.speed() > 0.001f;
             } else {
                 MixerState state = readMixerState(processor);
                 processorStateValid = state.valid();
                 processorRunning = state.running();
+                processorRunningTicks = state.runningTicks();
+                processorSpeedRequirement = state.speedRequirement();
             }
             if (!processorStateValid) {
                 if (level.getGameTime() - job.createdAt() >= 600L)
@@ -580,7 +656,7 @@ public final class CreateMixerAdapter {
                 }
             }
 
-            if (inputEmpty && !state.running() && state.runningTicks() == 0
+            if (inputEmpty && !processorRunning && processorRunningTicks == 0
                     && job.outputsComplete()) {
                 if (data.completeCreateMixerJob(job.id())) {
                     IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
@@ -603,14 +679,14 @@ public final class CreateMixerAdapter {
                     && outputCount + job.collectedOutputCount() < job.expectedOutputTotalCount()
                     && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya, "Вход Basin исчез, но ожидаемый результат не найден полностью.");
-            } else if (!inputEmpty && !state.speedRequirement()
+            } else if (!inputEmpty && !processorSpeedRequirement
                     && level.getGameTime() - job.createdAt() >= 600L) {
-                flagJob(server, data, job, borya, "Механический миксер потерял требуемую скорость. Проверь привод.");
-            } else if (!inputEmpty && !state.running() && "PENDING".equals(job.status())
+                flagJob(server, data, job, borya, "Механизм Basin потерял требуемую скорость. Проверь привод.");
+            } else if (!inputEmpty && !processorRunning && "PENDING".equals(job.status())
                     && level.getGameTime() - job.createdAt() >= 600L) {
-                flagJob(server, data, job, borya, "Механический миксер не начал штатную обработку. Проверь нагрев и фильтр Basin.");
-            } else if (!inputEmpty && state.running() && level.getGameTime() - job.createdAt() >= 24000L) {
-                flagJob(server, data, job, borya, "Цикл механического миксера выполняется слишком долго. Проверь механизм.");
+                flagJob(server, data, job, borya, "Механизм Basin не начал штатную обработку. Проверь привод и рецепт.");
+            } else if (!inputEmpty && processorRunning && level.getGameTime() - job.createdAt() >= 24000L) {
+                flagJob(server, data, job, borya, "Цикл обработки Basin выполняется слишком долго. Проверь механизм.");
             }
         }
     }
