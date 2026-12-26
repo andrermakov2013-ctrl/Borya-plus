@@ -3,7 +3,7 @@ package dev.boryaplus.data;
 import java.util.Set;
 
 /** Validation and bounds shared by persistent helper-order records. */
-final class OrderRecordRules {
+public final class OrderRecordRules {
     private OrderRecordRules() {
     }
 
@@ -30,7 +30,7 @@ final class OrderRecordRules {
         return Math.max(0L, value);
     }
 
-    static boolean hasExceededGracePeriod(long dispatchedAt, long currentTime, long graceTicks) {
+    public static boolean hasExceededGracePeriod(long dispatchedAt, long currentTime, long graceTicks) {
         return dispatchedAt >= 0L && currentTime >= dispatchedAt
                 && currentTime - dispatchedAt >= Math.max(0L, graceTicks);
     }
