@@ -2,6 +2,7 @@ package dev.boryaplus.compat;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -71,8 +72,49 @@ class CreateIngredientChoiceRulesTest {
     }
 
     @Test
+    void allocatesScarceIngredientsBeforeFlexibleSlots() {
+        List<CreateIngredientChoiceRules.Candidate> flexible = List.of(
+                new CreateIngredientChoiceRules.Candidate(0, "minecraft:iron_ingot", 5, 5),
+                new CreateIngredientChoiceRules.Candidate(1, "minecraft:copper_ingot", 100, 5));
+        List<CreateIngredientChoiceRules.Candidate> constrained = List.of(
+                new CreateIngredientChoiceRules.Candidate(0, "minecraft:iron_ingot", 5, 5));
+
+        List<CreateIngredientChoiceRules.Candidate> selected =
+                CreateIngredientChoiceRules.chooseAll(List.of(flexible, constrained), Map.of());
+
+        assertNotNull(selected);
+        assertEquals("minecraft:copper_ingot", selected.get(0).itemId());
+        assertEquals("minecraft:iron_ingot", selected.get(1).itemId());
+    }
+
+    @Test
+    void choosesPartialStockForConstrainedSlotsBeforeFlexibleSlots() {
+        List<CreateIngredientChoiceRules.Candidate> flexible = List.of(
+                new CreateIngredientChoiceRules.Candidate(0, "minecraft:iron_ingot", 4, 8),
+                new CreateIngredientChoiceRules.Candidate(1, "minecraft:copper_ingot", 2, 8));
+        List<CreateIngredientChoiceRules.Candidate> constrained = List.of(
+                new CreateIngredientChoiceRules.Candidate(0, "minecraft:iron_ingot", 4, 8));
+
+        List<CreateIngredientChoiceRules.Candidate> selected =
+                CreateIngredientChoiceRules.chooseAll(List.of(flexible, constrained), Map.of());
+
+        assertNotNull(selected);
+        assertEquals("minecraft:copper_ingot", selected.get(0).itemId());
+        assertEquals("minecraft:iron_ingot", selected.get(1).itemId());
+    }
+
+    @Test
+    void rejectsEmptyGroupsAndInvalidReservations() {
+        assertNull(CreateIngredientChoiceRules.chooseAll(List.of(List.of()), Map.of()));
+        assertNull(CreateIngredientChoiceRules.chooseAll(null, Map.of()));
+        assertNull(CreateIngredientChoiceRules.chooseAll(
+                List.of(List.of(new CreateIngredientChoiceRules.Candidate(0, "minecraft:iron_ingot", 5, 1))),
+                Map.of("minecraft:iron_ingot", -1L)));
+    }
+
+    @Test
     void ignoresInvalidCandidatesAndRejectsInvalidReservations() {
-        var choice = CreateIngredientChoiceRules.choose(java.util.Arrays.asList(
+        var choice = CreateIngredientChoiceRules.choose(Arrays.asList(
                 null,
                 new CreateIngredientChoiceRules.Candidate(-1, "minecraft:iron_ingot", 8, 1),
                 new CreateIngredientChoiceRules.Candidate(2, " ", 8, 1),
