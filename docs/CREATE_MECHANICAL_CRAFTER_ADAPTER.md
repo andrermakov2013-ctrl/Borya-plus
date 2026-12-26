@@ -22,7 +22,9 @@ The adapter must be based on Create's native crafter graph and state machine, no
 
 - Added a pure validation helper, `CreateCrafterGridRules`, that reconstructs unique coordinates from a supplied directed crafter graph, rejects cycles/missing targets/duplicate cells, enforces the 9×9 bound, and preserves implicit empty coordinates inside the trimmed recipe rectangle.
 - Added unit tests for directional offsets, internal covered holes, outer covered cells, graph failures, duplicate coordinates, invalid cell states, and oversized layouts.
-- This helper does not discover live block entities, inspect Create's actual cover flags, insert items, or start jobs. The station remains disabled until the full adapter contract below is implemented.
+- Added read-only live graph discovery through Create's own `RecipeGridHandler`. It validates loaded/permission-accessible crafter blocks, directed links, per-cell phase and inventory, actual cover flags, a shared horizontal facing, and the 9×9 coordinate mapping.
+- Empty covered chains now remain discoverable before ingredients are placed; their physical bounds are treated as a conservative candidate shape. Once items are inserted, Create's occupied-item bounds determine the trimmed recipe rectangle.
+- Discovery still does not insert items, apply covers, or start jobs. The station remains disabled until the full adapter contract below is implemented.
 
 ## Required adapter design
 
