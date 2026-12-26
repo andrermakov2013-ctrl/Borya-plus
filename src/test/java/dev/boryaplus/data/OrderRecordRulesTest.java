@@ -48,6 +48,7 @@ class OrderRecordRulesTest {
         assertEquals("RUNNING", OrderRecordRules.normalizeCreateProcessingStatus("RUNNING"));
         assertEquals("MIXING", OrderRecordRules.normalizeCreatePlanStatus("MIXING"));
         assertEquals("SAWING", OrderRecordRules.normalizeCreatePlanStatus("SAWING"));
+        assertEquals("DEPLOYING", OrderRecordRules.normalizeCreatePlanStatus("DEPLOYING"));
     }
 
     @Test
