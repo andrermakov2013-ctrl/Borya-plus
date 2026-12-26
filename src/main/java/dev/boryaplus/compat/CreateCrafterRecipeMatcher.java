@@ -167,16 +167,17 @@ public final class CreateCrafterRecipeMatcher {
         requiredUncovers.retainAll(discovery.coveredCrafterIds());
         Set<String> missingIngredients = new HashSet<>(ingredientCrafterIds);
         missingIngredients.removeAll(discovery.occupiedStacks().keySet());
-        return new MatchResult(true, "", placement, requiredCovers, requiredUncovers, missingIngredients);
+        return new MatchResult(true, "", placement.ingredientCrafters().size(), placement.mirrored(), requiredCovers, requiredUncovers, missingIngredients);
     }
 
     public record MatchResult(boolean valid, String reason,
-                       CreateCrafterRecipeMatchRules.Placement placement,
+                       int ingredientCellCount, boolean mirrored,
                        Set<String> requiredCoverCrafterIds,
                        Set<String> requiredUncoverCrafterIds,
                        Set<String> missingIngredientCrafterIds) {
         public MatchResult {
             reason = reason == null ? "" : reason;
+            ingredientCellCount = Math.max(0, ingredientCellCount);
             requiredCoverCrafterIds = requiredCoverCrafterIds == null
                     ? Set.of() : Set.copyOf(requiredCoverCrafterIds);
             requiredUncoverCrafterIds = requiredUncoverCrafterIds == null
@@ -186,7 +187,7 @@ public final class CreateCrafterRecipeMatcher {
         }
 
         static MatchResult failed(String reason) {
-            return new MatchResult(false, reason, null, Set.of(), Set.of(), Set.of());
+            return new MatchResult(false, reason, 0, false, Set.of(), Set.of(), Set.of());
         }
     }
 }
