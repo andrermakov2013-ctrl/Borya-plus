@@ -775,19 +775,39 @@ public final class BoryaWorldData extends SavedData {
                                             UUID inputEntityId, String inputItemId,
                                             String expectedOutputId, int amount,
                                             int outputCountPerInput, long createdAt) {
+        if (expectedOutputId == null || outputCountPerInput < 1 || outputCountPerInput > 64) return null;
+        return addCreatePressJob(requesterId, dimensionId, pressX, pressY, pressZ, inputEntityId,
+                inputItemId, expectedOutputId, amount, Map.of(expectedOutputId, outputCountPerInput), createdAt);
+    }
+
+    public CreatePressJob addCreatePressJob(UUID requesterId, String dimensionId,
+                                            int pressX, int pressY, int pressZ,
+                                            UUID inputEntityId, String inputItemId,
+                                            String primaryOutputId, int amount,
+                                            Map<String, Integer> outputsPerInput, long createdAt) {
+        Map<String, Integer> normalized = outputsPerInput == null
+                ? null : new LinkedHashMap<>(outputsPerInput);
+        Map<String, Integer> expected = normalized == null ? null
+                : CreateMultiOutputRules.scaleExpected(normalized, amount);
+        long totalExpected = expected == null ? Long.MAX_VALUE
+                : expected.values().stream().mapToLong(Integer::longValue).sum();
         if (requesterId == null || inputEntityId == null || dimensionId == null
                 || ResourceLocation.tryParse(dimensionId) == null
                 || inputItemId == null || inputItemId.isBlank() || inputItemId.length() > 128
-                || expectedOutputId == null || expectedOutputId.isBlank() || expectedOutputId.length() > 128
-                || amount < 1 || amount > 64 || outputCountPerInput < 1 || outputCountPerInput > 64
-                || (long) amount * outputCountPerInput > 4096L || !canAddCreatePressJobs(1)) return null;
+                || primaryOutputId == null || ResourceLocation.tryParse(primaryOutputId) == null
+                || amount < 1 || amount > 64 || normalized == null || normalized.isEmpty()
+                || normalized.size() > 9 || !normalized.containsKey(primaryOutputId)
+                || normalized.entrySet().stream().anyMatch(entry ->
+                entry.getKey() == null || ResourceLocation.tryParse(entry.getKey()) == null
+                        || entry.getValue() == null || entry.getValue() < 1 || entry.getValue() > 64)
+                || expected == null || totalExpected > 4096L || !canAddCreatePressJobs(1)) return null;
         if (createPressJobs.size() >= MAX_STORED_ORDERS) {
             createPressJobs.removeIf(job -> !job.isOpen());
         }
         if (!OrderRecordRules.isAllocatableId(nextCreatePressJobId)) return null;
         CreatePressJob job = new CreatePressJob(nextCreatePressJobId++, requesterId, dimensionId,
-                pressX, pressY, pressZ, inputEntityId, inputItemId, expectedOutputId,
-                amount, outputCountPerInput, Math.max(0L, createdAt), "PENDING");
+                pressX, pressY, pressZ, inputEntityId, inputItemId, primaryOutputId,
+                amount, normalized, Math.max(0L, createdAt), "PENDING");
         createPressJobs.add(job);
         setDirty();
         return job;
@@ -820,18 +840,19 @@ public final class BoryaWorldData extends SavedData {
 
     public boolean recordCreatePressOutputCollected(long jobId, int amount) {
         CreatePressJob job = findCreatePressJob(jobId);
-        if (job == null || !job.isOpen() || amount < 1) return false;
-        int updated = Math.min(job.expectedOutputCount(), job.collectedOutputCount + amount);
-        if (updated == job.collectedOutputCount) return false;
-        job.collectedOutputCount = updated;
+        return job != null && recordCreatePressOutputCollected(jobId, job.expectedOutputId(), amount);
+    }
+
+    public boolean recordCreatePressOutputCollected(long jobId, String itemId, int amount) {
+        CreatePressJob job = findCreatePressJob(jobId);
+        if (job == null || !job.isOpen() || !job.recordOutput(itemId, amount)) return false;
         setDirty();
         return true;
     }
 
     public boolean completeCreatePressJob(long jobId) {
         CreatePressJob job = findCreatePressJob(jobId);
-        if (job == null || !job.isOpen()
-                || job.collectedOutputCount() != job.expectedOutputCount()) return false;
+        if (job == null || !job.isOpen() || !job.outputsComplete()) return false;
         job.status = "COMPLETED";
         job.lastNotice = "";
         setDirty();
@@ -1363,18 +1384,28 @@ public final class BoryaWorldData extends SavedData {
         private final UUID inputEntityId;
         private final String inputItemId;
         private final String expectedOutputId;
+        private final Map<String, Integer> outputsPerInput;
+        private final Map<String, Integer> collectedOutputs = new LinkedHashMap<>();
         private final int amount;
         private final int outputCountPerInput;
         private final long createdAt;
         private String status;
         private boolean sawRunning;
-        private int collectedOutputCount;
         private String lastNotice = "";
 
         private CreatePressJob(long id, UUID requesterId, String dimensionId,
                                int pressX, int pressY, int pressZ, UUID inputEntityId,
                                String inputItemId, String expectedOutputId, int amount,
                                int outputCountPerInput, long createdAt, String status) {
+            this(id, requesterId, dimensionId, pressX, pressY, pressZ, inputEntityId,
+                    inputItemId, expectedOutputId, amount, Map.of(expectedOutputId, outputCountPerInput),
+                    createdAt, status);
+        }
+
+        private CreatePressJob(long id, UUID requesterId, String dimensionId,
+                               int pressX, int pressY, int pressZ, UUID inputEntityId,
+                               String inputItemId, String expectedOutputId, int amount,
+                               Map<String, Integer> outputsPerInput, long createdAt, String status) {
             this.id = Math.max(1L, id);
             this.requesterId = requesterId;
             this.dimensionId = dimensionId;
@@ -1384,8 +1415,9 @@ public final class BoryaWorldData extends SavedData {
             this.inputEntityId = inputEntityId;
             this.inputItemId = inputItemId;
             this.expectedOutputId = expectedOutputId;
+            this.outputsPerInput = Map.copyOf(outputsPerInput);
             this.amount = Math.max(1, Math.min(64, amount));
-            this.outputCountPerInput = Math.max(1, Math.min(64, outputCountPerInput));
+            this.outputCountPerInput = this.outputsPerInput.getOrDefault(expectedOutputId, 0);
             this.createdAt = Math.max(0L, createdAt);
             this.status = OrderRecordRules.normalizeCreatePressStatus(status);
         }
@@ -1398,20 +1430,45 @@ public final class BoryaWorldData extends SavedData {
             String output = tag.getString("ExpectedOutput");
             int amount = tag.getInt("Amount");
             int outputCountPerInput = tag.getInt("OutputCountPerInput");
+            Map<String, Integer> outputsPerInput = new LinkedHashMap<>();
+            ListTag outputsTag = tag.getList("OutputsPerInput", Tag.TAG_COMPOUND);
+            for (int i = 0; i < outputsTag.size() && outputsPerInput.size() < 9; i++) {
+                CompoundTag entry = outputsTag.getCompound(i);
+                outputsPerInput.put(entry.getString("Item"), entry.getInt("Amount"));
+            }
+            // Migrate saved jobs created before per-item output accounting.
+            if (outputsPerInput.isEmpty()) outputsPerInput.put(output, outputCountPerInput);
+            Map<String, Integer> expected = CreateMultiOutputRules.scaleExpected(outputsPerInput, amount);
+            long totalExpected = expected == null ? Long.MAX_VALUE
+                    : expected.values().stream().mapToLong(Integer::longValue).sum();
             if (ResourceLocation.tryParse(dimension) == null || input.isBlank() || input.length() > 128
                     || output.isBlank() || output.length() > 128 || amount < 1 || amount > 64
-                    || outputCountPerInput < 1 || outputCountPerInput > 64
-                    || (long) amount * outputCountPerInput > 4096L) {
+                    || outputsPerInput.isEmpty() || outputsPerInput.size() > 9
+                    || !outputsPerInput.containsKey(output)
+                    || outputsPerInput.entrySet().stream().anyMatch(entry ->
+                    entry.getKey().isBlank() || ResourceLocation.tryParse(entry.getKey()) == null
+                            || entry.getValue() < 1 || entry.getValue() > 64)
+                    || expected == null || totalExpected > 4096L) {
                 throw new IllegalArgumentException("Invalid Create press job");
             }
             long id = tag.getLong("Id");
             if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create press job ID");
             CreatePressJob job = new CreatePressJob(id, requester, dimension,
                     tag.getInt("PressX"), tag.getInt("PressY"), tag.getInt("PressZ"),
-                    inputEntity, input, output, amount, outputCountPerInput,
+                    inputEntity, input, output, amount, outputsPerInput,
                     tag.getLong("CreatedAt"), tag.getString("Status"));
             job.sawRunning = tag.getBoolean("SawRunning") || "STARTED".equals(job.status);
-            job.collectedOutputCount = Math.max(0, Math.min(job.expectedOutputCount(), tag.getInt("CollectedOutputCount")));
+            ListTag collectedTag = tag.getList("CollectedOutputs", Tag.TAG_COMPOUND);
+            for (int i = 0; i < collectedTag.size() && job.collectedOutputs.size() < 9; i++) {
+                CompoundTag entry = collectedTag.getCompound(i);
+                job.collectedOutputs.put(entry.getString("Item"), entry.getInt("Amount"));
+            }
+            if (job.collectedOutputs.isEmpty() && tag.getInt("CollectedOutputCount") > 0) {
+                job.collectedOutputs.put(output, tag.getInt("CollectedOutputCount"));
+            }
+            if (!CreateMultiOutputRules.isWithinExpected(job.expectedOutputs(), job.collectedOutputs)) {
+                throw new IllegalArgumentException("Invalid collected Create press outputs");
+            }
             job.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
             return job;
         }
@@ -1429,12 +1486,37 @@ public final class BoryaWorldData extends SavedData {
             tag.putString("ExpectedOutput", expectedOutputId);
             tag.putInt("Amount", amount);
             tag.putInt("OutputCountPerInput", outputCountPerInput);
+            ListTag outputsTag = new ListTag();
+            outputsPerInput.forEach((item, count) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Item", item);
+                entry.putInt("Amount", count);
+                outputsTag.add(entry);
+            });
+            tag.put("OutputsPerInput", outputsTag);
+            ListTag collectedTag = new ListTag();
+            collectedOutputs.forEach((item, count) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Item", item);
+                entry.putInt("Amount", count);
+                collectedTag.add(entry);
+            });
+            tag.put("CollectedOutputs", collectedTag);
             tag.putLong("CreatedAt", createdAt);
             tag.putString("Status", status);
             tag.putBoolean("SawRunning", sawRunning);
-            tag.putInt("CollectedOutputCount", collectedOutputCount);
+            tag.putInt("CollectedOutputCount", collectedOutputCount());
             tag.putString("Notice", lastNotice);
             return tag;
+        }
+
+        private boolean recordOutput(String itemId, int count) {
+            if (itemId == null || count < 1) return false;
+            Map<String, Integer> updated = CreateMultiOutputRules.addObserved(collectedOutputs, itemId, count);
+            if (updated == null || !CreateMultiOutputRules.isWithinExpected(expectedOutputs(), updated)) return false;
+            collectedOutputs.clear();
+            collectedOutputs.putAll(updated);
+            return true;
         }
 
         public long id() { return id; }
@@ -1449,7 +1531,19 @@ public final class BoryaWorldData extends SavedData {
         public int amount() { return amount; }
         public int outputCountPerInput() { return outputCountPerInput; }
         public int expectedOutputCount() { return amount * outputCountPerInput; }
-        public int collectedOutputCount() { return collectedOutputCount; }
+        public int expectedOutputTotalCount() {
+            return expectedOutputs().values().stream().mapToInt(Integer::intValue).sum();
+        }
+        public int collectedOutputCount() {
+            return collectedOutputs.values().stream().mapToInt(Integer::intValue).sum();
+        }
+        public Map<String, Integer> expectedOutputs() {
+            return CreateMultiOutputRules.scaleExpected(outputsPerInput, amount);
+        }
+        public Map<String, Integer> collectedOutputs() { return Map.copyOf(collectedOutputs); }
+        public boolean outputsComplete() {
+            return CreateMultiOutputRules.isComplete(expectedOutputs(), collectedOutputs);
+        }
         public long createdAt() { return createdAt; }
         public String status() { return status; }
         public boolean sawRunning() { return sawRunning; }
