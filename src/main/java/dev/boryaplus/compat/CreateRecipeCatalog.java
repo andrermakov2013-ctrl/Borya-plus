@@ -446,7 +446,6 @@ public final class CreateRecipeCatalog {
             if (reservedStock == null || reservedStock.values().stream().anyMatch(amount -> amount == null || amount < 0L)) {
                 return new MaterialPlan(false, "", List.of(), "Некорректный резерв материалов для цепочки Create.");
             }
-            Map<String, Long> plannedIngredientUse = new java.util.HashMap<>(reservedStock);
             List<Ingredient> materialIngredients = recipe.getIngredients();
             if (deployerApplication) {
                 if (materialIngredients.size() != 2) {
@@ -456,6 +455,9 @@ public final class CreateRecipeCatalog {
                 // Ingredient 0 is the target item. Ingredient 1 is the tool already installed in Create's Deployer.
                 materialIngredients = List.of(materialIngredients.getFirst());
             }
+
+            List<Ingredient> selectedIngredients = new ArrayList<>();
+            List<List<CreateIngredientChoiceRules.Candidate>> candidateGroups = new ArrayList<>();
             for (Ingredient ingredient : materialIngredients) {
                 if (ingredient.isEmpty()) continue;
                 ItemStack[] alternatives = ingredient.getItems();
@@ -472,15 +474,24 @@ public final class CreateRecipeCatalog {
                     candidates.add(new CreateIngredientChoiceRules.Candidate(
                             index, id.toString(), stock, required));
                 }
-                CreateIngredientChoiceRules.Candidate choice =
-                        CreateIngredientChoiceRules.choose(candidates, plannedIngredientUse);
-                if (choice == null) {
+                if (candidates.isEmpty()) {
                     return new MaterialPlan(false, holder.id().toString(), List.of(),
                             "В рецепте есть пустой или защищённый ингредиент. Автоматический заказ отменён.");
                 }
-                ItemStack selected = alternatives[choice.index()];
+                selectedIngredients.add(ingredient);
+                candidateGroups.add(candidates);
+            }
+
+            List<CreateIngredientChoiceRules.Candidate> choices =
+                    CreateIngredientChoiceRules.chooseAll(candidateGroups, reservedStock);
+            if (choices == null || choices.size() != selectedIngredients.size()) {
+                return new MaterialPlan(false, holder.id().toString(), List.of(),
+                        "Не удалось безопасно распределить варианты ингредиентов между ячейками рецепта.");
+            }
+            for (int slot = 0; slot < choices.size(); slot++) {
+                CreateIngredientChoiceRules.Candidate choice = choices.get(slot);
+                ItemStack selected = selectedIngredients.get(slot).getItems()[choice.index()];
                 int required = choice.requiredAmount();
-                plannedIngredientUse.merge(choice.itemId(), (long) required, Math::addExact);
                 needs.merge(choice.itemId(), new MaterialNeed(
                         choice.itemId(), required,
                         selected.getHoverName().getString(), choice.totalStock()),
