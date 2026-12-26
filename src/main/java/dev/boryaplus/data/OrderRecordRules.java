@@ -30,6 +30,11 @@ final class OrderRecordRules {
         return Math.max(0L, value);
     }
 
+    static boolean hasExceededGracePeriod(long dispatchedAt, long currentTime, long graceTicks) {
+        return dispatchedAt >= 0L && currentTime >= dispatchedAt
+                && currentTime - dispatchedAt >= Math.max(0L, graceTicks);
+    }
+
     static boolean acceptRestoredOrder(long id, boolean open, Set<Long> loadedIds,
                                         int storedCount, int openCount,
                                         int maxStored, int maxOpen) {
