@@ -27,4 +27,14 @@ class OrderRecordRulesTest {
         assertEquals(0, OrderRecordRules.nonNegative(-5));
         assertEquals(0L, OrderRecordRules.nonNegative(-7L));
     }
+    @Test
+    void rejectsDuplicateIdsAndCapsRestoredOpenOrders() {
+        java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
+        assertTrue(OrderRecordRules.acceptRestoredOrder(1L, true, ids, 0, 0, 64, 32));
+        assertFalse(OrderRecordRules.acceptRestoredOrder(1L, false, ids, 1, 1, 64, 32));
+        assertFalse(OrderRecordRules.acceptRestoredOrder(2L, true, ids, 1, 32, 64, 32));
+        assertTrue(OrderRecordRules.acceptRestoredOrder(2L, false, ids, 1, 32, 64, 32));
+        assertFalse(OrderRecordRules.acceptRestoredOrder(3L, false, ids, 64, 32, 64, 32));
+    }
+
 }
