@@ -1,5 +1,6 @@
 package dev.boryaplus.compat;
 
+import dev.boryaplus.data.BoryaWorldData;
 import net.donila.friend.entity.BoryaEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
@@ -39,6 +40,9 @@ public final class RailwayTransportAdapter {
     private RailwayTransportAdapter() { }
 
     public static ActionResult board(ServerPlayer player) {
+        if (player == null || !BoryaWorldData.get(player.server).canSubmitOrders(player.getUUID())) {
+            return new ActionResult(false, "У тебя нет разрешения управлять Борей в этом мире.");
+        }
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new ActionResult(false, "Для посадки на поезд нужен Create.");
         }
@@ -78,6 +82,9 @@ public final class RailwayTransportAdapter {
     }
 
     public static ActionResult leave(ServerPlayer player) {
+        if (player == null || !BoryaWorldData.get(player.server).canSubmitOrders(player.getUUID())) {
+            return new ActionResult(false, "У тебя нет разрешения управлять Борей в этом мире.");
+        }
         BoryaEntity borya = findNearbyBorya(player, false);
         if (borya == null) return new ActionResult(false, "Рядом нет Бори.");
         if (!borya.isPassenger() || !isCreateCarriage(borya.getVehicle())
