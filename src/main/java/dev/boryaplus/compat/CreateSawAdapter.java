@@ -463,8 +463,10 @@ public final class CreateSawAdapter {
         if (outputSlotLimit < 1) return null;
         long requiredSlots = 0L;
         for (ItemStack output : possibleOutputs) {
+            int effectiveStackLimit = Math.min(outputSlotLimit, output.getMaxStackSize());
+            if (effectiveStackLimit < 1) return null;
             long total = (long) output.getCount() * offered.getCount();
-            requiredSlots += (total + outputSlotLimit - 1L) / outputSlotLimit;
+            requiredSlots += (total + effectiveStackLimit - 1L) / effectiveStackLimit;
             if (requiredSlots > OUTPUT_SLOTS) return null;
         }
 
