@@ -11,6 +11,8 @@ class SophisticatedBackpackAdapterTest {
         String readValue();
     }
 
+    public interface ExtendedPublicCapabilityApi extends PublicCapabilityApi { }
+
     static final class PackagePrivateCapability implements PublicCapabilityApi {
         @Override
         public String readValue() {
@@ -30,9 +32,7 @@ class SophisticatedBackpackAdapterTest {
 
     @Test
     void resolvesInheritedPublicInterfaceMethods() throws Exception {
-        interface ExtendedApi extends PublicCapabilityApi { }
-
-        class ExtendedCapability implements ExtendedApi {
+        class ExtendedCapability implements ExtendedPublicCapabilityApi {
             @Override
             public String readValue() {
                 return "inherited";
