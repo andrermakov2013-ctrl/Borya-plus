@@ -18,6 +18,12 @@ The adapter must be based on Create's native crafter graph and state machine, no
 - Insertion can be partial: successfully inserted grid entries are removed while remaining entries stay in the `INSERTING` phase. A job must therefore track every expected output and remainder until all have been accounted for.
 - Ejecting/cancelling the chain drops its currently held grid and cell inventory contents as item entities. It is not an atomic rollback to Borya's bag.
 
+## Implementation progress
+
+- Added a pure validation helper, `CreateCrafterGridRules`, that reconstructs unique coordinates from a supplied directed crafter graph, rejects cycles/missing targets/duplicate cells, enforces the 9×9 bound, and preserves implicit empty coordinates inside the trimmed recipe rectangle.
+- Added unit tests for directional offsets, internal covered holes, outer covered cells, graph failures, duplicate coordinates, invalid cell states, and oversized layouts.
+- This helper does not discover live block entities, inspect Create's actual cover flags, insert items, or start jobs. The station remains disabled until the full adapter contract below is implemented.
+
 ## Required adapter design
 
 1. **Discover and validate the graph.** Resolve every crafter block entity in the connected chain, verify all chunks are already loaded, verify the same horizontal facing, reject cycles/disconnected or ambiguous graphs, and respect the requester's block-interaction permissions for every touched block.
