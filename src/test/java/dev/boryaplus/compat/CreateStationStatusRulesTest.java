@@ -39,6 +39,20 @@ class CreateStationStatusRulesTest {
     }
 
     @Test
+    void reportsFanCatalystAndProcessingType() {
+        assertEquals("Нет вращения", CreateStationStatusRules.fan("BlastingType", 4.0f, false));
+        assertEquals("Поток не сформирован", CreateStationStatusRules.fan("", 0.0f, true));
+        assertEquals("Поток активен, катализатор не установлен",
+                CreateStationStatusRules.fan("", 4.0f, true));
+        assertEquals("Вентилятор обжигает предметы",
+                CreateStationStatusRules.fan("BlastingType", 4.0f, true));
+        assertEquals("Вентилятор промывает предметы",
+                CreateStationStatusRules.fan("SplashingType", 4.0f, true));
+        assertEquals("Вентилятор выполняет обработку воздушным потоком",
+                CreateStationStatusRules.fan("CustomProcessingType", 4.0f, true));
+    }
+
+    @Test
     void reportsSawInputProcessingAndOutputIndependently() {
         assertEquals("Пила обрабатывает предметы (вход: 2)",
                 CreateStationStatusRules.saw(12.5f, false, 2, 0, true));
