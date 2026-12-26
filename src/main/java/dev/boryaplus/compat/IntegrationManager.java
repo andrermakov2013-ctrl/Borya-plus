@@ -129,6 +129,12 @@ public final class IntegrationManager {
                 return;
             }
         }
+        // Sophisticated Core supplies shared upgrade/storage components used
+        // by Sophisticated Backpacks. Treat those encounters as backpack
+        // integration discoveries without requiring optional API linkage.
+        if (ModCompat.SOPHISTICATED_CORE.equals(namespace)) {
+            recordEncounter(server, BACKPACKS);
+        }
     }
 
     /**
@@ -145,6 +151,9 @@ public final class IntegrationManager {
                 recordEncounter(server, definition.id());
                 return;
             }
+        }
+        if (ModCompat.SOPHISTICATED_CORE.equals(namespace)) {
+            recordEncounter(server, BACKPACKS);
         }
     }
 
