@@ -22,6 +22,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Reflection-only bridge to Create's native millstone item-handler capability. */
@@ -127,22 +128,33 @@ public final class CreateMillstoneAdapter {
             return new FeedResult(false, 0, millstonePos,
                     "Не удалось безопасно проверить рецепт мельницы (" + error.getClass().getSimpleName() + ").");
         }
-        if (output == null) {
+        if (output == null || output.countsPerInput().isEmpty()) {
             return new FeedResult(false, 0, millstonePos,
-                    "Автоподача принимает только рецепт с одним гарантированным предметным выходом без побочного предмета.");
+                    "Автоподача принимает только гарантированные предметные выходы без побочных жидкостей.");
         }
-        if (requiredOutputId != null && !requiredOutputId.equals(output.itemId())) {
+        String primaryOutputId = requiredOutputId == null
+                ? output.countsPerInput().keySet().iterator().next() : requiredOutputId;
+        if (!output.countsPerInput().containsKey(primaryOutputId)) {
             return new FeedResult(false, 0, millstonePos,
-                    "Мельница выдаёт другой предмет, чем указан в плане. Материалы не переданы.");
+                    "Мельница не выдаёт предмет, указанный в плане. Материалы не переданы.");
         }
-        long expectedTotal = (long) amount * output.count();
-        long outputCapacity = 0L;
+        int minimumSlotLimit = Integer.MAX_VALUE;
         for (int slot = 1; slot < handler.getSlots(); slot++) {
-            outputCapacity += Math.min(handler.getSlotLimit(slot), output.maxStackSize());
+            minimumSlotLimit = Math.min(minimumSlotLimit, handler.getSlotLimit(slot));
         }
-        if (expectedTotal > outputCapacity) {
+        long requiredOutputSlots = 0L;
+        for (var entry : output.countsPerInput().entrySet()) {
+            int stackLimit = Math.min(output.maxStackSizes().getOrDefault(entry.getKey(), 0), minimumSlotLimit);
+            long total = (long) amount * entry.getValue();
+            if (stackLimit < 1) {
+                requiredOutputSlots = Long.MAX_VALUE;
+                break;
+            }
+            requiredOutputSlots += (total + stackLimit - 1L) / stackLimit;
+        }
+        if (requiredOutputSlots > handler.getSlots() - 1L) {
             return new FeedResult(false, 0, millstonePos,
-                    "Для всего результата недостаточно свободной ёмкости мельницы.");
+                    "Для всех гарантированных выходов недостаточно свободных слотов мельницы.");
         }
 
         ItemStack simulatedRemainder = handler.insertItem(0, offered.copy(), true);
@@ -160,7 +172,7 @@ public final class CreateMillstoneAdapter {
         BoryaWorldData.CreateMillstoneJob job = data.addCreateMillstoneJob(
                 requester.getUUID(), dimensionId, millstonePos.getX(), millstonePos.getY(),
                 millstonePos.getZ(), BuiltInRegistries.ITEM.getKey(offered.getItem()).toString(),
-                output.itemId(), amount, output.count(), level.getGameTime());
+                primaryOutputId, amount, output.countsPerInput(), level.getGameTime());
         if (job == null) {
             return new FeedResult(false, 0, millstonePos,
                     "Не удалось зарегистрировать задание. Предметы не переданы.");
@@ -217,19 +229,34 @@ public final class CreateMillstoneAdapter {
                 continue;
             }
 
+            Map<String, Integer> observedOutputs = new java.util.LinkedHashMap<>();
             int outputCount = 0;
             boolean unexpectedOutput = false;
             for (int slot = 1; slot < handler.getSlots(); slot++) {
                 ItemStack stack = handler.getStackInSlot(slot);
                 if (stack.isEmpty()) continue;
                 String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-                if (!job.outputItemId().equals(itemId)) {
+                Map<String, Integer> updated = dev.boryaplus.data.CreateMultiOutputRules.addObserved(
+                        observedOutputs, itemId, stack.getCount());
+                if (updated == null) {
                     unexpectedOutput = true;
                     break;
                 }
+                observedOutputs = updated;
                 outputCount += stack.getCount();
             }
-            if (unexpectedOutput || outputCount + job.collectedOutputCount() > job.expectedOutputCount()) {
+            Map<String, Integer> allObservedOutputs = new java.util.LinkedHashMap<>(job.collectedOutputs());
+            for (var entry : observedOutputs.entrySet()) {
+                Map<String, Integer> updated = dev.boryaplus.data.CreateMultiOutputRules.addObserved(
+                        allObservedOutputs, entry.getKey(), entry.getValue());
+                if (updated == null) {
+                    unexpectedOutput = true;
+                    break;
+                }
+                allObservedOutputs = updated;
+            }
+            if (unexpectedOutput || !dev.boryaplus.data.CreateMultiOutputRules.isWithinExpected(
+                    job.expectedOutputs(), allObservedOutputs)) {
                 flagJob(server, data, job, borya,
                         "В выходных слотах мельницы найден посторонний или лишний результат. Автосбор остановлен.");
                 continue;
@@ -251,10 +278,13 @@ public final class CreateMillstoneAdapter {
                     && borya.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
             if (boryaNearby && outputCount > 0) {
                 for (int slot = 1; slot < handler.getSlots(); slot++) {
-                    int remainingExpected = Math.max(0, job.expectedOutputCount() - job.collectedOutputCount());
-                    if (remainingExpected <= 0) break;
                     ItemStack stack = handler.getStackInSlot(slot);
                     if (stack.isEmpty()) continue;
+                    String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                    int expectedForItem = job.expectedOutputs().getOrDefault(itemId, 0);
+                    int alreadyCollected = job.collectedOutputs().getOrDefault(itemId, 0);
+                    int remainingExpected = Math.max(0, expectedForItem - alreadyCollected);
+                    if (remainingExpected <= 0) continue;
                     int desired = Math.min(stack.getCount(), remainingExpected);
                     int fit = CreateRecipeCatalog.insertIntoBoryaBag(borya, stack, desired, true);
                     if (fit <= 0) {
@@ -267,7 +297,7 @@ public final class CreateMillstoneAdapter {
                     ItemStack extracted = handler.extractItem(slot, fit, false);
                     if (extracted.isEmpty()) continue;
                     int inserted = CreateRecipeCatalog.insertIntoBoryaBag(borya, extracted, extracted.getCount(), false);
-                    if (inserted > 0) data.recordCreateMillstoneOutputCollected(job.id(), inserted);
+                    if (inserted > 0) data.recordCreateMillstoneOutputCollected(job.id(), itemId, inserted);
                     if (inserted < extracted.getCount()) {
                         ItemStack remainder = extracted.copy();
                         remainder.shrink(inserted);
@@ -282,7 +312,7 @@ public final class CreateMillstoneAdapter {
             }
 
             if (input.isEmpty() && state.timer() <= 0
-                    && job.collectedOutputCount() >= job.expectedOutputCount()) {
+                    && job.outputsComplete()) {
                 if (data.completeCreateMillstoneJob(job.id())) {
                     IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
                     long completedPlanId = data.completeCreateProductionPlanForMillstoneJob(job.id());
@@ -301,7 +331,7 @@ public final class CreateMillstoneAdapter {
                     if (boryaNearby) borya.bubble().сказать("Забрал готовый результат из мельницы.");
                 }
             } else if (input.isEmpty() && state.timer() <= 0
-                    && outputCount + job.collectedOutputCount() < job.expectedOutputCount()
+                    && outputCount + job.collectedOutputCount() < job.expectedOutputTotalCount()
                     && level.getGameTime() - job.createdAt() >= 600L) {
                 flagJob(server, data, job, borya,
                         "Вход мельницы исчез, но ожидаемый результат не найден полностью. Проверь выходные слоты.");
@@ -366,19 +396,28 @@ public final class CreateMillstoneAdapter {
         Object rawFluids = recipe.getClass().getMethod("getFluidIngredients").invoke(recipe);
         if (rawFluids instanceof Collection<?> fluids && !fluids.isEmpty()) return null;
         Object rawResults = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
-        if (!(rawResults instanceof List<?> results) || results.size() != 1) return null;
-        Object processingOutput = results.getFirst();
-        float chance = ((Number) processingOutput.getClass().getMethod("getChance")
-                .invoke(processingOutput)).floatValue();
-        if (chance < 1.0f) return null;
-        ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack").invoke(processingOutput);
-        if (output.isEmpty() || !input.getCraftingRemainingItem().isEmpty()
-                || BuiltInRegistries.ITEM.getKey(output.getItem()) == null
-                || BuiltInRegistries.ITEM.getKey(output.getItem()).equals(BuiltInRegistries.ITEM.getKey(input.getItem()))) {
-            return null;
+        if (!(rawResults instanceof List<?> results) || results.isEmpty() || results.size() > 9) return null;
+        if (!input.getCraftingRemainingItem().isEmpty()) return null;
+        Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        Map<String, Integer> maxStackSizes = new java.util.LinkedHashMap<>();
+        for (Object processingOutput : results) {
+            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                    .invoke(processingOutput)).floatValue();
+            if (!Float.isFinite(chance) || chance < 1.0f) return null;
+            ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack").invoke(processingOutput);
+            ResourceLocation outputId = output.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(output.getItem());
+            if (outputId == null || outputId.equals(BuiltInRegistries.ITEM.getKey(input.getItem()))
+                    || output.getCount() < 1 || output.getCount() > 64) return null;
+            try {
+                counts.merge(outputId.toString(), output.getCount(), Math::addExact);
+            } catch (ArithmeticException overflow) {
+                return null;
+            }
+            maxStackSizes.put(outputId.toString(), output.getMaxStackSize());
         }
-        return new MillingOutput(BuiltInRegistries.ITEM.getKey(output.getItem()).toString(),
-                output.getCount(), output.getMaxStackSize());
+        if (counts.isEmpty() || counts.size() > 9
+                || counts.values().stream().anyMatch(count -> count < 1 || count > 64)) return null;
+        return new MillingOutput(Map.copyOf(counts), Map.copyOf(maxStackSizes));
     }
 
     private static boolean isMillstoneRunning(Object blockEntity) {
@@ -420,7 +459,12 @@ public final class CreateMillstoneAdapter {
         return nearest;
     }
 
-    private record MillingOutput(String itemId, int count, int maxStackSize) {
+    private record MillingOutput(Map<String, Integer> countsPerInput,
+                                 Map<String, Integer> maxStackSizes) {
+        private MillingOutput {
+            countsPerInput = Map.copyOf(countsPerInput);
+            maxStackSizes = Map.copyOf(maxStackSizes);
+        }
     }
 
     public record FeedResult(boolean success, int inserted, BlockPos millstonePos, String message, long jobId) {
