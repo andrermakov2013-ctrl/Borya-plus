@@ -982,13 +982,13 @@ public final class BoryaWorldData extends SavedData {
                 : CreateMultiOutputRules.scaleExpected(normalized, amount);
         long totalExpected = expected == null ? Long.MAX_VALUE
                 : expected.values().stream().mapToLong(Integer::longValue).sum();
-        if (requesterId == null || ResourceLocation.tryParse(dimensionId) == null
-                || ResourceLocation.tryParse(inputItemId) == null
-                || ResourceLocation.tryParse(primaryOutputItemId) == null
+        if (requesterId == null || dimensionId == null || ResourceLocation.tryParse(dimensionId) == null
+                || inputItemId == null || ResourceLocation.tryParse(inputItemId) == null
+                || primaryOutputItemId == null || ResourceLocation.tryParse(primaryOutputItemId) == null
                 || amount < 1 || amount > 64 || normalized == null || normalized.isEmpty()
                 || normalized.size() > 9 || !normalized.containsKey(primaryOutputItemId)
                 || normalized.entrySet().stream().anyMatch(entry ->
-                ResourceLocation.tryParse(entry.getKey()) == null
+                entry.getKey() == null || ResourceLocation.tryParse(entry.getKey()) == null
                         || entry.getValue() == null || entry.getValue() < 1 || entry.getValue() > 64)
                 || expected == null || totalExpected > 4096L
                 || !canAddCreateMillstoneJobs(1)) return null;
