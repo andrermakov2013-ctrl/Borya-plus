@@ -1,0 +1,30 @@
+package dev.boryaplus.data;
+
+/** Validation and bounds shared by persistent helper-order records. */
+final class OrderRecordRules {
+    private OrderRecordRules() {
+    }
+
+    static String normalizeStatus(String status) {
+        return switch (status == null ? "" : status) {
+            case "PENDING", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED", "NEEDS_ATTENTION" -> status;
+            default -> "PENDING";
+        };
+    }
+
+    static boolean isValidDescription(String description, int maxLength) {
+        return description != null && !description.isBlank() && description.length() <= maxLength;
+    }
+
+    static int clampProgress(int progress) {
+        return Math.max(0, Math.min(100, progress));
+    }
+
+    static int nonNegative(int value) {
+        return Math.max(0, value);
+    }
+
+    static long nonNegative(long value) {
+        return Math.max(0L, value);
+    }
+}
