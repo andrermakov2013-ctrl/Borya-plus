@@ -68,7 +68,7 @@ public final class AeronauticsTransportAdapter {
                     player.server, IntegrationManager.AERONAUTICS, "assembly", 5
             );
             ACTIVE_FLIGHTS.put(borya.getUUID(), new FlightSession(
-                    borya.getUUID(), level.dimension(), borya.position()
+                    borya.getUUID(), level.dimension(), vehicle.getUUID(), borya.position()
             ));
             return new ActionResult(true, "Боря занял пассажирское место на воздушной конструкции Aeronautics.");
         }
@@ -126,7 +126,8 @@ public final class AeronauticsTransportAdapter {
                 && loadedBorya.isPassenger() && isAircraft(loadedBorya.getVehicle())
                 && hasSeatMapping(loadedBorya.getVehicle(), loadedBorya.getUUID())) {
             ACTIVE_FLIGHTS.putIfAbsent(loadedBorya.getUUID(), new FlightSession(
-                    loadedBorya.getUUID(), loadedLevel.dimension(), loadedBorya.position()));
+                    loadedBorya.getUUID(), loadedLevel.dimension(),
+                    loadedBorya.getVehicle().getUUID(), loadedBorya.position()));
         }
 
         Iterator<FlightSession> iterator = ACTIVE_FLIGHTS.values().iterator();
@@ -141,6 +142,7 @@ public final class AeronauticsTransportAdapter {
             Entity entity = level.getEntity(flight.boryaId);
             if (!(entity instanceof BoryaEntity borya) || !borya.isAlive()
                     || !borya.isPassenger() || !isAircraft(borya.getVehicle())
+                    || !ride.vehicleId.equals(borya.getVehicle().getUUID())
                     || !hasSeatMapping(borya.getVehicle(), borya.getUUID())) {
                 iterator.remove();
                 continue;
@@ -245,12 +247,14 @@ public final class AeronauticsTransportAdapter {
     private static final class FlightSession {
         private final UUID boryaId;
         private final ResourceKey<Level> dimension;
+        private final UUID vehicleId;
         private Vec3 lastPosition;
         private double distance;
 
-        private FlightSession(UUID boryaId, ResourceKey<Level> dimension, Vec3 lastPosition) {
+        private FlightSession(UUID boryaId, ResourceKey<Level> dimension, UUID vehicleId, Vec3 lastPosition) {
             this.boryaId = boryaId;
             this.dimension = dimension;
+            this.vehicleId = vehicleId;
             this.lastPosition = lastPosition;
         }
     }
