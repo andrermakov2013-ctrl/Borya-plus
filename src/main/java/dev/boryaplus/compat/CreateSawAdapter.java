@@ -14,6 +14,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -125,13 +129,14 @@ public final class CreateSawAdapter {
 
         ItemStack offered = stored.copyWithCount(amount);
         String inputItemId = BuiltInRegistries.ITEM.getKey(offered.getItem()).toString();
-        String recipeId;
+        SawRecipePreview preview;
         try {
-            recipeId = previewUniqueRecipe(saw, inventory, offered);
+            preview = previewUniqueRecipe(level, inventory, offered);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new FeedResult(false, 0, sawPos,
                     "Не удалось безопасно проверить рецепт пилы (" + error.getClass().getSimpleName() + ").");
         }
+        String recipeId = preview == null ? null : preview.recipeId();
         if (recipeId == null || (requiredRecipeId != null && !requiredRecipeId.equals(recipeId))) {
             return new FeedResult(false, 0, sawPos,
                     "Для предмета не найден один однозначный рецепт пилы. Материалы не переданы.");
@@ -390,22 +395,82 @@ public final class CreateSawAdapter {
         }
     }
 
-    private static String previewUniqueRecipe(
-            Object saw, IItemHandlerModifiable inventory, ItemStack offered
+    /**
+     * Resolves the exact saw recipe without mutating its live processing inventory.
+     * ProcessingInventory.setStackInSlot invokes the saw's start callback, so a
+     * temporary insertion into the real block entity can start an unintended cycle.
+     */
+    private static SawRecipePreview previewUniqueRecipe(
+            ServerLevel level, IItemHandlerModifiable inventory, ItemStack offered
     ) throws ReflectiveOperationException {
-        Method getRecipes = saw.getClass().getDeclaredMethod("getRecipes");
-        getRecipes.setAccessible(true);
-        inventory.setStackInSlot(0, offered.copy());
-        try {
-            Object value = getRecipes.invoke(saw);
-            if (!(value instanceof List<?> recipes) || recipes.size() != 1) return null;
-            Object holder = recipes.getFirst();
-            Object id = holder.getClass().getMethod("id").invoke(holder);
-            return id == null ? null : id.toString();
-        } finally {
-            inventory.setStackInSlot(0, ItemStack.EMPTY);
+        ClassLoader loader = CreateSawAdapter.class.getClassLoader();
+        Class<?> allTypesClass = Class.forName("com.simibubi.create.AllRecipeTypes", false, loader);
+        Object cuttingInfo = allTypesClass.getField("CUTTING").get(null);
+        Object cuttingType = allTypesClass.getMethod("getType").invoke(cuttingInfo);
+        Method getAllRecipes = RecipeManager.class.getMethod("getAllRecipesFor", RecipeType.class);
+        Object rawCutting = getAllRecipes.invoke(level.getRecipeManager(), cuttingType);
+        if (!(rawCutting instanceof List<?> cuttingRecipes)) return null;
+
+        List<RecipeHolder<?>> matches = new java.util.ArrayList<>();
+        for (Object rawHolder : cuttingRecipes) {
+            if (!(rawHolder instanceof RecipeHolder<?> holder)
+                    || !(holder.value() instanceof Recipe<?> recipe)
+                    || recipe.getIngredients().isEmpty()
+                    || !recipe.getIngredients().getFirst().test(offered)) continue;
+            matches.add(holder);
         }
+
+        // If Create is configured to allow stonecutting on the saw, those recipes
+        // compete with CuttingRecipe candidates. Treat any ambiguity as unsafe.
+        Object rawStonecutting = getAllRecipes.invoke(level.getRecipeManager(), RecipeType.STONECUTTING);
+        if (rawStonecutting instanceof List<?> stonecuttingRecipes) {
+            for (Object rawHolder : stonecuttingRecipes) {
+                if (!(rawHolder instanceof RecipeHolder<?> holder)
+                        || !(holder.value() instanceof Recipe<?> recipe)
+                        || recipe.getIngredients().isEmpty()
+                        || !recipe.getIngredients().getFirst().test(offered)) continue;
+                matches.add(holder);
+            }
+        }
+        if (matches.size() != 1) return null;
+
+        RecipeHolder<?> selected = matches.getFirst();
+        Recipe<?> recipe = selected.value();
+        List<ItemStack> possibleOutputs = new java.util.ArrayList<>();
+        if ("com.simibubi.create.content.kinetics.saw.CuttingRecipe".equals(
+                recipe.getClass().getName())) {
+            Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
+            if (!(rawOutputs instanceof List<?> outputs) || outputs.isEmpty()) return null;
+            for (Object processingOutput : outputs) {
+                float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                        .invoke(processingOutput)).floatValue();
+                ItemStack stack = (ItemStack) processingOutput.getClass().getMethod("getStack")
+                        .invoke(processingOutput);
+                if (!Float.isFinite(chance) || chance < 0.0f || chance > 1.0f
+                        || stack.isEmpty() || stack.getCount() < 1) return null;
+                if (chance > 0.0f) possibleOutputs.add(stack.copy());
+            }
+        } else {
+            ItemStack result = recipe.getResultItem(level.registryAccess());
+            if (!result.isEmpty()) possibleOutputs.add(result.copy());
+        }
+
+        ItemStack remainder = offered.getCraftingRemainingItem();
+        if (!remainder.isEmpty()) possibleOutputs.add(remainder.copy());
+        if (possibleOutputs.isEmpty()) return null;
+
+        int outputSlotLimit = inventory.getSlotLimit(1);
+        if (outputSlotLimit < 1) return null;
+        long requiredSlots = 0L;
+        for (ItemStack output : possibleOutputs) {
+            long total = (long) output.getCount() * offered.getCount();
+            requiredSlots += (total + outputSlotLimit - 1L) / outputSlotLimit;
+            if (requiredSlots > OUTPUT_SLOTS) return null;
+        }
+
+        return new SawRecipePreview(selected.id().toString(), (int) requiredSlots);
     }
+
 
     private static BlockPos findNearestSaw(ServerLevel level, BlockPos center, ServerPlayer requester) {
         BlockPos nearest = null;
@@ -446,6 +511,8 @@ public final class CreateSawAdapter {
             return false;
         }
     }
+
+    private record SawRecipePreview(String recipeId, int maximumOutputSlots) { }
 
     private record SawState(boolean valid, float speed, float remainingTime,
                             boolean appliedRecipe, IItemHandlerModifiable inventory) {
