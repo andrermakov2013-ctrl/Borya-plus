@@ -81,8 +81,10 @@ class CreateCrafterRecipeMatchRulesTest {
                         "c", new CreateCrafterGridRules.Cell(0, 0),
                         "d", new CreateCrafterGridRules.Cell(1, 0)),
                 Set.of());
-        assertEquals(1, symmetric.size());
-        assertFalse(symmetric.getFirst().mirrored());
+        // The physical set is identical, but cell-to-crafter mappings differ.
+        // Keep both candidates so the matcher can reject ambiguity rather than
+        // silently choose a potentially wrong ingredient orientation.
+        assertEquals(2, symmetric.size());
     }
 
     @Test
