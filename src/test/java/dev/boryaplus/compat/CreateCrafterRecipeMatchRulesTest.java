@@ -60,6 +60,32 @@ class CreateCrafterRecipeMatchRulesTest {
     }
 
     @Test
+    void doesNotTreatEquivalentMirroredMappingsAsAmbiguous() {
+        var singleCell = CreateCrafterRecipeMatchRules.findPlacements(
+                1, 1, true,
+                List.of(new CreateCrafterRecipeMatchRules.Cell(0, 0)),
+                Map.of("only", new CreateCrafterGridRules.Cell(0, 0)),
+                Set.of());
+        assertEquals(1, singleCell.size());
+        assertFalse(singleCell.getFirst().mirrored());
+
+        var symmetric = CreateCrafterRecipeMatchRules.findPlacements(
+                2, 2, true,
+                List.of(new CreateCrafterRecipeMatchRules.Cell(0, 0),
+                        new CreateCrafterRecipeMatchRules.Cell(1, 0),
+                        new CreateCrafterRecipeMatchRules.Cell(0, 1),
+                        new CreateCrafterRecipeMatchRules.Cell(1, 1)),
+                Map.of(
+                        "a", new CreateCrafterGridRules.Cell(0, 1),
+                        "b", new CreateCrafterGridRules.Cell(1, 1),
+                        "c", new CreateCrafterGridRules.Cell(0, 0),
+                        "d", new CreateCrafterGridRules.Cell(1, 0)),
+                Set.of());
+        assertEquals(1, symmetric.size());
+        assertFalse(symmetric.getFirst().mirrored());
+    }
+
+    @Test
     void validatesExistingStacksAgainstTheMappedIngredientAlternatives() {
         var placements = CreateCrafterRecipeMatchRules.findPlacements(
                 2, 1, false,
