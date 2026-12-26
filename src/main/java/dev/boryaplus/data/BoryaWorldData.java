@@ -889,26 +889,46 @@ public final class BoryaWorldData extends SavedData {
                                              int x, int y, int z, String inputItemId,
                                              String outputItemId, int amount,
                                              int outputCountPerInput, long createdAt) {
+        if (outputItemId == null || outputCountPerInput < 1 || outputCountPerInput > 64) return null;
         return addCreateMixerJob(requesterId, dimensionId, x, y, z,
                 List.of(new CreateMixerIngredient(inputItemId, amount)), outputItemId,
-                amount, outputCountPerInput, createdAt);
+                amount, Map.of(outputItemId, outputCountPerInput), createdAt);
     }
 
     public CreateMixerJob addCreateMixerJob(UUID requesterId, String dimensionId,
                                              int x, int y, int z, List<CreateMixerIngredient> ingredients,
                                              String outputItemId, int batches,
                                              int outputCountPerInput, long createdAt) {
-        if (requesterId == null || ResourceLocation.tryParse(dimensionId) == null
+        if (outputItemId == null || outputCountPerInput < 1 || outputCountPerInput > 64) return null;
+        return addCreateMixerJob(requesterId, dimensionId, x, y, z, ingredients, outputItemId,
+                batches, Map.of(outputItemId, outputCountPerInput), createdAt);
+    }
+
+    public CreateMixerJob addCreateMixerJob(UUID requesterId, String dimensionId,
+                                             int x, int y, int z, List<CreateMixerIngredient> ingredients,
+                                             String primaryOutputId, int batches,
+                                             Map<String, Integer> outputsPerBatch, long createdAt) {
+        Map<String, Integer> normalized = outputsPerBatch == null
+                ? null : new LinkedHashMap<>(outputsPerBatch);
+        Map<String, Integer> expected = normalized == null ? null
+                : CreateMultiOutputRules.scaleExpected(normalized, batches);
+        long totalExpected = expected == null ? Long.MAX_VALUE
+                : expected.values().stream().mapToLong(Integer::longValue).sum();
+        if (requesterId == null || dimensionId == null || ResourceLocation.tryParse(dimensionId) == null
                 || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
-                || ingredients.stream().anyMatch(ingredient -> ingredient == null
-                || ingredient.amount() < batches)
-                || ResourceLocation.tryParse(outputItemId) == null
-                || batches < 1 || batches > 64 || outputCountPerInput < 1 || outputCountPerInput > 64
-                || (long) batches * outputCountPerInput > 4096L || !canAddCreateMixerJobs(1)) return null;
+                || batches < 1 || batches > 64
+                || ingredients.stream().anyMatch(ingredient -> ingredient == null || ingredient.amount() < batches)
+                || primaryOutputId == null || ResourceLocation.tryParse(primaryOutputId) == null
+                || normalized == null || normalized.isEmpty() || normalized.size() > 9
+                || !normalized.containsKey(primaryOutputId)
+                || normalized.entrySet().stream().anyMatch(entry ->
+                entry.getKey() == null || ResourceLocation.tryParse(entry.getKey()) == null
+                        || entry.getValue() == null || entry.getValue() < 1 || entry.getValue() > 64)
+                || expected == null || totalExpected > 4096L || !canAddCreateMixerJobs(1)) return null;
         if (createMixerJobs.size() >= MAX_STORED_ORDERS) createMixerJobs.removeIf(job -> !job.isOpen());
         if (!OrderRecordRules.isAllocatableId(nextCreateMixerJobId)) return null;
         CreateMixerJob job = new CreateMixerJob(nextCreateMixerJobId++, requesterId, dimensionId,
-                x, y, z, List.copyOf(ingredients), outputItemId, batches, outputCountPerInput,
+                x, y, z, List.copyOf(ingredients), primaryOutputId, batches, normalized,
                 Math.max(0L, createdAt), "PENDING");
         createMixerJobs.add(job);
         setDirty();
@@ -919,9 +939,8 @@ public final class BoryaWorldData extends SavedData {
 
     public boolean updateCreateMixerJobAmount(long jobId, int amount) {
         CreateMixerJob job = findCreateMixerJob(jobId);
-        if (job == null || !job.isOpen() || amount < 1 || amount > job.amount) return false;
+        if (job == null || !job.isOpen() || !job.canSetAmount(amount)) return false;
         job.amount = amount;
-        job.collectedOutputCount = Math.min(job.collectedOutputCount, job.expectedOutputCount());
         setDirty();
         return true;
     }
@@ -953,18 +972,19 @@ public final class BoryaWorldData extends SavedData {
 
     public boolean recordCreateMixerOutputCollected(long jobId, int amount) {
         CreateMixerJob job = findCreateMixerJob(jobId);
-        if (job == null || !job.isOpen() || amount < 1) return false;
-        int updated = Math.min(job.expectedOutputCount(), job.collectedOutputCount + amount);
-        if (updated == job.collectedOutputCount) return false;
-        job.collectedOutputCount = updated;
+        return job != null && recordCreateMixerOutputCollected(jobId, job.outputItemId(), amount);
+    }
+
+    public boolean recordCreateMixerOutputCollected(long jobId, String itemId, int amount) {
+        CreateMixerJob job = findCreateMixerJob(jobId);
+        if (job == null || !job.isOpen() || !job.recordOutput(itemId, amount)) return false;
         setDirty();
         return true;
     }
 
     public boolean completeCreateMixerJob(long jobId) {
         CreateMixerJob job = findCreateMixerJob(jobId);
-        if (job == null || !job.isOpen()
-                || job.collectedOutputCount() != job.expectedOutputCount()) return false;
+        if (job == null || !job.isOpen() || !job.outputsComplete()) return false;
         job.status = "COMPLETED"; job.lastNotice = ""; setDirty(); return true;
     }
 
@@ -1583,11 +1603,12 @@ public final class BoryaWorldData extends SavedData {
         private final String inputItemId;
         private final List<CreateMixerIngredient> ingredients;
         private final String outputItemId;
+        private final Map<String, Integer> outputsPerBatch;
+        private final Map<String, Integer> collectedOutputs = new LinkedHashMap<>();
         private int amount;
         private final int outputCountPerInput;
         private final long createdAt;
         private String status;
-        private int collectedOutputCount;
         private String lastNotice = "";
 
         private CreateMixerJob(long id, UUID requesterId, String dimensionId, int x, int y, int z,
@@ -1595,12 +1616,12 @@ public final class BoryaWorldData extends SavedData {
                                int outputCountPerInput, long createdAt, String status) {
             this(id, requesterId, dimensionId, x, y, z,
                     List.of(new CreateMixerIngredient(inputItemId, amount)), outputItemId,
-                    amount, outputCountPerInput, createdAt, status);
+                    amount, Map.of(outputItemId, outputCountPerInput), createdAt, status);
         }
 
         private CreateMixerJob(long id, UUID requesterId, String dimensionId, int x, int y, int z,
                                List<CreateMixerIngredient> ingredients, String outputItemId, int batches,
-                               int outputCountPerInput, long createdAt, String status) {
+                               Map<String, Integer> outputsPerBatch, long createdAt, String status) {
             this.id = Math.max(1L, id);
             this.requesterId = requesterId;
             this.dimensionId = dimensionId;
@@ -1608,8 +1629,9 @@ public final class BoryaWorldData extends SavedData {
             this.ingredients = List.copyOf(ingredients);
             this.inputItemId = this.ingredients.getFirst().itemId();
             this.outputItemId = outputItemId;
+            this.outputsPerBatch = Map.copyOf(outputsPerBatch);
             this.amount = Math.max(1, Math.min(64, batches));
-            this.outputCountPerInput = Math.max(1, Math.min(64, outputCountPerInput));
+            this.outputCountPerInput = this.outputsPerBatch.getOrDefault(outputItemId, 0);
             this.createdAt = Math.max(0L, createdAt);
             this.status = OrderRecordRules.normalizeCreateProcessingStatus(status);
         }
@@ -1626,17 +1648,41 @@ public final class BoryaWorldData extends SavedData {
             }
             // Older worlds stored only InputItem/Amount. Preserve those active jobs.
             if (ingredients.isEmpty()) ingredients.add(new CreateMixerIngredient(tag.getString("InputItem"), amount));
+            Map<String, Integer> outputsPerBatch = new LinkedHashMap<>();
+            ListTag outputsTag = tag.getList("OutputsPerBatch", Tag.TAG_COMPOUND);
+            for (int i = 0; i < outputsTag.size() && outputsPerBatch.size() < 9; i++) {
+                CompoundTag entry = outputsTag.getCompound(i);
+                outputsPerBatch.put(entry.getString("Item"), entry.getInt("Amount"));
+            }
+            if (outputsPerBatch.isEmpty()) outputsPerBatch.put(output, outputCount);
+            Map<String, Integer> expected = CreateMultiOutputRules.scaleExpected(outputsPerBatch, amount);
+            long totalExpected = expected == null ? Long.MAX_VALUE
+                    : expected.values().stream().mapToLong(Integer::longValue).sum();
             if (ResourceLocation.tryParse(dimension) == null || ResourceLocation.tryParse(output) == null
-                    || amount < 1 || amount > 64 || outputCount < 1 || outputCount > 64
-                    || ingredients.size() > 9 || ingredients.stream().anyMatch(ingredient -> ingredient.amount() < amount)
-                    || (long) amount * outputCount > 4096L)
+                    || amount < 1 || amount > 64 || ingredients.size() > 9
+                    || ingredients.stream().anyMatch(ingredient -> ingredient.amount() < amount)
+                    || outputsPerBatch.isEmpty() || outputsPerBatch.size() > 9
+                    || !outputsPerBatch.containsKey(output)
+                    || outputsPerBatch.entrySet().stream().anyMatch(entry ->
+                    entry.getKey().isBlank() || ResourceLocation.tryParse(entry.getKey()) == null
+                            || entry.getValue() < 1 || entry.getValue() > 64)
+                    || expected == null || totalExpected > 4096L)
                 throw new IllegalArgumentException("Invalid Create mixer job");
             long id = tag.getLong("Id");
             if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create mixer job ID");
             CreateMixerJob job = new CreateMixerJob(id, requester, dimension,
                     tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), ingredients, output,
-                    amount, outputCount, tag.getLong("CreatedAt"), tag.getString("Status"));
-            job.collectedOutputCount = Math.max(0, Math.min(job.expectedOutputCount(), tag.getInt("CollectedOutputCount")));
+                    amount, outputsPerBatch, tag.getLong("CreatedAt"), tag.getString("Status"));
+            ListTag collectedTag = tag.getList("CollectedOutputs", Tag.TAG_COMPOUND);
+            for (int i = 0; i < collectedTag.size() && job.collectedOutputs.size() < 9; i++) {
+                CompoundTag entry = collectedTag.getCompound(i);
+                job.collectedOutputs.put(entry.getString("Item"), entry.getInt("Amount"));
+            }
+            if (job.collectedOutputs.isEmpty() && tag.getInt("CollectedOutputCount") > 0) {
+                job.collectedOutputs.put(output, tag.getInt("CollectedOutputCount"));
+            }
+            if (!CreateMultiOutputRules.isWithinExpected(job.expectedOutputs(), job.collectedOutputs))
+                throw new IllegalArgumentException("Invalid collected Create mixer outputs");
             job.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
             return job;
         }
@@ -1655,9 +1701,40 @@ public final class BoryaWorldData extends SavedData {
                 ingredientList.add(entry);
             }
             tag.put("Ingredients", ingredientList);
+            ListTag outputsTag = new ListTag();
+            outputsPerBatch.forEach((item, count) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Item", item);
+                entry.putInt("Amount", count);
+                outputsTag.add(entry);
+            });
+            tag.put("OutputsPerBatch", outputsTag);
+            ListTag collectedTag = new ListTag();
+            collectedOutputs.forEach((item, count) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Item", item);
+                entry.putInt("Amount", count);
+                collectedTag.add(entry);
+            });
+            tag.put("CollectedOutputs", collectedTag);
             tag.putLong("CreatedAt", createdAt); tag.putString("Status", status);
-            tag.putInt("CollectedOutputCount", collectedOutputCount); tag.putString("Notice", lastNotice);
+            tag.putInt("CollectedOutputCount", collectedOutputCount()); tag.putString("Notice", lastNotice);
             return tag;
+        }
+
+        private boolean canSetAmount(int newAmount) {
+            if (newAmount < 1 || newAmount > amount) return false;
+            Map<String, Integer> expected = CreateMultiOutputRules.scaleExpected(outputsPerBatch, newAmount);
+            return expected != null && CreateMultiOutputRules.isWithinExpected(expected, collectedOutputs);
+        }
+
+        private boolean recordOutput(String itemId, int count) {
+            if (itemId == null || count < 1) return false;
+            Map<String, Integer> updated = CreateMultiOutputRules.addObserved(collectedOutputs, itemId, count);
+            if (updated == null || !CreateMultiOutputRules.isWithinExpected(expectedOutputs(), updated)) return false;
+            collectedOutputs.clear();
+            collectedOutputs.putAll(updated);
+            return true;
         }
 
         public long id() { return id; } public UUID requesterId() { return requesterId; }
@@ -1668,7 +1745,19 @@ public final class BoryaWorldData extends SavedData {
         public String outputItemId() { return outputItemId; }
         public int amount() { return amount; } public int outputCountPerInput() { return outputCountPerInput; }
         public int expectedOutputCount() { return amount * outputCountPerInput; }
-        public int collectedOutputCount() { return collectedOutputCount; }
+        public int expectedOutputTotalCount() {
+            return expectedOutputs().values().stream().mapToInt(Integer::intValue).sum();
+        }
+        public int collectedOutputCount() {
+            return collectedOutputs.values().stream().mapToInt(Integer::intValue).sum();
+        }
+        public Map<String, Integer> expectedOutputs() {
+            return CreateMultiOutputRules.scaleExpected(outputsPerBatch, amount);
+        }
+        public Map<String, Integer> collectedOutputs() { return Map.copyOf(collectedOutputs); }
+        public boolean outputsComplete() {
+            return CreateMultiOutputRules.isComplete(expectedOutputs(), collectedOutputs);
+        }
         public long createdAt() { return createdAt; } public String status() { return status; }
         public String lastNotice() { return lastNotice; }
         public boolean isOpen() { return "PENDING".equals(status) || "RUNNING".equals(status); }
