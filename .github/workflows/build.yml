@@ -31,6 +31,25 @@ jobs:
       - name: Build mod
         run: gradle build
 
+      - name: Smoke-test dedicated server without optional mods
+        shell: bash
+        run: |
+          mkdir -p run-server
+          printf 'eula=true\\n' > run-server/eula.txt
+          set +e
+          timeout --signal=TERM --kill-after=15s 180s gradle runServer --no-daemon > server-smoke.log 2>&1
+          status=$?
+          set -e
+          if [[ "$status" -ne 0 && "$status" -ne 124 && "$status" -ne 137 ]]; then
+            cat server-smoke.log
+            exit "$status"
+          fi
+          if ! grep -Fq "Done (" server-smoke.log; then
+            cat server-smoke.log
+            echo "Minecraft dedicated server did not reach the ready state."
+            exit 1
+          fi
+
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
