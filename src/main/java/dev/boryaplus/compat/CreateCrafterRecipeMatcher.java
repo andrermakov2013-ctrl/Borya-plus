@@ -108,20 +108,30 @@ final class CreateCrafterRecipeMatcher {
         Set<String> ingredientCrafterIds = new HashSet<>(placement.ingredientCrafters().values());
         Set<String> requiredCovers = new HashSet<>(discovery.layout().physicalCoordinates().keySet());
         requiredCovers.removeAll(ingredientCrafterIds);
-        return new MatchResult(true, "", placement, requiredCovers);
+        Set<String> requiredUncovers = new HashSet<>(ingredientCrafterIds);
+        requiredUncovers.retainAll(discovery.coveredCrafterIds());
+        Set<String> missingIngredients = new HashSet<>(ingredientCrafterIds);
+        missingIngredients.removeAll(discovery.occupiedStacks().keySet());
+        return new MatchResult(true, "", placement, requiredCovers, requiredUncovers, missingIngredients);
     }
 
     record MatchResult(boolean valid, String reason,
                        CreateCrafterRecipeMatchRules.Placement placement,
-                       Set<String> requiredCoverCrafterIds) {
+                       Set<String> requiredCoverCrafterIds,
+                       Set<String> requiredUncoverCrafterIds,
+                       Set<String> missingIngredientCrafterIds) {
         MatchResult {
             reason = reason == null ? "" : reason;
             requiredCoverCrafterIds = requiredCoverCrafterIds == null
                     ? Set.of() : Set.copyOf(requiredCoverCrafterIds);
+            requiredUncoverCrafterIds = requiredUncoverCrafterIds == null
+                    ? Set.of() : Set.copyOf(requiredUncoverCrafterIds);
+            missingIngredientCrafterIds = missingIngredientCrafterIds == null
+                    ? Set.of() : Set.copyOf(missingIngredientCrafterIds);
         }
 
         static MatchResult failed(String reason) {
-            return new MatchResult(false, reason, null, Set.of());
+            return new MatchResult(false, reason, null, Set.of(), Set.of(), Set.of());
         }
     }
 }
