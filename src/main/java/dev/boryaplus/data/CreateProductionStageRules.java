@@ -15,7 +15,8 @@ final class CreateProductionStageRules {
                 || "MILLSTONE".equals(stationType)
                 || "MIXER".equals(stationType)
                 || "COMPACTING".equals(stationType)
-                || "SAW".equals(stationType);
+                || "SAW".equals(stationType)
+                || "DEPLOYER".equals(stationType);
     }
 
     static boolean isValid(String stationType, List<Integer> ingredientAmounts, int batches) {
@@ -26,7 +27,8 @@ final class CreateProductionStageRules {
         }
         boolean singleInputStation = "PRESS".equals(stationType)
                 || "MILLSTONE".equals(stationType)
-                || "SAW".equals(stationType);
+                || "SAW".equals(stationType)
+                || "DEPLOYER".equals(stationType);
         if (singleInputStation && ingredientAmounts.size() != 1) {
             return false;
         }
