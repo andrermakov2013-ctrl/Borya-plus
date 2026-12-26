@@ -86,6 +86,25 @@ class CreateCrafterRecipeMatchRulesTest {
     }
 
     @Test
+    void keepsMirroredMappingsDistinctWhenExistingItemsCanDisambiguateThem() {
+        var placements = CreateCrafterRecipeMatchRules.findPlacements(
+                2, 2, true,
+                List.of(new CreateCrafterRecipeMatchRules.Cell(0, 0),
+                        new CreateCrafterRecipeMatchRules.Cell(1, 0),
+                        new CreateCrafterRecipeMatchRules.Cell(0, 1),
+                        new CreateCrafterRecipeMatchRules.Cell(1, 1)),
+                Map.of(
+                        "a", new CreateCrafterGridRules.Cell(0, 1),
+                        "b", new CreateCrafterGridRules.Cell(1, 1),
+                        "c", new CreateCrafterGridRules.Cell(0, 0),
+                        "d", new CreateCrafterGridRules.Cell(1, 0)),
+                Set.of("a"));
+        assertEquals(2, placements.size());
+        assertNotEquals(placements.get(0).ingredientCrafters(),
+                placements.get(1).ingredientCrafters());
+    }
+
+    @Test
     void validatesExistingStacksAgainstTheMappedIngredientAlternatives() {
         var placements = CreateCrafterRecipeMatchRules.findPlacements(
                 2, 1, false,
