@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
 
 /**
  * Pure preflight matching for a shaped Mechanical Crafting recipe.
@@ -132,12 +130,12 @@ final class CreateCrafterRecipeMatchRules {
     static boolean matchesOccupiedItems(
             Placement placement,
             int recipeWidth,
-            List<Ingredient> ingredients,
-            Map<String, ItemStack> currentStacks
+            List<Boolean> ingredientMatches,
+            Map<String, Boolean> occupiedItemMatches
     ) {
         if (placement == null || recipeWidth < 1 || recipeWidth > MAX_GRID_WIDTH
-                || ingredients == null || currentStacks == null
-                || ingredients.isEmpty() || ingredients.size() > MAX_GRID_WIDTH * MAX_GRID_HEIGHT) {
+                || ingredientMatches == null || occupiedItemMatches == null
+                || ingredientMatches.isEmpty() || ingredientMatches.size() > MAX_GRID_WIDTH * MAX_GRID_HEIGHT) {
             return false;
         }
 
@@ -148,21 +146,21 @@ final class CreateCrafterRecipeMatchRules {
             if (cell == null || crafterId == null || crafterId.isBlank()
                     || cell.x() < 0 || cell.y() < 0
                     || cell.x() >= recipeWidth
-                    || (long) cell.y() * recipeWidth + cell.x() >= ingredients.size()
+                    || (long) cell.y() * recipeWidth + cell.x() >= ingredientMatches.size()
                     || !mappedCrafters.add(crafterId)) {
                 return false;
             }
-            Ingredient ingredient = ingredients.get(cell.y() * recipeWidth + cell.x());
-            if (ingredient == null || ingredient == Ingredient.EMPTY) return false;
-            ItemStack existing = currentStacks.get(crafterId);
-            if (existing != null && !existing.isEmpty() && !ingredient.test(existing)) return false;
+            Boolean ingredientMatchesCell = ingredientMatches.get(cell.y() * recipeWidth + cell.x());
+            if (ingredientMatchesCell == null || !ingredientMatchesCell) return false;
+            Boolean existingMatches = occupiedItemMatches.get(crafterId);
+            if (existingMatches != null && !existingMatches) return false;
         }
 
-        for (Map.Entry<String, ItemStack> entry : currentStacks.entrySet()) {
+        for (Map.Entry<String, Boolean> entry : occupiedItemMatches.entrySet()) {
             String crafterId = entry.getKey();
-            ItemStack stack = entry.getValue();
-            if (crafterId == null || crafterId.isBlank() || stack == null) return false;
-            if (!stack.isEmpty() && !mappedCrafters.contains(crafterId)) return false;
+            Boolean matches = entry.getValue();
+            if (crafterId == null || crafterId.isBlank() || matches == null) return false;
+            if (!mappedCrafters.contains(crafterId) && !matches) return false;
         }
         return true;
     }
