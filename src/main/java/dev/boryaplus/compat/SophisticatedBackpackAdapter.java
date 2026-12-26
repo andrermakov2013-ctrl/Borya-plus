@@ -63,10 +63,9 @@ public final class SophisticatedBackpackAdapter {
         if (handler == null) return List.of();
         try {
             int slots = ((Number) invoke(handler, "getSlots")).intValue();
-            Method getStack = handler.getClass().getMethod("getStackInSlot", int.class);
             List<ItemStack> result = new ArrayList<>(Math.max(0, slots));
             for (int slot = 0; slot < slots; slot++) {
-                Object value = getStack.invoke(handler, slot);
+                Object value = invoke(handler, "getStackInSlot", new Class<?>[]{int.class}, slot);
                 if (value instanceof ItemStack item && !item.isEmpty()) result.add(item.copy());
             }
             return List.copyOf(result);
@@ -80,10 +79,9 @@ public final class SophisticatedBackpackAdapter {
         if (handler == null) return List.of();
         try {
             int tanks = ((Number) invoke(handler, "getTanks")).intValue();
-            Method getFluid = handler.getClass().getMethod("getFluidInTank", int.class);
             List<FluidAmount> result = new ArrayList<>();
             for (int tank = 0; tank < tanks; tank++) {
-                Object fluidStack = getFluid.invoke(handler, tank);
+                Object fluidStack = invoke(handler, "getFluidInTank", new Class<?>[]{int.class}, tank);
                 if (fluidStack == null) continue;
                 int amount = ((Number) invoke(fluidStack, "getAmount")).intValue();
                 Object fluid = invoke(fluidStack, "getFluid");
@@ -119,7 +117,48 @@ public final class SophisticatedBackpackAdapter {
     }
 
     private static Object invoke(Object target, String method) throws ReflectiveOperationException {
-        return target.getClass().getMethod(method).invoke(target);
+        return invoke(target, method, new Class<?>[0]);
+    }
+
+    private static Object invoke(
+            Object target, String methodName, Class<?>[] parameterTypes, Object... arguments
+    ) throws ReflectiveOperationException {
+        if (target == null) throw new NoSuchMethodException(methodName);
+        Method method = findPublicApiMethod(target.getClass(), methodName, parameterTypes);
+        if (method == null) throw new NoSuchMethodException(
+                target.getClass().getName() + "#" + methodName);
+        return method.invoke(target, arguments);
+    }
+
+    /**
+     * Capability implementations can be package-private classes even though
+     * their API interfaces are public. Resolve methods from the public API
+     * declaration to avoid IllegalAccessException on implementation classes.
+     */
+    private static Method findPublicApiMethod(
+            Class<?> type, String name, Class<?>[] parameterTypes
+    ) {
+        for (Class<?> api : type.getInterfaces()) {
+            try {
+                return api.getMethod(name, parameterTypes);
+            } catch (NoSuchMethodException ignored) {
+                Method inherited = findPublicApiMethod(api, name, parameterTypes);
+                if (inherited != null) return inherited;
+            }
+        }
+        Class<?> parent = type.getSuperclass();
+        if (parent != null) {
+            try {
+                return parent.getMethod(name, parameterTypes);
+            } catch (NoSuchMethodException ignored) {
+                return findPublicApiMethod(parent, name, parameterTypes);
+            }
+        }
+        try {
+            return type.getMethod(name, parameterTypes);
+        } catch (NoSuchMethodException ignored) {
+            return null;
+        }
     }
 
     private static Object unwrapOptional(Object value) {
