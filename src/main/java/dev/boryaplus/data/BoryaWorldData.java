@@ -555,11 +555,12 @@ public final class BoryaWorldData extends SavedData {
         if (orders.size() >= MAX_STORED_ORDERS) {
             orders.removeIf(order -> !order.isOpen());
         }
-        if (orders.size() >= MAX_STORED_ORDERS) {
+        if (orders.size() >= MAX_STORED_ORDERS || nextOrderId < 1L || nextOrderId == Long.MAX_VALUE) {
             return null;
         }
+        long orderId = nextOrderId++;
         OrderRecord order = new OrderRecord(
-                nextOrderId++,
+                orderId,
                 requesterId,
                 requesterName == null ? "" : requesterName,
                 cleanDescription,
@@ -2095,6 +2096,10 @@ public final class BoryaWorldData extends SavedData {
         }
 
         private static OrderRecord load(CompoundTag tag) {
+            long id = tag.getLong("Id");
+            if (id < 1L || id == Long.MAX_VALUE) {
+                throw new IllegalArgumentException("Invalid order ID");
+            }
             UUID requester = UUID.fromString(tag.getString("Requester"));
             String status = OrderRecordRules.normalizeStatus(tag.getString("Status"));
             String description = tag.getString("Description");
@@ -2102,7 +2107,7 @@ public final class BoryaWorldData extends SavedData {
                 throw new IllegalArgumentException("Invalid order description");
             }
             return new OrderRecord(
-                    Math.max(1L, tag.getLong("Id")),
+                    id,
                     requester,
                     tag.getString("RequesterName"),
                     description,
