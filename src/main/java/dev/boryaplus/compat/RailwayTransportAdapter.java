@@ -52,6 +52,7 @@ public final class RailwayTransportAdapter {
                 Entity.class, borya.getBoundingBox().inflate(BOARD_RANGE),
                 entity -> isCreateCarriage(entity)
                         && entity.isAlive()
+                        && player.mayInteract(level, entity.blockPosition())
                         && entity.distanceToSqr(borya) <= BOARD_RANGE * BOARD_RANGE
         );
         carriages.sort(Comparator.comparingDouble(entity -> entity.distanceToSqr(borya)));
