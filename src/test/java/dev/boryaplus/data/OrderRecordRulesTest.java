@@ -28,6 +28,16 @@ class OrderRecordRulesTest {
         assertEquals(0L, OrderRecordRules.nonNegative(-7L));
     }
     @Test
+    void normalizesUnsupportedPersistedExecutorsForManualReview() {
+        assertEquals("WOOD", OrderRecordRules.normalizeExecutionAction("WOOD"));
+        assertEquals("", OrderRecordRules.normalizeExecutionAction("UNKNOWN"));
+        assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeRestoredStatus("IN_PROGRESS", "UNKNOWN", true));
+        assertEquals("NEEDS_ATTENTION", OrderRecordRules.normalizeRestoredStatus("IN_PROGRESS", "FOOD", false));
+        assertEquals("IN_PROGRESS", OrderRecordRules.normalizeRestoredStatus("IN_PROGRESS", "WOOD", true));
+        assertEquals("PENDING", OrderRecordRules.normalizeRestoredStatus("BROKEN", "WOOD", true));
+    }
+
+    @Test
     void rejectsDuplicateIdsAndCapsRestoredOpenOrders() {
         java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
         assertTrue(OrderRecordRules.acceptRestoredOrder(1L, true, ids, 0, 0, 64, 32));
