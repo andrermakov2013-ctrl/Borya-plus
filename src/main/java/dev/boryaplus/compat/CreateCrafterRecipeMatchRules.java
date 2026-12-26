@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
+
 /**
  * Pure preflight matching for a shaped Mechanical Crafting recipe.
  *
@@ -118,6 +121,50 @@ final class CreateCrafterRecipeMatchRules {
             }
         }
         return List.copyOf(placements);
+    }
+
+    /**
+     * Confirms that every item already present in the physical chain is valid
+     * for the recipe cell assigned by a candidate placement. Empty ingredient
+     * cells are intentionally absent from ingredientCrafters and must later be
+     * represented by Create slot covers before the chain can start.
+     */
+    static boolean matchesOccupiedItems(
+            Placement placement,
+            int recipeWidth,
+            List<Ingredient> ingredients,
+            Map<String, ItemStack> currentStacks
+    ) {
+        if (placement == null || recipeWidth < 1 || recipeWidth > MAX_GRID_WIDTH
+                || ingredients == null || currentStacks == null
+                || ingredients.isEmpty() || ingredients.size() > MAX_GRID_WIDTH * MAX_GRID_HEIGHT) {
+            return false;
+        }
+
+        Set<String> mappedCrafters = new HashSet<>();
+        for (Map.Entry<Cell, String> entry : placement.ingredientCrafters().entrySet()) {
+            Cell cell = entry.getKey();
+            String crafterId = entry.getValue();
+            if (cell == null || crafterId == null || crafterId.isBlank()
+                    || cell.x() < 0 || cell.y() < 0
+                    || cell.x() >= recipeWidth
+                    || (long) cell.y() * recipeWidth + cell.x() >= ingredients.size()
+                    || !mappedCrafters.add(crafterId)) {
+                return false;
+            }
+            Ingredient ingredient = ingredients.get(cell.y() * recipeWidth + cell.x());
+            if (ingredient == null || ingredient == Ingredient.EMPTY) return false;
+            ItemStack existing = currentStacks.get(crafterId);
+            if (existing != null && !existing.isEmpty() && !ingredient.test(existing)) return false;
+        }
+
+        for (Map.Entry<String, ItemStack> entry : currentStacks.entrySet()) {
+            String crafterId = entry.getKey();
+            ItemStack stack = entry.getValue();
+            if (crafterId == null || crafterId.isBlank() || stack == null) return false;
+            if (!stack.isEmpty() && !mappedCrafters.contains(crafterId)) return false;
+        }
+        return true;
     }
 
     record Cell(int x, int y) {
