@@ -185,9 +185,11 @@ public final class CreateRecipeCatalog {
                         Object fluidInputs = getFluids.invoke(recipe);
                         int fluidCount = fluidInputs instanceof List<?> list ? list.size() : 0;
                         String fluidDetails = describeFluidInputs(fluidInputs);
+                        String fluidOutputs = describeFluidOutputs(recipe);
                         details = duration + " тиков; нагрев: " + String.valueOf(heat)
                                 + "; жидкостных входов: " + fluidCount
-                                + (fluidDetails.isEmpty() ? "" : "; " + fluidDetails);
+                                + (fluidDetails.isEmpty() ? "" : "; " + fluidDetails)
+                                + (fluidOutputs.isEmpty() ? "" : "; выход: " + fluidOutputs);
                     } else if (sequencedAssembly) {
                         int loops = ((Number) recipe.getClass().getMethod("getLoops").invoke(recipe)).intValue();
                         Object sequence = recipe.getClass().getMethod("getSequence").invoke(recipe);
@@ -280,9 +282,11 @@ public final class CreateRecipeCatalog {
                         Object fluids = getFluids.invoke(recipe);
                         int fluidCount = fluids instanceof List<?> list ? list.size() : 0;
                         String fluidDetails = describeFluidInputs(fluids);
+                        String fluidOutputs = describeFluidOutputs(recipe);
                         details = duration + " тиков; нагрев: " + String.valueOf(heat)
                                 + "; жидкостных входов: " + fluidCount
-                                + (fluidDetails.isEmpty() ? "" : "; " + fluidDetails);
+                                + (fluidDetails.isEmpty() ? "" : "; " + fluidDetails)
+                                + (fluidOutputs.isEmpty() ? "" : "; выход: " + fluidOutputs);
                     } else if (sequencedAssembly) {
                         int loops = ((Number) recipe.getClass().getMethod("getLoops").invoke(recipe)).intValue();
                         Object sequence = recipe.getClass().getMethod("getSequence").invoke(recipe);
@@ -1773,6 +1777,32 @@ public final class CreateRecipeCatalog {
             }
         }
         return descriptions.isEmpty() ? "Выход не указан" : trim(String.join(", ", descriptions), 100);
+    }
+
+    /**
+     * Reads optional fluid outputs from Create processing recipes. Reflection keeps
+     * the base mod independent from Create and tolerates minor API name changes.
+     */
+    private static String describeFluidOutputs(Object recipe) {
+        if (recipe == null) return "";
+        Object rawResults = null;
+        for (String methodName : List.of("getFluidResults", "getFluidOutputs")) {
+            try {
+                rawResults = recipe.getClass().getMethod(methodName).invoke(recipe);
+                if (rawResults instanceof List<?>) break;
+            } catch (ReflectiveOperationException ignored) {
+                // Try the next known API shape.
+            }
+        }
+        if (!(rawResults instanceof List<?> results) || results.isEmpty()) return "";
+        List<String> descriptions = new ArrayList<>();
+        for (Object rawResult : results) {
+            if (!(rawResult instanceof net.neoforged.neoforge.fluids.FluidStack stack)
+                    || stack.isEmpty()) continue;
+            ResourceLocation id = BuiltInRegistries.FLUID.getKey(stack.getFluid());
+            if (id != null) descriptions.add(id + " " + stack.getAmount() + " мБ");
+        }
+        return String.join(", ", descriptions);
     }
 
     /**
