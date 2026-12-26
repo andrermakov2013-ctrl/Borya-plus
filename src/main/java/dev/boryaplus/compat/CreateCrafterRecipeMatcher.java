@@ -175,7 +175,7 @@ public final class CreateCrafterRecipeMatcher {
                        Set<String> requiredCoverCrafterIds,
                        Set<String> requiredUncoverCrafterIds,
                        Set<String> missingIngredientCrafterIds) {
-        MatchResult {
+        public MatchResult {
             reason = reason == null ? "" : reason;
             requiredCoverCrafterIds = requiredCoverCrafterIds == null
                     ? Set.of() : Set.copyOf(requiredCoverCrafterIds);
