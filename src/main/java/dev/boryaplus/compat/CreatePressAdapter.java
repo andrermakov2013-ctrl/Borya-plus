@@ -16,6 +16,7 @@ import net.minecraft.world.phys.AABB;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -130,21 +131,25 @@ public final class CreatePressAdapter {
                 return new FeedResult(false, 0, pressPos,
                         "Пресс не знает рецепт для этого предмета. Материалы остались в мешке Бори.");
             }
-            expected = resolveSingleOutput(pressEntity, oneInput);
-            if (expected == null) {
+            expected = resolveGuaranteedOutputs(pressEntity, oneInput);
+            if (expected == null || expected.countsPerInput().isEmpty()) {
                 return new FeedResult(false, 0, pressPos,
-                        "У рецепта нет одного однозначного результата для безопасного отслеживания. Предметы не переданы.");
+                        "У рецепта нет полного набора гарантированных результатов для безопасного отслеживания. Предметы не переданы.");
             }
-            if (requiredOutputId != null && !requiredOutputId.equals(expected.itemId())) {
+            String primaryOutputId = requiredOutputId == null
+                    ? expected.countsPerInput().keySet().iterator().next() : requiredOutputId;
+            if (!expected.countsPerInput().containsKey(primaryOutputId)) {
                 return new FeedResult(false, 0, pressPos,
-                        "Найденный пресс выдаёт другой предмет, чем указан в плане. Материалы не переданы.");
+                        "Найденный пресс не выдаёт предмет, указанный в плане. Материалы не переданы.");
             }
-            ItemStack outputProbeStack = new ItemStack(
-                    BuiltInRegistries.ITEM.get(ResourceLocation.parse(expected.itemId())), expected.count());
-            ItemEntity outputProbe = new ItemEntity(level, 0, 0, 0, outputProbeStack);
-            if (Boolean.TRUE.equals(simulate.invoke(pressEntity, outputProbe, true))) {
-                return new FeedResult(false, 0, pressPos,
-                        "Результат этого рецепта сам подходит для следующего цикла пресса. Автосбор остановлен, чтобы не перепутать этапы.");
+            for (var entry : expected.countsPerInput().entrySet()) {
+                ItemStack outputProbeStack = new ItemStack(
+                        BuiltInRegistries.ITEM.get(ResourceLocation.parse(entry.getKey())), entry.getValue());
+                ItemEntity outputProbe = new ItemEntity(level, 0, 0, 0, outputProbeStack);
+                if (Boolean.TRUE.equals(simulate.invoke(pressEntity, outputProbe, true))) {
+                    return new FeedResult(false, 0, pressPos,
+                            "Один из результатов рецепта сам подходит для следующего цикла пресса. Автосбор остановлен, чтобы не перепутать этапы.");
+                }
             }
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new FeedResult(false, 0, pressPos,
@@ -153,7 +158,18 @@ public final class CreatePressAdapter {
         }
 
         int amount = Math.min(requestedAmount, stored.getCount());
-        amount = Math.min(amount, Math.max(1, expected.maxStackSize() / expected.count()));
+        int maxSafeBatches = 64;
+        for (var entry : expected.countsPerInput().entrySet()) {
+            int maxStackSize = expected.maxStackSizes().getOrDefault(entry.getKey(), 0);
+            maxSafeBatches = Math.min(maxSafeBatches, maxStackSize / entry.getValue());
+        }
+        amount = Math.min(amount, maxSafeBatches);
+        if (amount < 1) {
+            return new FeedResult(false, 0, pressPos,
+                    "Результаты этого рецепта нельзя безопасно разместить одной партией под прессом. Материалы остались в мешке Бори.");
+        }
+        String primaryOutputId = requiredOutputId == null
+                ? expected.countsPerInput().keySet().iterator().next() : requiredOutputId;
         if (requiredOutputId != null && amount < requestedAmount) {
             return new FeedResult(false, 0, pressPos,
                     "Для полного плана Create результат не помещается в одну партию пресса. Материалы остались в мешке Бори.");
@@ -195,7 +211,7 @@ public final class CreatePressAdapter {
         BoryaWorldData.CreatePressJob job = data.addCreatePressJob(
                 requester.getUUID(), level.dimension().location().toString(),
                 pressPos.getX(), pressPos.getY(), pressPos.getZ(),
-                input.getUUID(), inputItemId, expected.itemId(), amount, expected.count(),
+                input.getUUID(), inputItemId, primaryOutputId, amount, expected.countsPerInput(),
                 level.getGameTime());
         if (job == null) {
             input.discard();
@@ -217,7 +233,7 @@ public final class CreatePressAdapter {
                 job.id());
     }
 
-    private static ExpectedOutput resolveSingleOutput(Object pressEntity, ItemStack input)
+    private static ExpectedOutput resolveGuaranteedOutputs(Object pressEntity, ItemStack input)
             throws ReflectiveOperationException {
         Method getRecipe = pressEntity.getClass().getMethod("getRecipe", ItemStack.class);
         Object rawOptional = getRecipe.invoke(pressEntity, input);
@@ -234,19 +250,31 @@ public final class CreatePressAdapter {
         if (rawFluidOutputs instanceof List<?> fluidOutputs && !fluidOutputs.isEmpty()) return null;
 
         Object rawOutputs = recipe.getClass().getMethod("getRollableResults").invoke(recipe);
-        if (!(rawOutputs instanceof List<?> outputs) || outputs.size() != 1) return null;
-        Object processingOutput = outputs.getFirst();
-        float chance = ((Number) processingOutput.getClass().getMethod("getChance")
-                .invoke(processingOutput)).floatValue();
-        if (chance < 1.0f) return null;
-        ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack")
-                .invoke(processingOutput);
-        if (output.isEmpty() || !input.getCraftingRemainingItem().isEmpty()) return null;
+        if (!(rawOutputs instanceof List<?> outputs) || outputs.isEmpty() || outputs.size() > 9
+                || !input.getCraftingRemainingItem().isEmpty()) return null;
 
         ResourceLocation inputId = BuiltInRegistries.ITEM.getKey(input.getItem());
-        ResourceLocation outputId = BuiltInRegistries.ITEM.getKey(output.getItem());
-        if (inputId == null || outputId == null || inputId.equals(outputId)) return null;
-        return new ExpectedOutput(outputId.toString(), output.getCount(), output.getMaxStackSize());
+        if (inputId == null) return null;
+        java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> maxStackSizes = new java.util.LinkedHashMap<>();
+        for (Object processingOutput : outputs) {
+            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                    .invoke(processingOutput)).floatValue();
+            ItemStack output = (ItemStack) processingOutput.getClass().getMethod("getStack")
+                    .invoke(processingOutput);
+            ResourceLocation outputId = output.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(output.getItem());
+            if (!Float.isFinite(chance) || chance < 1.0f || outputId == null
+                    || inputId.equals(outputId) || output.getCount() < 1 || output.getCount() > 64) return null;
+            try {
+                counts.merge(outputId.toString(), output.getCount(), Math::addExact);
+            } catch (ArithmeticException overflow) {
+                return null;
+            }
+            maxStackSizes.put(outputId.toString(), output.getMaxStackSize());
+        }
+        if (counts.isEmpty() || counts.size() > 9
+                || counts.values().stream().anyMatch(count -> count < 1 || count > 64)) return null;
+        return new ExpectedOutput(Map.copyOf(counts), Map.copyOf(maxStackSizes));
     }
 
     private static boolean isPressPowered(Object pressEntity) {
@@ -309,7 +337,12 @@ public final class CreatePressAdapter {
         return nearest;
     }
 
-    private record ExpectedOutput(String itemId, int count, int maxStackSize) {
+    private record ExpectedOutput(java.util.Map<String, Integer> countsPerInput,
+                                  java.util.Map<String, Integer> maxStackSizes) {
+        private ExpectedOutput {
+            countsPerInput = java.util.Map.copyOf(countsPerInput);
+            maxStackSizes = java.util.Map.copyOf(maxStackSizes);
+        }
     }
 
     public enum PressState {
