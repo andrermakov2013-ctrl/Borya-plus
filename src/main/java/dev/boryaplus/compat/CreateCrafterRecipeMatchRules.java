@@ -114,7 +114,9 @@ final class CreateCrafterRecipeMatchRules {
                     // Mirroring a symmetric recipe can produce the exact same physical mapping.
                     // Treat that as one placement; otherwise a valid 1x1/symmetric recipe
                     // is incorrectly rejected later as ambiguous.
-                    String key = offsetX + ":" + offsetY + ":" + ingredientCrafters;
+                    String key = occupiedCrafterIds.isEmpty()
+                            ? offsetX + ":" + offsetY + ":" + requiredCrafterIds.stream().sorted().toList()
+                            : offsetX + ":" + offsetY + ":" + ingredientCrafters;
                     if (placementKeys.add(key)) {
                         placements.add(new Placement(offsetX, offsetY, mirrored == 1, ingredientCrafters));
                     }
