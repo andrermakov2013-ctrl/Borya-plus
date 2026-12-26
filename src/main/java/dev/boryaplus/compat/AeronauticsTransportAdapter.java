@@ -1,5 +1,6 @@
 package dev.boryaplus.compat;
 
+import dev.boryaplus.data.BoryaWorldData;
 import net.donila.friend.entity.BoryaEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
@@ -36,6 +37,9 @@ public final class AeronauticsTransportAdapter {
     private AeronauticsTransportAdapter() { }
 
     public static ActionResult board(ServerPlayer player) {
+        if (player == null || !BoryaWorldData.get(player.server).canSubmitOrders(player.getUUID())) {
+            return new ActionResult(false, "У тебя нет разрешения управлять Борей в этом мире.");
+        }
         if (!ModCompat.isLoaded(ModCompat.CREATE_AERONAUTICS)) {
             return new ActionResult(false, "Для полёта с Борей нужен Create: Aeronautics.");
         }
@@ -73,6 +77,9 @@ public final class AeronauticsTransportAdapter {
     }
 
     public static ActionResult leave(ServerPlayer player) {
+        if (player == null || !BoryaWorldData.get(player.server).canSubmitOrders(player.getUUID())) {
+            return new ActionResult(false, "У тебя нет разрешения управлять Борей в этом мире.");
+        }
         BoryaEntity borya = findNearbyBorya(player, false);
         if (borya == null) return new ActionResult(false, "Рядом нет Бори.");
         Entity vehicle = borya.getVehicle();
