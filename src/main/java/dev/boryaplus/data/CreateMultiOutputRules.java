@@ -31,6 +31,26 @@ public final class CreateMultiOutputRules {
         return true;
     }
 
+    /**
+     * Adds one observed stack to an output tally. This is useful when a machine
+     * emits the same item from several item entities or output slots.
+     *
+     * @return a new tally, or null when the input is invalid or a count overflows
+     */
+    public static Map<String, Integer> addObserved(
+            Map<String, Integer> observed, String itemId, int amount) {
+        Map<String, Integer> normalized = normalize(observed, true);
+        if (normalized == null || itemId == null || itemId.isBlank() || amount <= 0) {
+            return null;
+        }
+        try {
+            normalized.merge(itemId, amount, Math::addExact);
+            return Map.copyOf(normalized);
+        } catch (ArithmeticException overflow) {
+            return null;
+        }
+    }
+
     /** Returns true only when every expected output has been collected exactly. */
     public static boolean isComplete(Map<String, Integer> expected, Map<String, Integer> observed) {
         Map<String, Integer> normalizedExpected = normalize(expected, false);
