@@ -425,6 +425,10 @@ tasks.named('compileJava') {
 
 tasks.named('processResources') {
     dependsOn tasks.named('prepareUpstreamMcFriend')
+    inputs.property('mod_version', project.version)
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand mod_version: project.version
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
