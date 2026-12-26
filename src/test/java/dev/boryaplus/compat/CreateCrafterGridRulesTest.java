@@ -43,6 +43,20 @@ class CreateCrafterGridRulesTest {
     }
 
     @Test
+    void discoversAnEmptyCoveredChainUsingItsPhysicalBounds() {
+        var layout = CreateCrafterGridRules.map(List.of(
+                new CreateCrafterGridRules.CrafterNode("root", null, 0, 0, false, true),
+                new CreateCrafterGridRules.CrafterNode("left", "root", 1, 0, false, true),
+                new CreateCrafterGridRules.CrafterNode("up", "root", 0, -1, false, true)));
+
+        assertNotNull(layout);
+        assertEquals(2, layout.width());
+        assertEquals(2, layout.height());
+        assertTrue(layout.recipeCells().isEmpty());
+        assertEquals(3, layout.physicalCoordinates().size());
+    }
+
+    @Test
     void trimsCoveredOuterCraftersLikeCreateRecipeInput() {
         var layout = CreateCrafterGridRules.map(List.of(
                 new CreateCrafterGridRules.CrafterNode("root", null, 0, 0, true, false),
