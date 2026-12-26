@@ -136,9 +136,18 @@ public final class BoryaWorldData extends SavedData {
             data.resourceThresholds.put(id, Math.max(0, Math.min(100000, value)));
         });
         data.nextOrderId = Math.max(1L, tag.getLong("NextOrderId"));
-        data.helperOrderPermissions.putAll(HelperPermissionCodec.read(
-                tag.getList("HelperPermissions", Tag.TAG_COMPOUND), data.ownerId
-        ));
+        ListTag helperList = tag.getList("HelperPermissions", Tag.TAG_COMPOUND);
+        Map<UUID, Boolean> loadedHelperPermissions = new LinkedHashMap<>();
+        for (int i = 0; i < helperList.size(); i++) {
+            CompoundTag entry = helperList.getCompound(i);
+            if (!entry.getBoolean("CanCreateOrders")) continue;
+            try {
+                loadedHelperPermissions.put(UUID.fromString(entry.getString("Uuid")), true);
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed helper permission entries.
+            }
+        }
+        data.helperOrderPermissions.putAll(HelperPermissionCodec.normalize(loadedHelperPermissions, data.ownerId));
         data.nextCreateMaterialOrderId = Math.max(1L, tag.getLong("NextCreateMaterialOrderId"));
         ListTag createMaterialList = tag.getList("CreateMaterialOrders", Tag.TAG_COMPOUND);
         for (int i = 0; i < createMaterialList.size() && data.createMaterialOrders.size() < MAX_STORED_ORDERS; i++) {
@@ -261,7 +270,14 @@ public final class BoryaWorldData extends SavedData {
         ListTag orderList = new ListTag();
         orders.forEach(order -> orderList.add(order.save()));
         tag.put("Orders", orderList);
-        tag.put("HelperPermissions", HelperPermissionCodec.write(helperOrderPermissions, ownerId));
+        ListTag helperList = new ListTag();
+        HelperPermissionCodec.normalize(helperOrderPermissions, ownerId).forEach((id, canCreate) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("Uuid", id.toString());
+            entry.putBoolean("CanCreateOrders", canCreate);
+            helperList.add(entry);
+        });
+        tag.put("HelperPermissions", helperList);
         return tag;
     }
 
@@ -407,6 +423,10 @@ public final class BoryaWorldData extends SavedData {
     /** Permission changes are persisted with the world and keyed by player UUID. */
     public void setHelperOrderPermission(UUID helperId, boolean allowed) {
         if (helperId == null || helperId.equals(ownerId)) {
+            return;
+        }
+        if (allowed && !helperOrderPermissions.containsKey(helperId)
+                && helperOrderPermissions.size() >= HelperPermissionCodec.MAX_HELPERS) {
             return;
         }
         if (allowed && !helperOrderPermissions.containsKey(helperId)
