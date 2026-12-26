@@ -5,6 +5,7 @@ import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.compat.CreatePressAdapter;
 import dev.boryaplus.compat.CreateMillstoneAdapter;
 import dev.boryaplus.compat.CreateMixerAdapter;
+import dev.boryaplus.compat.CreateSawAdapter;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
@@ -51,6 +52,7 @@ public final class OrderExecutionMonitor {
         executeCreatePressJobs(server, data);
         CreateMillstoneAdapter.tickJobs(server, data);
         CreateMixerAdapter.tickJobs(server, data);
+        CreateSawAdapter.tickJobs(server, data);
         reconcileCreateProductionPlanJobs(data);
         if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0) {
             return;
@@ -70,8 +72,10 @@ public final class OrderExecutionMonitor {
                 .anyMatch(BoryaWorldData.CreateMillstoneJob::isOpen);
         boolean hasCreateMixerJobs = data.getCreateMixerJobs().stream()
                 .anyMatch(BoryaWorldData.CreateMixerJob::isOpen);
+        boolean hasCreateSawJobs = data.getCreateSawJobs().stream()
+                .anyMatch(BoryaWorldData.CreateSawJob::isOpen);
         if (running.isEmpty() && !hasCreateMaterialOrders && !hasCreateProductionPlans
-                && !hasCreatePressJobs && !hasCreateMillstoneJobs && !hasCreateMixerJobs) {
+                && !hasCreatePressJobs && !hasCreateMillstoneJobs && !hasCreateMixerJobs && !hasCreateSawJobs) {
             return;
         }
 
