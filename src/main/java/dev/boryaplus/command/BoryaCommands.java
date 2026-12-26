@@ -8,6 +8,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.IntegrationManager;
 import dev.boryaplus.compat.CreateRecipeCatalog;
+import dev.boryaplus.compat.CreateCrafterRecipeMatcher;
 import dev.boryaplus.resource.ResourceMonitor;
 import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.wheel.Wheel;
@@ -17,6 +18,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -252,6 +254,18 @@ public final class BoryaCommands {
                                                         context.getSource(),
                                                         StringArgumentType.getString(context, "output"),
                                                         IntegerArgumentType.getInteger(context, "batches"))))))
+                        .then(Commands.literal("crafter")
+                                .then(Commands.literal("check")
+                                        .then(Commands.argument("x", IntegerArgumentType.integer())
+                                                .then(Commands.argument("y", IntegerArgumentType.integer())
+                                                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                                                .then(Commands.argument("recipe", StringArgumentType.word())
+                                                                        .executes(context -> inspectCreateCrafterRecipe(
+                                                                                context.getSource(),
+                                                                                IntegerArgumentType.getInteger(context, "x"),
+                                                                                IntegerArgumentType.getInteger(context, "y"),
+                                                                                IntegerArgumentType.getInteger(context, "z"),
+                                                                                StringArgumentType.getString(context, "recipe")))))))))
                         .then(Commands.literal("jobs")
                                 .executes(context -> listCreateMachineJobs(context.getSource())))
                         .then(Commands.literal("plan")
@@ -553,6 +567,35 @@ public final class BoryaCommands {
         target.sendSystemMessage(Component.literal(
                 "Теперь ты главный игрок Бори. Твои права и настройки сохранены в этом мире."
         ));
+        return 1;
+    }
+
+    private static int inspectCreateCrafterRecipe(
+            CommandSourceStack source, int x, int y, int z, String recipeId
+    ) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        ResourceLocation id = ResourceLocation.tryParse(recipeId);
+        if (id == null) {
+            source.sendFailure(Component.literal("Некорректный ID рецепта: " + recipeId));
+            return 0;
+        }
+        var result = CreateCrafterRecipeMatcher.inspect(
+                player.serverLevel(), player, new BlockPos(x, y, z), id);
+        if (!result.valid()) {
+            source.sendFailure(Component.literal("Mechanical Crafter: " + result.reason()));
+            return 0;
+        }
+        var placement = result.placement();
+        source.sendSuccess(() -> Component.literal(
+                "Mechanical Crafter: совпадение подтверждено. Ячеек ингредиентов: "
+                        + placement.ingredientCrafters().size()
+                        + "; зеркально: " + (placement.mirrored() ? "да" : "нет")
+                        + "; установить заглушки: " + result.requiredCoverCrafterIds().size()
+                        + "; снять заглушки: " + result.requiredUncoverCrafterIds().size()
+                        + "; недостающих ингредиентов: " + result.missingIngredientCrafterIds().size()
+                        + ". Проверка только читает структуру — предметы не перемещались, крафт не запускался."
+        ), false);
         return 1;
     }
 
