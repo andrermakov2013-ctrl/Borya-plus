@@ -30,6 +30,22 @@ final class OrderRecordRules {
         return Math.max(0L, value);
     }
 
+    static String normalizeExecutionAction(String action) {
+        return switch (action == null ? "" : action) {
+            case "", "WOOD", "FOOD" -> action == null ? "" : action;
+            default -> "";
+        };
+    }
+
+    static String normalizeRestoredStatus(String status, String action, boolean hasAssignee) {
+        String normalized = normalizeStatus(status);
+        if (!"IN_PROGRESS".equals(normalized)) return normalized;
+        boolean knownAction = action == null || action.isEmpty()
+                || "WOOD".equals(action) || "FOOD".equals(action);
+        boolean missingExecutor = ("WOOD".equals(action) || "FOOD".equals(action)) && !hasAssignee;
+        return !knownAction || missingExecutor ? "NEEDS_ATTENTION" : normalized;
+    }
+
     static boolean acceptRestoredOrder(long id, boolean open, Set<Long> loadedIds,
                                         int storedCount, int openCount,
                                         int maxStored, int maxOpen) {
