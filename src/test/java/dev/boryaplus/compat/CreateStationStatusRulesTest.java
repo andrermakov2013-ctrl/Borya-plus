@@ -48,6 +48,14 @@ class CreateStationStatusRulesTest {
                 CreateStationStatusRules.fan("BlastingType", 4.0f, true));
         assertEquals("Вентилятор промывает предметы",
                 CreateStationStatusRules.fan("SplashingType", 4.0f, true));
+        assertEquals("Вентилятор коптит предметы",
+                CreateStationStatusRules.fan("SmokingType", 4.0f, true));
+        assertEquals("Вентилятор искажает предметы",
+                CreateStationStatusRules.fan("HauntingType", 4.0f, true));
+        assertEquals("Поток не сформирован",
+                CreateStationStatusRules.fan("BlastingType", Float.NaN, true));
+        assertEquals("Поток не сформирован",
+                CreateStationStatusRules.fan("BlastingType", Float.POSITIVE_INFINITY, true));
         assertEquals("Вентилятор выполняет обработку воздушным потоком",
                 CreateStationStatusRules.fan("CustomProcessingType", 4.0f, true));
     }
