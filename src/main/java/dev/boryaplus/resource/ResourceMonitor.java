@@ -2,7 +2,6 @@ package dev.boryaplus.resource;
 
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.ModCompat;
-import dev.boryaplus.compat.BackpackContentsIdentity;
 import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.compat.IntegrationManager;
 import net.donila.friend.box.Box;
@@ -25,7 +24,6 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -248,76 +246,51 @@ public final class ResourceMonitor {
             return;
         }
 
-        try {
-            Class<?> wrapperClass = Class.forName(
-                    "net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper",
-                    false,
-                    ResourceMonitor.class.getClassLoader()
-            );
-            Method fromStack = wrapperClass.getMethod("fromStack", ItemStack.class);
-            for (int slot = 0; slot < source.getContainerSize(); slot++) {
-                ItemStack stack = source.getItem(slot);
-                if (isSophisticatedBackpack(stack)) {
-                    countNestedBackpackContents(stack, wrapperClass, fromStack, totals, server, visited, 0);
-                }
+        for (int slot = 0; slot < source.getContainerSize(); slot++) {
+            ItemStack stack = source.getItem(slot);
+            if (isSophisticatedBackpack(stack)) {
+                countNestedBackpackContents(stack, totals, server, visited, 0);
             }
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
-            // An unsupported optional API version is ignored without affecting base inventories.
         }
     }
 
     /**
-     * Reads nested backpacks as well as the first carried backpack. A UUID set
-     * prevents counting the same linked storage twice, and a small depth limit
-     * protects against malformed or cyclic nested-backpack data.
+     * Reads backpack inventory, installed upgrades, fluid tanks and energy
+     * through the optional adapter. Only item contents contribute to the
+     * resource totals; upgrade items are discovery metadata, not stock.
      */
     private static void countNestedBackpackContents(
             ItemStack backpack,
-            Class<?> wrapperClass,
-            Method fromStack,
             Map<String, Integer> totals,
             MinecraftServer server,
             Set<UUID> visited,
             int depth
-    ) throws ReflectiveOperationException {
+    ) {
         final int maxDepth = 4;
         if (depth >= maxDepth || backpack.isEmpty()) {
             return;
         }
 
-        Object wrapper = fromStack.invoke(null, backpack);
-        if (wrapper == null) {
+        dev.boryaplus.compat.SophisticatedBackpackAdapter.Snapshot snapshot =
+                dev.boryaplus.compat.SophisticatedBackpackAdapter.inspect(backpack);
+        if (snapshot == null) {
             return;
         }
 
-        try {
-            Object uuidValue = wrapperClass.getMethod("getContentsUuid").invoke(wrapper);
-            UUID storageId = BackpackContentsIdentity.from(uuidValue);
-            if (storageId != null && !visited.add(storageId)) {
-                return;
-            }
-        } catch (NoSuchMethodException ignored) {
-            // Older versions may not expose a storage UUID; the depth cap still applies.
-        }
-
-        Object handler = wrapperClass.getMethod("getInventoryHandler").invoke(wrapper);
-        if (handler == null) {
+        UUID storageId = snapshot.contentsId();
+        if (storageId != null && !visited.add(storageId)) {
             return;
         }
 
-        IntegrationManager.recordUse(server, IntegrationManager.BACKPACKS);
-        Method getSlots = handler.getClass().getMethod("getSlots");
-        Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
-        int slots = ((Number) getSlots.invoke(handler)).intValue();
-        for (int slot = 0; slot < slots; slot++) {
-            Object value = getStackInSlot.invoke(handler, slot);
-            if (!(value instanceof ItemStack stack) || stack.isEmpty()) {
-                continue;
-            }
+        // Reading a backpack is discovery, not proof that Borya has used it.
+        IntegrationManager.recordEncounter(server, IntegrationManager.BACKPACKS);
+        for (ItemStack upgrade : snapshot.upgrades()) {
+            IntegrationManager.recordEncounterForItem(server, upgrade);
+        }
+
+        for (ItemStack stack : snapshot.contents()) {
             if (isSophisticatedBackpack(stack)) {
-                countNestedBackpackContents(
-                        stack, wrapperClass, fromStack, totals, server, visited, depth + 1
-                );
+                countNestedBackpackContents(stack, totals, server, visited, depth + 1);
             } else {
                 addStackCounts(totals, stack);
             }
