@@ -47,7 +47,6 @@ public final class CreateRecipeCatalog {
     private static final Map<String, CachedSnapshot> CATALOG_CACHE = new java.util.LinkedHashMap<>();
     private static final Map<String, StationDefinition> STATIONS = Map.ofEntries(
             Map.entry("millstone", new StationDefinition("Мельница", "Станция")),
-            Map.entry("crushing_wheel_controller", new StationDefinition("Дробильные колёса", "Станция")),
             Map.entry("mechanical_press", new StationDefinition("Механический пресс", "Станция")),
             Map.entry("mechanical_mixer", new StationDefinition("Механический миксер", "Станция")),
             Map.entry("mechanical_saw", new StationDefinition("Механическая пила", "Станция")),
