@@ -6,6 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.Ingredient;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class CreateCrafterRecipeMatchRulesTest {
@@ -56,6 +60,32 @@ class CreateCrafterRecipeMatchRulesTest {
         assertEquals(1, allowed.size());
         assertTrue(allowed.getFirst().mirrored());
         assertTrue(disallowed.isEmpty());
+    }
+
+    @Test
+    void validatesExistingStacksAgainstTheMappedIngredientAlternatives() {
+        var placements = CreateCrafterRecipeMatchRules.findPlacements(
+                2, 1, false,
+                List.of(new CreateCrafterRecipeMatchRules.Cell(0, 0),
+                        new CreateCrafterRecipeMatchRules.Cell(1, 0)),
+                Map.of(
+                        "left", new CreateCrafterGridRules.Cell(0, 0),
+                        "right", new CreateCrafterGridRules.Cell(1, 0)),
+                Set.of("left"));
+
+        assertEquals(1, placements.size());
+        var placement = placements.getFirst();
+        var ingredients = List.of(Ingredient.of(Items.STONE), Ingredient.of(Items.OAK_PLANKS));
+        assertTrue(CreateCrafterRecipeMatchRules.matchesOccupiedItems(
+                placement, 2, ingredients,
+                Map.of("left", new ItemStack(Items.STONE), "right", ItemStack.EMPTY)));
+        assertFalse(CreateCrafterRecipeMatchRules.matchesOccupiedItems(
+                placement, 2, ingredients,
+                Map.of("left", new ItemStack(Items.DIRT), "right", ItemStack.EMPTY)));
+        assertFalse(CreateCrafterRecipeMatchRules.matchesOccupiedItems(
+                placement, 2, ingredients,
+                Map.of("left", new ItemStack(Items.STONE),
+                        "right", new ItemStack(Items.DIRT))));
     }
 
     @Test
