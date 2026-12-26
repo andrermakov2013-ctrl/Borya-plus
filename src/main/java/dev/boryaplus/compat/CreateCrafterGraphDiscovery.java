@@ -80,6 +80,16 @@ final class CreateCrafterGraphDiscovery {
                 return Discovery.failed("Цепочка превышает безопасный предел в 81 сборщик.");
             }
 
+            Set<Long> chainPositions = new HashSet<>();
+            List<BlockPos> chainBlockPositions = new ArrayList<>(chain.size());
+            for (Object member : chain) {
+                BlockPos memberPos = blockPos(member);
+                if (memberPos == null || !chainPositions.add(memberPos.asLong())) {
+                    return Discovery.failed("Create вернула некорректную или повторяющуюся позицию сборщика.");
+                }
+                chainBlockPositions.add(memberPos);
+            }
+
             List<CreateCrafterGridRules.CrafterNode> nodes = new ArrayList<>(chain.size());
             Set<Long> visited = new HashSet<>();
             for (Object crafter : chain) {
@@ -113,11 +123,7 @@ final class CreateCrafterGraphDiscovery {
                 int offsetY = 0;
                 if (target != null) {
                     BlockPos targetPos = blockPos(target);
-                    if (targetPos == null || !visited.contains(targetPos.asLong())
-                            && chain.stream().noneMatch(entry -> {
-                                BlockPos candidate = blockPos(entry);
-                                return candidate != null && candidate.equals(targetPos);
-                            })) {
+                    if (targetPos == null || !chainPositions.contains(targetPos.asLong())) {
                         return Discovery.failed("Направленная связь ведёт за пределы найденной цепочки.");
                     }
                     Direction direction = targetDirection(crafter);
@@ -141,9 +147,7 @@ final class CreateCrafterGraphDiscovery {
             if (layout == null) {
                 return Discovery.failed("Граф сборщиков не образует допустимую сетку рецепта.");
             }
-            return new Discovery(true, "", layout, List.copyOf(chain.stream()
-                    .map(CreateCrafterGraphDiscovery::blockPos)
-                    .toList()));
+            return new Discovery(true, "", layout, chainBlockPositions);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return Discovery.failed("Не удалось прочитать структуру Mechanical Crafter: "
                     + error.getClass().getSimpleName() + ".");
