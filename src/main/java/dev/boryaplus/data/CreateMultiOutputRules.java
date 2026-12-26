@@ -52,6 +52,28 @@ public final class CreateMultiOutputRules {
     }
 
     /**
+     * Expands per-batch recipe outputs into exact totals for a bounded job.
+     *
+     * @return an immutable expected-output tally, or null for invalid inputs,
+     *         invalid counts, or integer overflow
+     */
+    public static Map<String, Integer> scaleExpected(Map<String, Integer> perBatch, int batches) {
+        Map<String, Integer> normalized = normalize(perBatch, false);
+        if (normalized == null || normalized.isEmpty() || batches < 1 || batches > 64) {
+            return null;
+        }
+        Map<String, Integer> scaled = new LinkedHashMap<>();
+        try {
+            for (Map.Entry<String, Integer> entry : normalized.entrySet()) {
+                scaled.put(entry.getKey(), Math.multiplyExact(entry.getValue(), batches));
+            }
+            return Map.copyOf(scaled);
+        } catch (ArithmeticException overflow) {
+            return null;
+        }
+    }
+
+    /**
      * Returns the uncollected amount of each expected output.
      *
      * @return an immutable map of positive deficits, an empty map when complete,
