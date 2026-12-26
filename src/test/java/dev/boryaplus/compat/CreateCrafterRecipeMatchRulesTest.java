@@ -30,25 +30,28 @@ class CreateCrafterRecipeMatchRulesTest {
         assertEquals(0, placement.offsetY());
         assertFalse(placement.mirrored());
         assertEquals(Map.of(
-                new CreateCrafterRecipeMatchRules.Cell(0, 0), "a",
-                new CreateCrafterRecipeMatchRules.Cell(1, 0), "b",
-                new CreateCrafterRecipeMatchRules.Cell(0, 1), "c"),
+                new CreateCrafterRecipeMatchRules.Cell(0, 0), "c",
+                new CreateCrafterRecipeMatchRules.Cell(1, 0), "d",
+                new CreateCrafterRecipeMatchRules.Cell(0, 1), "a"),
                 placement.ingredientCrafters());
     }
 
     @Test
     void acceptsMirroredPlacementOnlyWhenRecipeAllowsIt() {
         var physical = Map.of(
-                "topRight", new CreateCrafterGridRules.Cell(1, 0),
-                "bottomLeft", new CreateCrafterGridRules.Cell(0, 1));
+                "topLeft", new CreateCrafterGridRules.Cell(0, 1),
+                "topRight", new CreateCrafterGridRules.Cell(1, 1),
+                "bottomRight", new CreateCrafterGridRules.Cell(1, 0));
         var ingredients = List.of(
                 new CreateCrafterRecipeMatchRules.Cell(0, 0),
-                new CreateCrafterRecipeMatchRules.Cell(1, 1));
+                new CreateCrafterRecipeMatchRules.Cell(1, 0),
+                new CreateCrafterRecipeMatchRules.Cell(0, 1));
+        var occupied = Set.of("topLeft", "topRight", "bottomRight");
 
         var allowed = CreateCrafterRecipeMatchRules.findPlacements(
-                2, 2, true, ingredients, physical, Set.of("topRight", "bottomLeft"));
+                2, 2, true, ingredients, physical, occupied);
         var disallowed = CreateCrafterRecipeMatchRules.findPlacements(
-                2, 2, false, ingredients, physical, Set.of("topRight", "bottomLeft"));
+                2, 2, false, ingredients, physical, occupied);
 
         assertEquals(1, allowed.size());
         assertTrue(allowed.getFirst().mirrored());
@@ -75,7 +78,7 @@ class CreateCrafterRecipeMatchRulesTest {
                 Map.of(
                         "ingredient", new CreateCrafterGridRules.Cell(0, 0),
                         "unexpected", new CreateCrafterGridRules.Cell(1, 0)),
-                Set.of("unexpected"));
+                Set.of("ingredient", "unexpected"));
 
         assertTrue(placements.isEmpty());
     }
