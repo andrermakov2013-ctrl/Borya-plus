@@ -1806,7 +1806,7 @@ public final class BoryaWorldData extends SavedData {
                                int outputCountPerInput, long createdAt, String status) {
             this(id, requesterId, dimensionId, x, y, z,
                     List.of(new CreateMixerIngredient(inputItemId, amount)), outputItemId,
-                    amount, Map.of(outputItemId, outputCountPerInput), createdAt, status);
+                    amount, Map.of(outputItemId, outputCountPerInput), "MIXER", createdAt, status);
         }
 
         private CreateMixerJob(long id, UUID requesterId, String dimensionId, int x, int y, int z,
@@ -1832,6 +1832,10 @@ public final class BoryaWorldData extends SavedData {
             UUID requester = UUID.fromString(tag.getString("Requester"));
             String dimension = tag.getString("Dimension"), output = tag.getString("OutputItem");
             int amount = tag.getInt("Amount"), outputCount = tag.getInt("OutputCountPerInput");
+            String processorType = tag.contains("ProcessorType", Tag.TAG_STRING)
+                    ? tag.getString("ProcessorType") : "MIXER";
+            if (!("MIXER".equals(processorType) || "COMPACTING".equals(processorType)))
+                throw new IllegalArgumentException("Invalid Create Basin processor type");
             List<CreateMixerIngredient> ingredients = new ArrayList<>();
             ListTag ingredientList = tag.getList("Ingredients", Tag.TAG_COMPOUND);
             for (int i = 0; i < ingredientList.size() && ingredients.size() < 9; i++) {
@@ -1864,8 +1868,7 @@ public final class BoryaWorldData extends SavedData {
             if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create mixer job ID");
             CreateMixerJob job = new CreateMixerJob(id, requester, dimension,
                     tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), ingredients, output,
-                    amount, outputsPerBatch, tag.contains("ProcessorType", Tag.TAG_STRING)
-                    ? tag.getString("ProcessorType") : "MIXER",
+                    amount, outputsPerBatch, processorType,
                     tag.getLong("CreatedAt"), tag.getString("Status"));
             ListTag collectedTag = tag.getList("CollectedOutputs", Tag.TAG_COMPOUND);
             for (int i = 0; i < collectedTag.size() && job.collectedOutputs.size() < 9; i++) {
