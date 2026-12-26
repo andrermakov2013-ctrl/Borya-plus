@@ -40,19 +40,28 @@ jobs:
         run: |
           mkdir -p run-server
           printf 'eula=true\\n' > run-server/eula.txt
-          set +e
-          timeout --signal=TERM --kill-after=15s 180s gradle runServer --no-daemon > server-smoke.log 2>&1
-          status=$?
-          set -e
-          if [[ "$status" -ne 0 && "$status" -ne 124 && "$status" -ne 137 ]]; then
-            cat server-smoke.log
-            exit "$status"
-          fi
-          if ! grep -Fq "Done (" server-smoke.log; then
-            cat server-smoke.log
-            echo "Minecraft dedicated server did not reach the ready state."
-            exit 1
-          fi
+          setsid gradle runServer --no-daemon > server-smoke.log 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill -TERM -- "-$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for ((attempt = 0; attempt < 120; attempt++)); do
+            if grep -Fq "Done (" server-smoke.log; then
+              echo "Minecraft dedicated server reached the ready state."
+              exit 0
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat server-smoke.log
+              echo "Minecraft dedicated server exited before reaching the ready state."
+              exit 1
+            fi
+            sleep 1
+          done
+          cat server-smoke.log
+          echo "Minecraft dedicated server did not reach the ready state within 120 seconds."
+          exit 1
 
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
