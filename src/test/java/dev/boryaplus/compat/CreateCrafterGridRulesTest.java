@@ -80,11 +80,17 @@ class CreateCrafterGridRulesTest {
     }
 
     @Test
-    void rejectsMissingCoveredCellInsideTheActualRecipeRectangle() {
-        assertNull(CreateCrafterGridRules.map(List.of(
+    void preservesImplicitEmptyCoordinatesInsideTheRecipeRectangle() {
+        var layout = CreateCrafterGridRules.map(List.of(
                 new CreateCrafterGridRules.CrafterNode("root", null, 0, 0, true, false),
                 new CreateCrafterGridRules.CrafterNode("left", "root", 1, 0, true, false),
-                new CreateCrafterGridRules.CrafterNode("up", "root", 0, -1, true, false))));
+                new CreateCrafterGridRules.CrafterNode("up", "root", 0, -1, true, false)));
+
+        assertNotNull(layout);
+        assertEquals(2, layout.width());
+        assertEquals(2, layout.height());
+        assertEquals(3, layout.recipeCells().size());
+        assertFalse(layout.recipeCells().containsKey(new CreateCrafterGridRules.Cell(1, 1)));
     }
 
     @Test
