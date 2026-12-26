@@ -36,6 +36,27 @@ class CreateMultiOutputRulesTest {
     }
 
     @Test
+    void aggregatesRepeatedOutputsWithoutLosingCounts() {
+        Map<String, Integer> first = CreateMultiOutputRules.addObserved(
+                Map.of(), "minecraft:oak_planks", 3);
+        assertNotNull(first);
+        Map<String, Integer> second = CreateMultiOutputRules.addObserved(
+                first, "minecraft:oak_planks", 5);
+        assertEquals(Map.of("minecraft:oak_planks", 8), second);
+        assertTrue(CreateMultiOutputRules.isComplete(second, second));
+    }
+
+    @Test
+    void rejectsInvalidOrOverflowingOutputAggregation() {
+        assertNull(CreateMultiOutputRules.addObserved(Map.of(), "", 1));
+        assertNull(CreateMultiOutputRules.addObserved(Map.of(), "minecraft:oak_planks", 0));
+        assertNull(CreateMultiOutputRules.addObserved(
+                Map.of("minecraft:oak_planks", Integer.MAX_VALUE),
+                "minecraft:oak_planks", 1));
+        assertNull(CreateMultiOutputRules.addObserved(null, "minecraft:oak_planks", 1));
+    }
+
+    @Test
     void rejectsInvalidExpectedAndObservedMaps() {
         assertFalse(CreateMultiOutputRules.isWithinExpected(null, Map.of()));
         assertFalse(CreateMultiOutputRules.isWithinExpected(Map.of(), Map.of()));
