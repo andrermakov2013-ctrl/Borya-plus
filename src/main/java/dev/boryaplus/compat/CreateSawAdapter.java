@@ -301,9 +301,16 @@ public final class CreateSawAdapter {
 
             if (job.outputsComplete() && data.completeCreateSawJob(job.id())) {
                 IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "mechanisms", 1);
+                long completedPlanId = data.completeCreateProductionPlanForSawJob(job.id());
                 IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "processing", 3);
+                if (completedPlanId > 0 && data.getCreateProductionPlans().stream()
+                        .anyMatch(plan -> plan.id() == completedPlanId && "COMPLETED".equals(plan.status()))) {
+                    IntegrationManager.awardSkillExperience(server, IntegrationManager.CREATE, "automation", 5);
+                }
                 if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                        "Задание пилы #" + job.id() + " выполнено: все результаты собраны в мешок Бори."));
+                        completedPlanId > 0
+                                ? "План Create #" + completedPlanId + " выполнен: результаты пилы собраны в мешок Бори."
+                                : "Задание пилы #" + job.id() + " выполнено: все результаты собраны в мешок Бори."));
                 if (boryaNearby) borya.bubble().сказать("Забрал все результаты механической пилы.");
             } else if (job.outputsCaptured() && !job.outputsComplete()) {
                 holdSawOutput(state);
@@ -316,6 +323,7 @@ public final class CreateSawAdapter {
             BoryaEntity borya, String notice
     ) {
         if (data.flagCreateSawJobNeedsAttention(job.id(), notice)) {
+            data.flagCreateProductionPlanForSawJob(job.id(), notice);
             ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
             if (requester != null) requester.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                     "Задание пилы #" + job.id() + " требует проверки: " + notice));
