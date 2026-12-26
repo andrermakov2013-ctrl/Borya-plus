@@ -112,6 +112,20 @@ public final class RailwayTransportAdapter {
         MinecraftServer server = event.getServer();
         if (server.getTickCount() % 20 != 0) return;
 
+        // Rebuild transient tracking after a world reload or chunk unload.
+        // Minecraft persists the passenger relationship, while this adapter's
+        // distance accumulator is intentionally transient.
+        BoryaEntity loadedBorya = dev.boryaplus.resource.ResourceMonitor.findBorya(server);
+        if (loadedBorya != null && loadedBorya.level() instanceof ServerLevel loadedLevel
+                && loadedBorya.isPassenger() && isCreateCarriage(loadedBorya.getVehicle())
+                && hasSeatMapping(loadedBorya.getVehicle(), loadedBorya.getUUID())) {
+            Entity loadedCarriage = loadedBorya.getVehicle();
+            boolean steamNRails = isSteamNRailsCarriage(loadedCarriage);
+            ACTIVE_RIDES.putIfAbsent(loadedBorya.getUUID(), new RideSession(
+                    loadedBorya.getUUID(), loadedLevel.dimension(), IntegrationManager.CREATE,
+                    steamNRails, loadedBorya.position()));
+        }
+
         Iterator<RideSession> iterator = ACTIVE_RIDES.values().iterator();
         while (iterator.hasNext()) {
             RideSession ride = iterator.next();
