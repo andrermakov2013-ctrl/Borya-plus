@@ -12,6 +12,7 @@ class CreateProductionStageTest {
         assertTrue(CreateProductionStageRules.isValid("PRESS", List.of(2), 2));
         assertTrue(CreateProductionStageRules.isValid("MILLSTONE", List.of(2), 2));
         assertTrue(CreateProductionStageRules.isValid("MIXER", List.of(2, 4), 2));
+        assertTrue(CreateProductionStageRules.isValid("COMPACTING", List.of(2, 4), 2));
         assertTrue(CreateProductionStageRules.isValid("SAW", List.of(2), 2));
         assertFalse(CreateProductionStageRules.isValid("CRUSHING_WHEELS", List.of(2), 2));
     }
@@ -21,6 +22,7 @@ class CreateProductionStageTest {
         assertFalse(CreateProductionStageRules.isValid("PRESS", List.of(1, 1), 1));
         assertFalse(CreateProductionStageRules.isValid("MILLSTONE", List.of(1, 1), 1));
         assertFalse(CreateProductionStageRules.isValid("SAW", List.of(1, 1), 1));
+        assertTrue(CreateProductionStageRules.isValid("COMPACTING", List.of(1, 1), 1));
         assertTrue(CreateProductionStageRules.isValid("MIXER", List.of(1, 1), 1));
     }
 
