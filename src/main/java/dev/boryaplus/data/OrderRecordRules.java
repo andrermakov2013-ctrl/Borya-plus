@@ -27,4 +27,14 @@ final class OrderRecordRules {
     static long nonNegative(long value) {
         return Math.max(0L, value);
     }
+
+    static boolean acceptRestoredOrder(long id, boolean open, Set<Long> loadedIds,
+                                        int storedCount, int openCount,
+                                        int maxStored, int maxOpen) {
+        if (id < 1L || loadedIds == null || storedCount >= maxStored
+                || loadedIds.contains(id) || open && openCount >= maxOpen) {
+            return false;
+        }
+        return loadedIds.add(id);
+    }
 }
