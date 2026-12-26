@@ -17,16 +17,16 @@ class CreateCrafterRecipeMatchRulesTest {
                         new CreateCrafterRecipeMatchRules.Cell(1, 0),
                         new CreateCrafterRecipeMatchRules.Cell(0, 1)),
                 Map.of(
-                        "a", new CreateCrafterGridRules.Cell(0, 0),
-                        "b", new CreateCrafterGridRules.Cell(1, 0),
-                        "c", new CreateCrafterGridRules.Cell(0, 1),
-                        "d", new CreateCrafterGridRules.Cell(1, 1),
-                        "outer", new CreateCrafterGridRules.Cell(2, 0)),
+                        "a", new CreateCrafterGridRules.Cell(1, 0),
+                        "b", new CreateCrafterGridRules.Cell(2, 0),
+                        "c", new CreateCrafterGridRules.Cell(1, 1),
+                        "d", new CreateCrafterGridRules.Cell(2, 1),
+                        "outer", new CreateCrafterGridRules.Cell(0, 0)),
                 Set.of());
 
         assertEquals(1, placements.size());
         var placement = placements.getFirst();
-        assertEquals(0, placement.offsetX());
+        assertEquals(1, placement.offsetX());
         assertEquals(0, placement.offsetY());
         assertFalse(placement.mirrored());
         assertEquals(Map.of(
