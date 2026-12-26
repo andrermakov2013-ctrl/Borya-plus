@@ -207,10 +207,19 @@ public final class BoryaWorldData extends SavedData {
             }
         }
         ListTag orderList = tag.getList("Orders", Tag.TAG_COMPOUND);
+        Set<Long> loadedOrderIds = new LinkedHashSet<>();
+        int loadedOpenOrderCount = 0;
         for (int i = 0; i < orderList.size() && data.orders.size() < MAX_STORED_ORDERS; i++) {
             try {
                 OrderRecord order = OrderRecord.load(orderList.getCompound(i));
+                if (!loadedOrderIds.add(order.id())) {
+                    continue;
+                }
+                if (order.isOpen() && loadedOpenOrderCount >= MAX_OPEN_ORDERS) {
+                    continue;
+                }
                 data.orders.add(order);
+                if (order.isOpen()) loadedOpenOrderCount++;
                 data.nextOrderId = Math.max(data.nextOrderId, order.id() + 1L);
             } catch (IllegalArgumentException ignored) {
                 // A malformed order must not prevent the world from loading.
