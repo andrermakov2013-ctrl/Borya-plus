@@ -104,4 +104,37 @@ class CreateMultiOutputRulesTest {
         assertFalse(CreateMultiOutputRules.isComplete(
                 Map.of("minecraft:oak_planks", 2), null));
     }
+
+    @Test
+    void returnsImmutableTalliesAndRemainingMaps() {
+        Map<String, Integer> observed = CreateMultiOutputRules.addObserved(
+                Map.of(), "minecraft:oak_planks", 2);
+        assertNotNull(observed);
+        assertThrows(UnsupportedOperationException.class,
+                () -> observed.put("minecraft:stick", 1));
+
+        Map<String, Integer> scaled = CreateMultiOutputRules.scaleExpected(
+                Map.of("minecraft:oak_planks", 2), 3);
+        assertNotNull(scaled);
+        assertThrows(UnsupportedOperationException.class,
+                () -> scaled.put("minecraft:stick", 1));
+
+        Map<String, Integer> remaining = CreateMultiOutputRules.remaining(
+                Map.of("minecraft:oak_planks", 5),
+                Map.of("minecraft:oak_planks", 2));
+        assertNotNull(remaining);
+        assertThrows(UnsupportedOperationException.class,
+                () -> remaining.put("minecraft:stick", 1));
+    }
+
+    @Test
+    void treatsZeroObservedCountsAsAbsentButRejectsBlankIds() {
+        assertTrue(CreateMultiOutputRules.isWithinExpected(
+                Map.of("minecraft:oak_planks", 4),
+                Map.of("minecraft:oak_planks", 0)));
+        assertNull(CreateMultiOutputRules.remaining(
+                Map.of(" ", 4), Map.of()));
+        assertNull(CreateMultiOutputRules.addObserved(
+                Map.of(), " ", 1));
+    }
 }
