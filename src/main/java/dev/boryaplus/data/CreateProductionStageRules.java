@@ -4,6 +4,9 @@ import java.util.List;
 
 /**
  * Minecraft-independent validation rules for persisted Create production stages.
+ * Only stations with complete, persistent execution adapters are allowed here.
+ * Mechanical Crafter, fan processing, sequenced assembly and crushing wheels remain
+ * excluded until their input layout, output capture and rollback can be guaranteed.
  * Kept separate so the constraints can be tested without bootstrapping a game runtime.
  */
 final class CreateProductionStageRules {
