@@ -48,6 +48,7 @@ public final class AeronauticsTransportAdapter {
         List<Entity> aircraft = level.getEntitiesOfClass(
                 Entity.class, borya.getBoundingBox().inflate(BOARD_RANGE),
                 entity -> isAircraft(entity) && entity.isAlive()
+                        && player.mayInteract(level, entity.blockPosition())
                         && entity.distanceToSqr(borya) <= BOARD_RANGE * BOARD_RANGE
         );
         aircraft.sort(Comparator.comparingDouble(entity -> entity.distanceToSqr(borya)));
