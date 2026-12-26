@@ -152,13 +152,16 @@ public final class BoryaWorldData extends SavedData {
         data.nextCreateMaterialOrderId = Math.max(1L, tag.getLong("NextCreateMaterialOrderId"));
         ListTag createMaterialList = tag.getList("CreateMaterialOrders", Tag.TAG_COMPOUND);
         Set<Long> loadedMaterialOrderIds = new LinkedHashSet<>();
+        int loadedOpenMaterialOrderCount = 0;
         for (int i = 0; i < createMaterialList.size() && i < MAX_STORED_ORDERS * 4
                 && data.createMaterialOrders.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreateMaterialOrder order = CreateMaterialOrder.load(createMaterialList.getCompound(i));
-                if (!OrderRecordRules.acceptRestoredId(order.id(), loadedMaterialOrderIds,
-                        data.createMaterialOrders.size(), MAX_STORED_ORDERS)) continue;
+                if (!OrderRecordRules.acceptRestoredOrder(order.id(), order.isOpen(), loadedMaterialOrderIds,
+                        data.createMaterialOrders.size(), loadedOpenMaterialOrderCount,
+                        MAX_STORED_ORDERS, MAX_OPEN_ORDERS)) continue;
                 data.createMaterialOrders.add(order);
+                if (order.isOpen()) loadedOpenMaterialOrderCount++;
                 data.nextCreateMaterialOrderId = Math.max(data.nextCreateMaterialOrderId, order.id() + 1L);
             } catch (IllegalArgumentException ignored) {
                 // Ignore malformed material orders without preventing world load.
@@ -167,13 +170,16 @@ public final class BoryaWorldData extends SavedData {
         data.nextCreatePressJobId = Math.max(1L, tag.getLong("NextCreatePressJobId"));
         ListTag createPressList = tag.getList("CreatePressJobs", Tag.TAG_COMPOUND);
         Set<Long> loadedPressJobIds = new LinkedHashSet<>();
+        int loadedOpenPressJobCount = 0;
         for (int i = 0; i < createPressList.size() && i < MAX_STORED_ORDERS * 4
                 && data.createPressJobs.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreatePressJob job = CreatePressJob.load(createPressList.getCompound(i));
-                if (!OrderRecordRules.acceptRestoredId(job.id(), loadedPressJobIds,
-                        data.createPressJobs.size(), MAX_STORED_ORDERS)) continue;
+                if (!OrderRecordRules.acceptRestoredOrder(job.id(), job.isOpen(), loadedPressJobIds,
+                        data.createPressJobs.size(), loadedOpenPressJobCount,
+                        MAX_STORED_ORDERS, MAX_OPEN_ORDERS)) continue;
                 data.createPressJobs.add(job);
+                if (job.isOpen()) loadedOpenPressJobCount++;
                 data.nextCreatePressJobId = Math.max(data.nextCreatePressJobId, job.id() + 1L);
             } catch (IllegalArgumentException ignored) {
                 // Ignore malformed press jobs without preventing world load.
@@ -182,13 +188,16 @@ public final class BoryaWorldData extends SavedData {
         data.nextCreateMixerJobId = Math.max(1L, tag.getLong("NextCreateMixerJobId"));
         ListTag createMixerList = tag.getList("CreateMixerJobs", Tag.TAG_COMPOUND);
         Set<Long> loadedMixerJobIds = new LinkedHashSet<>();
+        int loadedOpenMixerJobCount = 0;
         for (int i = 0; i < createMixerList.size() && i < MAX_STORED_ORDERS * 4
                 && data.createMixerJobs.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreateMixerJob job = CreateMixerJob.load(createMixerList.getCompound(i));
-                if (!OrderRecordRules.acceptRestoredId(job.id(), loadedMixerJobIds,
-                        data.createMixerJobs.size(), MAX_STORED_ORDERS)) continue;
+                if (!OrderRecordRules.acceptRestoredOrder(job.id(), job.isOpen(), loadedMixerJobIds,
+                        data.createMixerJobs.size(), loadedOpenMixerJobCount,
+                        MAX_STORED_ORDERS, MAX_OPEN_ORDERS)) continue;
                 data.createMixerJobs.add(job);
+                if (job.isOpen()) loadedOpenMixerJobCount++;
                 data.nextCreateMixerJobId = Math.max(data.nextCreateMixerJobId, job.id() + 1L);
             } catch (IllegalArgumentException ignored) {
                 // Ignore malformed mixer jobs without preventing world load.
@@ -197,13 +206,16 @@ public final class BoryaWorldData extends SavedData {
         data.nextCreateMillstoneJobId = Math.max(1L, tag.getLong("NextCreateMillstoneJobId"));
         ListTag createMillstoneList = tag.getList("CreateMillstoneJobs", Tag.TAG_COMPOUND);
         Set<Long> loadedMillstoneJobIds = new LinkedHashSet<>();
+        int loadedOpenMillstoneJobCount = 0;
         for (int i = 0; i < createMillstoneList.size() && i < MAX_STORED_ORDERS * 4
                 && data.createMillstoneJobs.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreateMillstoneJob job = CreateMillstoneJob.load(createMillstoneList.getCompound(i));
-                if (!OrderRecordRules.acceptRestoredId(job.id(), loadedMillstoneJobIds,
-                        data.createMillstoneJobs.size(), MAX_STORED_ORDERS)) continue;
+                if (!OrderRecordRules.acceptRestoredOrder(job.id(), job.isOpen(), loadedMillstoneJobIds,
+                        data.createMillstoneJobs.size(), loadedOpenMillstoneJobCount,
+                        MAX_STORED_ORDERS, MAX_OPEN_ORDERS)) continue;
                 data.createMillstoneJobs.add(job);
+                if (job.isOpen()) loadedOpenMillstoneJobCount++;
                 data.nextCreateMillstoneJobId = Math.max(data.nextCreateMillstoneJobId, job.id() + 1L);
             } catch (IllegalArgumentException ignored) {
                 // Ignore malformed millstone jobs without preventing world load.
@@ -212,13 +224,16 @@ public final class BoryaWorldData extends SavedData {
         data.nextCreateProductionPlanId = Math.max(1L, tag.getLong("NextCreateProductionPlanId"));
         ListTag productionPlanList = tag.getList("CreateProductionPlans", Tag.TAG_COMPOUND);
         Set<Long> loadedProductionPlanIds = new LinkedHashSet<>();
+        int loadedOpenProductionPlanCount = 0;
         for (int i = 0; i < productionPlanList.size() && i < MAX_STORED_ORDERS * 4
                 && data.createProductionPlans.size() < MAX_STORED_ORDERS; i++) {
             try {
                 CreateProductionPlan plan = CreateProductionPlan.load(productionPlanList.getCompound(i));
-                if (!OrderRecordRules.acceptRestoredId(plan.id(), loadedProductionPlanIds,
-                        data.createProductionPlans.size(), MAX_STORED_ORDERS)) continue;
+                if (!OrderRecordRules.acceptRestoredOrder(plan.id(), plan.isOpen(), loadedProductionPlanIds,
+                        data.createProductionPlans.size(), loadedOpenProductionPlanCount,
+                        MAX_STORED_ORDERS, MAX_OPEN_ORDERS)) continue;
                 data.createProductionPlans.add(plan);
+                if (plan.isOpen()) loadedOpenProductionPlanCount++;
                 data.nextCreateProductionPlanId = Math.max(data.nextCreateProductionPlanId, plan.id() + 1L);
             } catch (IllegalArgumentException ignored) {
                 // Ignore malformed production plans without preventing world load.
