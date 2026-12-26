@@ -56,6 +56,7 @@ public final class BoryaWorldData extends SavedData {
     private final List<CreateMillstoneJob> createMillstoneJobs = new ArrayList<>();
     private final List<CreateMixerJob> createMixerJobs = new ArrayList<>();
     private final List<CreateSawJob> createSawJobs = new ArrayList<>();
+    private final List<CreateDeployerJob> createDeployerJobs = new ArrayList<>();
     private final List<CreateProductionPlan> createProductionPlans = new ArrayList<>();
     private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
     private long nextOrderId = 1L;
@@ -64,6 +65,7 @@ public final class BoryaWorldData extends SavedData {
     private long nextCreateMillstoneJobId = 1L;
     private long nextCreateMixerJobId = 1L;
     private long nextCreateSawJobId = 1L;
+    private long nextCreateDeployerJobId = 1L;
     private long nextCreateProductionPlanId = 1L;
 
     public static BoryaWorldData get(MinecraftServer server) {
@@ -241,6 +243,24 @@ public final class BoryaWorldData extends SavedData {
                 // Ignore malformed saw jobs without preventing world load.
             }
         }
+        data.nextCreateDeployerJobId = Math.max(1L, tag.getLong("NextCreateDeployerJobId"));
+        ListTag createDeployerList = tag.getList("CreateDeployerJobs", Tag.TAG_COMPOUND);
+        Set<Long> loadedDeployerJobIds = new LinkedHashSet<>();
+        int loadedOpenDeployerJobCount = 0;
+        for (int i = 0; i < createDeployerList.size() && i < MAX_STORED_ORDERS * 4
+                && data.createDeployerJobs.size() < MAX_STORED_ORDERS; i++) {
+            try {
+                CreateDeployerJob job = CreateDeployerJob.load(createDeployerList.getCompound(i));
+                if (!OrderRecordRules.acceptRestoredOrder(job.id(), job.isOpen(), loadedDeployerJobIds,
+                        data.createDeployerJobs.size(), loadedOpenDeployerJobCount,
+                        MAX_STORED_ORDERS, MAX_OPEN_ORDERS)) continue;
+                data.createDeployerJobs.add(job);
+                if (job.isOpen()) loadedOpenDeployerJobCount++;
+                data.nextCreateDeployerJobId = Math.max(data.nextCreateDeployerJobId, job.id() + 1L);
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed deployer jobs without preventing world load.
+            }
+        }
         data.nextCreateProductionPlanId = Math.max(1L, tag.getLong("NextCreateProductionPlanId"));
         ListTag productionPlanList = tag.getList("CreateProductionPlans", Tag.TAG_COMPOUND);
         Set<Long> loadedProductionPlanIds = new LinkedHashSet<>();
@@ -329,6 +349,10 @@ public final class BoryaWorldData extends SavedData {
         ListTag createSawList = new ListTag();
         createSawJobs.forEach(job -> createSawList.add(job.save()));
         tag.put("CreateSawJobs", createSawList);
+        tag.putLong("NextCreateDeployerJobId", nextCreateDeployerJobId);
+        ListTag createDeployerList = new ListTag();
+        createDeployerJobs.forEach(job -> createDeployerList.add(job.save()));
+        tag.put("CreateDeployerJobs", createDeployerList);
         tag.putLong("NextCreateProductionPlanId", nextCreateProductionPlanId);
         ListTag productionPlanList = new ListTag();
         createProductionPlans.forEach(plan -> productionPlanList.add(plan.save()));
@@ -1403,6 +1427,50 @@ public final class BoryaWorldData extends SavedData {
         return plan.id();
     }
 
+    public boolean markCreateProductionPlanDeploying(long planId, long deployerJobId) {
+        CreateProductionPlan plan = findCreateProductionPlan(planId);
+        if (plan == null || !"PENDING".equals(plan.status) || deployerJobId < 1
+                || !"DEPLOYER".equals(plan.currentStage().stationType())) return false;
+        plan.status = "DEPLOYING";
+        plan.deployerJobId = deployerJobId;
+        plan.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
+    public long completeCreateProductionPlanForDeployerJob(long deployerJobId) {
+        CreateDeployerJob job = findCreateDeployerJob(deployerJobId);
+        CreateProductionPlan plan = createProductionPlans.stream()
+                .filter(candidate -> candidate.isOpen() && candidate.deployerJobId == deployerJobId)
+                .findFirst().orElse(null);
+        if (plan == null || job == null || !"COMPLETED".equals(job.status())
+                || !"DEPLOYING".equals(plan.status)
+                || !"DEPLOYER".equals(plan.currentStage().stationType())
+                || !job.requesterId().equals(plan.requesterId)
+                || !job.recipeId().equals(plan.currentStage().recipeId())
+                || !job.inputItemId().equals(plan.currentStage().ingredients().getFirst().itemId())
+                || job.amount() != plan.currentStage().ingredients().getFirst().amount()
+                || !job.expectedOutputs().containsKey(plan.currentStage().outputItemId())
+                || !job.outputsComplete()) return 0L;
+        if (!plan.advanceStage()) {
+            plan.status = "COMPLETED";
+            plan.lastNotice = "";
+        }
+        setDirty();
+        return plan.id();
+    }
+
+    public boolean flagCreateProductionPlanForDeployerJob(long deployerJobId, String notice) {
+        CreateProductionPlan plan = createProductionPlans.stream()
+                .filter(candidate -> candidate.isOpen() && candidate.deployerJobId == deployerJobId)
+                .findFirst().orElse(null);
+        if (plan == null) return false;
+        plan.status = "NEEDS_ATTENTION";
+        plan.lastNotice = safeCreateOrderNotice(notice);
+        setDirty();
+        return true;
+    }
+
     public boolean flagCreateProductionPlanForSawJob(long sawJobId, String notice) {
         CreateProductionPlan plan = createProductionPlans.stream()
                 .filter(candidate -> candidate.isOpen() && candidate.sawJobId == sawJobId)
@@ -1455,6 +1523,106 @@ public final class BoryaWorldData extends SavedData {
         plan.status = "CANCELLED";
         setDirty();
         return true;
+    }
+
+    public boolean canAddCreateDeployerJobs(int count) {
+        if (count < 1) return false;
+        long openCount = createDeployerJobs.stream().filter(CreateDeployerJob::isOpen).count();
+        int retainedCount = createDeployerJobs.size() >= MAX_STORED_ORDERS
+                ? (int) openCount : createDeployerJobs.size();
+        return openCount + count <= MAX_OPEN_ORDERS
+                && retainedCount + count <= MAX_STORED_ORDERS;
+    }
+
+    public CreateDeployerJob addCreateDeployerJob(
+            UUID requesterId, String dimensionId, int x, int y, int z,
+            String inputItemId, int amount, String recipeId,
+            Map<String, Integer> outputsPerInput, long createdAt
+    ) {
+        Map<String, Integer> normalized = outputsPerInput == null
+                ? null : new LinkedHashMap<>(outputsPerInput);
+        Map<String, Integer> expected = normalized == null ? null
+                : CreateMultiOutputRules.scaleExpected(normalized, amount);
+        long totalExpected = expected == null ? Long.MAX_VALUE
+                : expected.values().stream().mapToLong(Integer::longValue).sum();
+        if (requesterId == null || dimensionId == null || ResourceLocation.tryParse(dimensionId) == null
+                || inputItemId == null || ResourceLocation.tryParse(inputItemId) == null
+                || recipeId == null || ResourceLocation.tryParse(recipeId) == null
+                || amount < 1 || amount > 64 || normalized == null || normalized.isEmpty()
+                || normalized.size() > 9 || normalized.entrySet().stream().anyMatch(entry ->
+                entry.getKey() == null || ResourceLocation.tryParse(entry.getKey()) == null
+                        || entry.getValue() == null || entry.getValue() < 1 || entry.getValue() > 64)
+                || expected == null || totalExpected > 4096L || !canAddCreateDeployerJobs(1)) return null;
+        if (createDeployerJobs.size() >= MAX_STORED_ORDERS)
+            createDeployerJobs.removeIf(job -> !job.isOpen());
+        if (!OrderRecordRules.isAllocatableId(nextCreateDeployerJobId)) return null;
+        CreateDeployerJob job = new CreateDeployerJob(nextCreateDeployerJobId++, requesterId,
+                dimensionId, x, y, z, inputItemId, amount, recipeId, normalized,
+                Math.max(0L, createdAt), "PENDING");
+        createDeployerJobs.add(job);
+        setDirty();
+        return job;
+    }
+
+    public List<CreateDeployerJob> getCreateDeployerJobs() {
+        return List.copyOf(createDeployerJobs);
+    }
+
+    public boolean markCreateDeployerJobRunning(long jobId) {
+        CreateDeployerJob job = findCreateDeployerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        if (!"RUNNING".equals(job.status)) {
+            job.status = "RUNNING";
+            setDirty();
+        }
+        return true;
+    }
+
+    public boolean recordCreateDeployerOutputCollected(long jobId, String itemId, int amount) {
+        CreateDeployerJob job = findCreateDeployerJob(jobId);
+        if (job == null || !job.isOpen() || !job.recordOutput(itemId, amount)) return false;
+        setDirty();
+        return true;
+    }
+
+    public boolean completeCreateDeployerJob(long jobId) {
+        CreateDeployerJob job = findCreateDeployerJob(jobId);
+        if (job == null || !job.isOpen() || !job.outputsComplete()) return false;
+        job.status = "COMPLETED";
+        job.lastNotice = "";
+        setDirty();
+        return true;
+    }
+
+    public boolean updateCreateDeployerJobNotice(long jobId, String notice) {
+        CreateDeployerJob job = findCreateDeployerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        String safeNotice = safeCreateOrderNotice(notice);
+        if (job.lastNotice.equals(safeNotice)) return false;
+        job.lastNotice = safeNotice;
+        setDirty();
+        return true;
+    }
+
+    public boolean flagCreateDeployerJobNeedsAttention(long jobId, String notice) {
+        CreateDeployerJob job = findCreateDeployerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "NEEDS_ATTENTION";
+        job.lastNotice = safeCreateOrderNotice(notice);
+        setDirty();
+        return true;
+    }
+
+    public boolean cancelCreateDeployerJob(long jobId) {
+        CreateDeployerJob job = findCreateDeployerJob(jobId);
+        if (job == null || !job.isOpen()) return false;
+        job.status = "CANCELLED";
+        setDirty();
+        return true;
+    }
+
+    private CreateDeployerJob findCreateDeployerJob(long jobId) {
+        return createDeployerJobs.stream().filter(job -> job.id() == jobId).findFirst().orElse(null);
     }
 
     public boolean canAddCreateSawJobs(int count) {
@@ -2133,6 +2301,148 @@ public final class BoryaWorldData extends SavedData {
         public boolean isOpen() { return "PENDING".equals(status) || "RUNNING".equals(status); }
     }
 
+    /** A native Create deployer job with deterministic, per-item output accounting. */
+    public static final class CreateDeployerJob {
+        private final long id;
+        private final UUID requesterId;
+        private final String dimensionId;
+        private final int x, y, z;
+        private final String inputItemId;
+        private final int amount;
+        private final String recipeId;
+        private final long createdAt;
+        private final Map<String, Integer> outputsPerInput;
+        private final Map<String, Integer> collectedOutputs = new LinkedHashMap<>();
+        private String status;
+        private String lastNotice = "";
+
+        private CreateDeployerJob(long id, UUID requesterId, String dimensionId,
+                                  int x, int y, int z, String inputItemId, int amount,
+                                  String recipeId, Map<String, Integer> outputsPerInput,
+                                  long createdAt, String status) {
+            this.id = Math.max(1L, id);
+            this.requesterId = requesterId;
+            this.dimensionId = dimensionId;
+            this.x = x; this.y = y; this.z = z;
+            this.inputItemId = inputItemId;
+            this.amount = Math.max(1, Math.min(64, amount));
+            this.recipeId = recipeId;
+            this.outputsPerInput = Map.copyOf(outputsPerInput);
+            this.createdAt = Math.max(0L, createdAt);
+            this.status = OrderRecordRules.normalizeCreateProcessingStatus(status);
+        }
+
+        private static CreateDeployerJob load(CompoundTag tag) {
+            UUID requester = UUID.fromString(tag.getString("Requester"));
+            String dimension = tag.getString("Dimension");
+            String input = tag.getString("InputItem");
+            String recipe = tag.getString("Recipe");
+            int amount = tag.getInt("Amount");
+            Map<String, Integer> outputs = new LinkedHashMap<>();
+            ListTag outputsTag = tag.getList("OutputsPerInput", Tag.TAG_COMPOUND);
+            for (int i = 0; i < outputsTag.size() && outputs.size() < 9; i++) {
+                CompoundTag entry = outputsTag.getCompound(i);
+                String itemId = entry.getString("Item");
+                int count = entry.getInt("Amount");
+                if (outputs.putIfAbsent(itemId, count) != null)
+                    throw new IllegalArgumentException("Duplicate Create deployer output");
+            }
+            Map<String, Integer> expected = CreateMultiOutputRules.scaleExpected(outputs, amount);
+            long totalExpected = expected == null ? Long.MAX_VALUE
+                    : expected.values().stream().mapToLong(Integer::longValue).sum();
+            if (ResourceLocation.tryParse(dimension) == null || ResourceLocation.tryParse(input) == null
+                    || ResourceLocation.tryParse(recipe) == null || amount < 1 || amount > 64
+                    || outputs.isEmpty() || outputs.size() > 9
+                    || outputs.entrySet().stream().anyMatch(entry ->
+                    ResourceLocation.tryParse(entry.getKey()) == null
+                            || entry.getValue() < 1 || entry.getValue() > 64)
+                    || expected == null || totalExpected > 4096L) {
+                throw new IllegalArgumentException("Invalid Create deployer job");
+            }
+            long id = tag.getLong("Id");
+            if (!OrderRecordRules.isAllocatableId(id))
+                throw new IllegalArgumentException("Invalid Create deployer job ID");
+            CreateDeployerJob job = new CreateDeployerJob(id, requester, dimension,
+                    tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), input, amount,
+                    recipe, outputs, tag.getLong("CreatedAt"), tag.getString("Status"));
+            ListTag collectedTag = tag.getList("CollectedOutputs", Tag.TAG_COMPOUND);
+            for (int i = 0; i < collectedTag.size() && job.collectedOutputs.size() < 9; i++) {
+                CompoundTag entry = collectedTag.getCompound(i);
+                String itemId = entry.getString("Item");
+                int count = entry.getInt("Amount");
+                if (job.collectedOutputs.putIfAbsent(itemId, count) != null)
+                    throw new IllegalArgumentException("Duplicate collected Create deployer output");
+            }
+            if (!CreateMultiOutputRules.isWithinExpected(job.expectedOutputs(), job.collectedOutputs)
+                    || "COMPLETED".equals(job.status) && !job.outputsComplete()) {
+                throw new IllegalArgumentException("Invalid collected Create deployer outputs");
+            }
+            job.lastNotice = safeCreateOrderNotice(tag.getString("Notice"));
+            return job;
+        }
+
+        private CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Id", id);
+            tag.putString("Requester", requesterId.toString());
+            tag.putString("Dimension", dimensionId);
+            tag.putInt("X", x); tag.putInt("Y", y); tag.putInt("Z", z);
+            tag.putString("InputItem", inputItemId);
+            tag.putInt("Amount", amount);
+            tag.putString("Recipe", recipeId);
+            ListTag outputsTag = new ListTag();
+            outputsPerInput.forEach((item, count) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Item", item);
+                entry.putInt("Amount", count);
+                outputsTag.add(entry);
+            });
+            tag.put("OutputsPerInput", outputsTag);
+            ListTag collectedTag = new ListTag();
+            collectedOutputs.forEach((item, count) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Item", item);
+                entry.putInt("Amount", count);
+                collectedTag.add(entry);
+            });
+            tag.put("CollectedOutputs", collectedTag);
+            tag.putLong("CreatedAt", createdAt);
+            tag.putString("Status", status);
+            tag.putString("Notice", lastNotice);
+            return tag;
+        }
+
+        private boolean recordOutput(String itemId, int count) {
+            if (itemId == null || count < 1) return false;
+            Map<String, Integer> updated = CreateMultiOutputRules.addObserved(collectedOutputs, itemId, count);
+            if (updated == null || !CreateMultiOutputRules.isWithinExpected(expectedOutputs(), updated)) return false;
+            collectedOutputs.clear();
+            collectedOutputs.putAll(updated);
+            return true;
+        }
+
+        public long id() { return id; }
+        public UUID requesterId() { return requesterId; }
+        public String dimensionId() { return dimensionId; }
+        public int x() { return x; }
+        public int y() { return y; }
+        public int z() { return z; }
+        public String inputItemId() { return inputItemId; }
+        public int amount() { return amount; }
+        public String recipeId() { return recipeId; }
+        public long createdAt() { return createdAt; }
+        public String status() { return status; }
+        public String lastNotice() { return lastNotice; }
+        public Map<String, Integer> expectedOutputs() {
+            return CreateMultiOutputRules.scaleExpected(outputsPerInput, amount);
+        }
+        public Map<String, Integer> collectedOutputs() { return Map.copyOf(collectedOutputs); }
+        public boolean outputsComplete() {
+            return CreateMultiOutputRules.isComplete(expectedOutputs(), collectedOutputs);
+        }
+        public boolean isOpen() { return "PENDING".equals(status) || "RUNNING".equals(status); }
+    }
+
     /** A native Create saw job whose randomized outputs are captured after processing. */
     public static final class CreateSawJob {
         private final long id;
@@ -2287,6 +2597,7 @@ public final class BoryaWorldData extends SavedData {
         private long millstoneJobId;
         private long mixerJobId;
         private long sawJobId;
+        private long deployerJobId;
         private long materialOrderId;
         private final List<Long> materialOrderIds = new ArrayList<>();
         private long lastAttemptAt;
@@ -2331,6 +2642,7 @@ public final class BoryaWorldData extends SavedData {
                 case "MIXER" -> "MIXER";
                 case "COMPACTING" -> "COMPACTING";
                 case "SAW" -> "SAW";
+                case "DEPLOYER" -> "DEPLOYER";
                 default -> "PRESS";
             };
             this.status = OrderRecordRules.normalizeCreatePlanStatus(status);
@@ -2380,7 +2692,7 @@ public final class BoryaWorldData extends SavedData {
             if (currentStageIndex < 0 || currentStageIndex >= stages.size()
                     || !("PENDING".equals(status) || "PRESSING".equals(status)
                     || "MILLING".equals(status) || "MIXING".equals(status)
-                    || "SAWING".equals(status) || "COMPLETED".equals(status) || "NEEDS_ATTENTION".equals(status)
+                    || "SAWING".equals(status) || "DEPLOYING".equals(status) || "COMPLETED".equals(status) || "NEEDS_ATTENTION".equals(status)
                     || "CANCELLED".equals(status))) {
                 throw new IllegalArgumentException("Invalid Create production plan state");
             }
@@ -2399,12 +2711,14 @@ public final class BoryaWorldData extends SavedData {
             plan.millstoneJobId = Math.max(0L, tag.getLong("MillstoneJobId"));
             plan.mixerJobId = Math.max(0L, tag.getLong("MixerJobId"));
             plan.sawJobId = Math.max(0L, tag.getLong("SawJobId"));
+            plan.deployerJobId = Math.max(0L, tag.getLong("DeployerJobId"));
             if (("PRESSING".equals(status) && (!"PRESS".equals(plan.currentStage().stationType()) || plan.pressJobId < 1L))
                     || ("MILLING".equals(status) && (!"MILLSTONE".equals(plan.currentStage().stationType()) || plan.millstoneJobId < 1L))
                     || ("MIXING".equals(status)
                     && (!("MIXER".equals(plan.currentStage().stationType())
                     || "COMPACTING".equals(plan.currentStage().stationType())) || plan.mixerJobId < 1L))
-                    || ("SAWING".equals(status) && (!"SAW".equals(plan.currentStage().stationType()) || plan.sawJobId < 1L))) {
+                    || ("SAWING".equals(status) && (!"SAW".equals(plan.currentStage().stationType()) || plan.sawJobId < 1L))
+                    || ("DEPLOYING".equals(status) && (!"DEPLOYER".equals(plan.currentStage().stationType()) || plan.deployerJobId < 1L))) {
                 throw new IllegalArgumentException("Create production plan job does not match active stage");
             }
             plan.materialOrderId = Math.max(0L, tag.getLong("MaterialOrderId"));
@@ -2463,6 +2777,7 @@ public final class BoryaWorldData extends SavedData {
             tag.putLong("MillstoneJobId", millstoneJobId);
             tag.putLong("MixerJobId", mixerJobId);
             tag.putLong("SawJobId", sawJobId);
+            tag.putLong("DeployerJobId", deployerJobId);
             tag.putLong("MaterialOrderId", materialOrderId);
             tag.putLongArray("MaterialOrderIds", materialOrderIds.stream().mapToLong(Long::longValue).toArray());
             tag.putLong("LastAttemptAt", lastAttemptAt);
@@ -2484,7 +2799,7 @@ public final class BoryaWorldData extends SavedData {
         private boolean advanceStage() {
             if (currentStageIndex + 1 >= stages.size()) return false;
             currentStageIndex++;
-            pressJobId = 0L; millstoneJobId = 0L; mixerJobId = 0L; sawJobId = 0L;
+            pressJobId = 0L; millstoneJobId = 0L; mixerJobId = 0L; sawJobId = 0L; deployerJobId = 0L;
             status = "PENDING"; lastNotice = ""; lastAttemptAt = 0L;
             return true;
         }
@@ -2496,11 +2811,13 @@ public final class BoryaWorldData extends SavedData {
         public long millstoneJobId() { return millstoneJobId; }
         public long mixerJobId() { return mixerJobId; }
         public long sawJobId() { return sawJobId; }
+        public long deployerJobId() { return deployerJobId; }
         public long materialOrderId() { return materialOrderId; }
         public long lastAttemptAt() { return lastAttemptAt; }
         public String lastNotice() { return lastNotice; }
         public boolean isOpen() { return "PENDING".equals(status) || "PRESSING".equals(status)
-                || "MILLING".equals(status) || "MIXING".equals(status) || "SAWING".equals(status); }
+                || "MILLING".equals(status) || "MIXING".equals(status)
+                || "SAWING".equals(status) || "DEPLOYING".equals(status); }
     }
 
     /** Returns an immutable snapshot of all stored orders, including cancelled history. */
