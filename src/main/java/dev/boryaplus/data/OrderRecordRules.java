@@ -46,6 +46,16 @@ final class OrderRecordRules {
         return !knownAction || missingExecutor ? "NEEDS_ATTENTION" : normalized;
     }
 
+    static boolean isAllocatableId(long id) {
+        return id > 0L && id < Long.MAX_VALUE;
+    }
+
+    static boolean acceptRestoredId(long id, Set<Long> loadedIds, int storedCount, int maxStored) {
+        if (!isAllocatableId(id) || loadedIds == null || storedCount >= maxStored
+                || loadedIds.contains(id)) return false;
+        return loadedIds.add(id);
+    }
+
     static boolean acceptRestoredOrder(long id, boolean open, Set<Long> loadedIds,
                                         int storedCount, int openCount,
                                         int maxStored, int maxOpen) {
