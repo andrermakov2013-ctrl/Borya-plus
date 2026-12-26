@@ -35,6 +35,7 @@ class OrderRecordRulesTest {
         assertFalse(OrderRecordRules.acceptRestoredOrder(2L, true, ids, 1, 32, 64, 32));
         assertTrue(OrderRecordRules.acceptRestoredOrder(2L, false, ids, 1, 32, 64, 32));
         assertFalse(OrderRecordRules.acceptRestoredOrder(3L, false, ids, 64, 32, 64, 32));
+        assertFalse(OrderRecordRules.acceptRestoredOrder(Long.MAX_VALUE, false, ids, 0, 0, 64, 32));
     }
 
 }
