@@ -34,7 +34,7 @@ jobs:
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: borya-plus-0.1.0
+          name: BoryaPlus-Build-96
           path: build/libs/*.jar
           if-no-files-found: error
           retention-days: 14
