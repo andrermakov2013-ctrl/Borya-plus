@@ -55,7 +55,6 @@ public final class BoryaWorldData extends SavedData {
     private final List<CreatePressJob> createPressJobs = new ArrayList<>();
     private final List<CreateMillstoneJob> createMillstoneJobs = new ArrayList<>();
     private final List<CreateMixerJob> createMixerJobs = new ArrayList<>();
-    private final List<CreateMillstoneJob> createMillstoneJobs = new ArrayList<>();
     private final List<CreateSawJob> createSawJobs = new ArrayList<>();
     private final List<CreateProductionPlan> createProductionPlans = new ArrayList<>();
     private final Map<UUID, Boolean> helperOrderPermissions = new LinkedHashMap<>();
@@ -64,7 +63,6 @@ public final class BoryaWorldData extends SavedData {
     private long nextCreatePressJobId = 1L;
     private long nextCreateMillstoneJobId = 1L;
     private long nextCreateMixerJobId = 1L;
-    private long nextCreateMillstoneJobId = 1L;
     private long nextCreateSawJobId = 1L;
     private long nextCreateProductionPlanId = 1L;
 
