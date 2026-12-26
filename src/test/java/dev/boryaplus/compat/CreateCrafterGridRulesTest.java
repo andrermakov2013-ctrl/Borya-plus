@@ -43,11 +43,11 @@ class CreateCrafterGridRulesTest {
     }
 
     @Test
-    void discoversAnEmptyCoveredChainUsingItsPhysicalBounds() {
+    void discoversAnEmptyUncoveredChainBeforeExecutionPreflight() {
         var layout = CreateCrafterGridRules.map(List.of(
-                new CreateCrafterGridRules.CrafterNode("root", null, 0, 0, false, true),
-                new CreateCrafterGridRules.CrafterNode("left", "root", 1, 0, false, true),
-                new CreateCrafterGridRules.CrafterNode("up", "root", 0, -1, false, true)));
+                new CreateCrafterGridRules.CrafterNode("root", null, 0, 0, false, false),
+                new CreateCrafterGridRules.CrafterNode("left", "root", 1, 0, false, false),
+                new CreateCrafterGridRules.CrafterNode("up", "root", 0, -1, false, false)));
 
         assertNotNull(layout);
         assertEquals(2, layout.width());
@@ -87,7 +87,7 @@ class CreateCrafterGridRulesTest {
                 new CreateCrafterGridRules.CrafterNode("root", null, 0, 0, true, false),
                 new CreateCrafterGridRules.CrafterNode("a", "root", 1, 0, true, false),
                 new CreateCrafterGridRules.CrafterNode("b", "root", 1, 0, true, false))));
-        assertNull(CreateCrafterGridRules.map(List.of(
+        assertNotNull(CreateCrafterGridRules.map(List.of(
                 new CreateCrafterGridRules.CrafterNode("root", null, 0, 0, false, false))));
         assertNull(CreateCrafterGridRules.map(List.of(
                 new CreateCrafterGridRules.CrafterNode("root", null, 0, 0, true, true))));
