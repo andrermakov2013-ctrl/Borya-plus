@@ -329,6 +329,14 @@ public final class CreateRecipeCatalog {
             ServerLevel level, BlockPos center, ServerPlayer requester,
             net.donila.friend.entity.BoryaEntity borya, ResourceLocation outputId, int batches
     ) {
+        return planMaterialsForOutput(level, center, requester, borya, outputId, batches, Map.of());
+    }
+
+    private static MaterialPlan planMaterialsForOutput(
+            ServerLevel level, BlockPos center, ServerPlayer requester,
+            net.donila.friend.entity.BoryaEntity borya, ResourceLocation outputId, int batches,
+            Map<String, Long> reservedStock
+    ) {
         if (!ModCompat.isLoaded(ModCompat.CREATE)) {
             return new MaterialPlan(false, "", List.of(), "Create не установлен.");
         }
@@ -435,7 +443,10 @@ public final class CreateRecipeCatalog {
             List<VaultInventory> vaults = findNearbyVaults(level, center, requester);
             List<DeliveryDestination> bag = createBagDestinations(borya);
             Map<String, MaterialNeed> needs = new java.util.LinkedHashMap<>();
-            Map<String, Long> plannedIngredientUse = new java.util.HashMap<>();
+            if (reservedStock == null || reservedStock.values().stream().anyMatch(amount -> amount == null || amount < 0L)) {
+                return new MaterialPlan(false, "", List.of(), "Некорректный резерв материалов для цепочки Create.");
+            }
+            Map<String, Long> plannedIngredientUse = new java.util.HashMap<>(reservedStock);
             List<Ingredient> materialIngredients = recipe.getIngredients();
             if (deployerApplication) {
                 if (materialIngredients.size() != 2) {
@@ -797,7 +808,8 @@ public final class CreateRecipeCatalog {
         if (depth > 8 || stages.size() >= 32 || batches < 1 || batches > 64
                 || !visiting.add(outputId.toString())) return false;
         try {
-            MaterialPlan plan = planMaterialsForOutput(level, center, requester, borya, outputId, batches);
+            MaterialPlan plan = planMaterialsForOutput(
+                    level, center, requester, borya, outputId, batches, reservedStock);
             String station = automaticStation(plan);
             if (!plan.available() || station.isEmpty() || plan.materials().isEmpty()) return false;
 
@@ -836,7 +848,7 @@ public final class CreateRecipeCatalog {
                 }
 
                 MaterialPlan childOneBatch = planMaterialsForOutput(
-                        level, center, requester, borya, ingredientId, 1);
+                        level, center, requester, borya, ingredientId, 1, reservedStock);
                 String childStation = automaticStation(childOneBatch);
                 if (!childOneBatch.available() || childStation.isEmpty()
                         || childOneBatch.outputCountPerBatch() < 1) {
