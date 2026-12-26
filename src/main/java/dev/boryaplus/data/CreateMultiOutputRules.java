@@ -51,6 +51,31 @@ public final class CreateMultiOutputRules {
         }
     }
 
+    /**
+     * Returns the uncollected amount of each expected output.
+     *
+     * @return an immutable map of positive deficits, an empty map when complete,
+     *         or null when the expected/observed tally is invalid
+     */
+    public static Map<String, Integer> remaining(
+            Map<String, Integer> expected, Map<String, Integer> observed) {
+        Map<String, Integer> normalizedExpected = normalize(expected, false);
+        Map<String, Integer> normalizedObserved = normalize(observed, true);
+        if (normalizedExpected == null || normalizedExpected.isEmpty()
+                || normalizedObserved == null
+                || !isWithinExpected(normalizedExpected, normalizedObserved)) {
+            return null;
+        }
+        Map<String, Integer> remaining = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> entry : normalizedExpected.entrySet()) {
+            int deficit = entry.getValue() - normalizedObserved.getOrDefault(entry.getKey(), 0);
+            if (deficit > 0) {
+                remaining.put(entry.getKey(), deficit);
+            }
+        }
+        return Map.copyOf(remaining);
+    }
+
     /** Returns true only when every expected output has been collected exactly. */
     public static boolean isComplete(Map<String, Integer> expected, Map<String, Integer> observed) {
         Map<String, Integer> normalizedExpected = normalize(expected, false);
