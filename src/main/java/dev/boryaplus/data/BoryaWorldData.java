@@ -966,6 +966,7 @@ public final class BoryaWorldData extends SavedData {
                                                      int x, int y, int z, String inputItemId,
                                                      String outputItemId, int amount,
                                                      int outputCountPerInput, long createdAt) {
+        if (outputItemId == null || outputCountPerInput < 1 || outputCountPerInput > 64) return null;
         return addCreateMillstoneJob(requesterId, dimensionId, x, y, z, inputItemId,
                 outputItemId, amount, Map.of(outputItemId, outputCountPerInput), createdAt);
     }
@@ -975,7 +976,8 @@ public final class BoryaWorldData extends SavedData {
                                                      int x, int y, int z, String inputItemId,
                                                      String primaryOutputItemId, int amount,
                                                      Map<String, Integer> outputsPerInput, long createdAt) {
-        Map<String, Integer> normalized = outputsPerInput == null ? null : Map.copyOf(outputsPerInput);
+        Map<String, Integer> normalized = outputsPerInput == null
+                ? null : new LinkedHashMap<>(outputsPerInput);
         Map<String, Integer> expected = normalized == null ? null
                 : CreateMultiOutputRules.scaleExpected(normalized, amount);
         long totalExpected = expected == null ? Long.MAX_VALUE
