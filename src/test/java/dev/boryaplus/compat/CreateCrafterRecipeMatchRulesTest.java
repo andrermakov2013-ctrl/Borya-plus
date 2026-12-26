@@ -6,9 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Ingredient;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -75,17 +72,13 @@ class CreateCrafterRecipeMatchRulesTest {
 
         assertEquals(1, placements.size());
         var placement = placements.getFirst();
-        var ingredients = List.of(Ingredient.of(Items.STONE), Ingredient.of(Items.OAK_PLANKS));
+        var ingredientMatches = List.of(true, true);
         assertTrue(CreateCrafterRecipeMatchRules.matchesOccupiedItems(
-                placement, 2, ingredients,
-                Map.of("left", new ItemStack(Items.STONE), "right", ItemStack.EMPTY)));
+                placement, 2, ingredientMatches, Map.of("left", true)));
         assertFalse(CreateCrafterRecipeMatchRules.matchesOccupiedItems(
-                placement, 2, ingredients,
-                Map.of("left", new ItemStack(Items.DIRT), "right", ItemStack.EMPTY)));
+                placement, 2, ingredientMatches, Map.of("left", false)));
         assertFalse(CreateCrafterRecipeMatchRules.matchesOccupiedItems(
-                placement, 2, ingredients,
-                Map.of("left", new ItemStack(Items.STONE),
-                        "right", new ItemStack(Items.DIRT))));
+                placement, 2, ingredientMatches, Map.of("left", true, "right", false)));
     }
 
     @Test
