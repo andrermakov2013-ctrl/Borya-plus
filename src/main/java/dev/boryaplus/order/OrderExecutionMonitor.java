@@ -29,6 +29,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -378,9 +379,10 @@ public final class OrderExecutionMonitor {
             List<ItemEntity> entities = level.getEntitiesOfClass(ItemEntity.class, processingArea);
             boolean unexpectedItem = false;
             int collected = job.collectedOutputCount();
-            int expected = job.expectedOutputCount();
+            int expected = job.expectedOutputTotalCount();
             int availableOutputCount = 0;
-            int previouslyCollectedOutputCount = collected;
+            Map<String, Integer> observedOutputs = new java.util.LinkedHashMap<>();
+            Map<String, Integer> collectedOutputs = new java.util.LinkedHashMap<>(job.collectedOutputs());
             ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
             boolean requesterCanAccess = requester != null && requester.serverLevel() == level
                     && requester.mayInteract(level, pressPos);
@@ -394,7 +396,14 @@ public final class OrderExecutionMonitor {
             for (ItemEntity item : entities) {
                 if (!item.isAlive() || item.getItem().isEmpty()) continue;
                 String itemId = BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString();
-                if (job.expectedOutputId().equals(itemId)) {
+                if (job.expectedOutputs().containsKey(itemId)) {
+                    Map<String, Integer> updated = dev.boryaplus.data.CreateMultiOutputRules.addObserved(
+                            observedOutputs, itemId, item.getItem().getCount());
+                    if (updated == null) {
+                        unexpectedItem = true;
+                        break;
+                    }
+                    observedOutputs = updated;
                     availableOutputCount += item.getItem().getCount();
                     item.setPickUpDelay(32767);
                 } else if (!(item.getUUID().equals(job.inputEntityId())
@@ -403,27 +412,35 @@ public final class OrderExecutionMonitor {
                 }
             }
 
-            if (unexpectedItem) {
-                flagPressJobNeedsAttention(server, data, job, borya,
-                        "В зоне пресса появился посторонний предмет. Автосбор остановлен, чтобы не перепутать результаты.");
-                continue;
+            Map<String, Integer> allObservedOutputs = new java.util.LinkedHashMap<>(collectedOutputs);
+            for (var entry : observedOutputs.entrySet()) {
+                Map<String, Integer> updated = dev.boryaplus.data.CreateMultiOutputRules.addObserved(
+                        allObservedOutputs, entry.getKey(), entry.getValue());
+                if (updated == null) {
+                    unexpectedItem = true;
+                    break;
+                }
+                allObservedOutputs = updated;
             }
 
-            if (availableOutputCount + previouslyCollectedOutputCount > expected) {
+            if (unexpectedItem || !dev.boryaplus.data.CreateMultiOutputRules.isWithinExpected(
+                    job.expectedOutputs(), allObservedOutputs)) {
                 flagPressJobNeedsAttention(server, data, job, borya,
-                        "Под прессом найдено больше результата, чем ожидалось. Автосбор остановлен, чтобы не присвоить лишние предметы.");
+                        "В зоне пресса найден посторонний или лишний результат. Автосбор остановлен, чтобы не перепутать предметы.");
                 continue;
             }
 
             for (ItemEntity item : entities) {
-                if (!item.isAlive() || item.getItem().isEmpty()
-                        || !job.expectedOutputId().equals(
-                        BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString())) continue;
-                int remainingExpected = Math.max(0, expected - collected);
+                if (!item.isAlive() || item.getItem().isEmpty()) continue;
+                String itemId = BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString();
+                if (!job.expectedOutputs().containsKey(itemId)) continue;
+                int remainingExpected = Math.max(0,
+                        job.expectedOutputs().getOrDefault(itemId, 0)
+                                - collectedOutputs.getOrDefault(itemId, 0));
                 if (remainingExpected <= 0 || !boryaNearby) continue;
 
                 int fit = CreateRecipeCatalog.insertIntoBoryaBag(
-                        borya, item.getItem(), remainingExpected, true);
+                        borya, item.getItem(), Math.min(remainingExpected, item.getItem().getCount()), true);
                 int inserted = fit <= 0 ? 0 : CreateRecipeCatalog.insertIntoBoryaBag(
                         borya, item.getItem(), fit, false);
                 if (inserted > 0) {
@@ -435,7 +452,10 @@ public final class OrderExecutionMonitor {
                         item.setItem(remainder);
                         item.setPickUpDelay(32767);
                     }
-                    data.recordCreatePressOutputCollected(job.id(), inserted);
+                    data.recordCreatePressOutputCollected(job.id(), itemId, inserted);
+                    Map<String, Integer> updated = dev.boryaplus.data.CreateMultiOutputRules.addObserved(
+                            collectedOutputs, itemId, inserted);
+                    if (updated != null) collectedOutputs = updated;
                     collected += inserted;
                 } else {
                     String notice = "Результат готов, но мешок Бори заполнен. Освободи место у пресса.";
@@ -450,19 +470,8 @@ public final class OrderExecutionMonitor {
                     && !input.getItem().isEmpty()
                     && job.inputItemId().equals(BuiltInRegistries.ITEM.getKey(input.getItem().getItem()).toString());
 
-            if (unexpectedItem) {
-                flagPressJobNeedsAttention(server, data, job, borya,
-                        "В зоне пресса появился посторонний предмет. Автосбор остановлен, чтобы не перепутать результаты.");
-                continue;
-            }
-
-            if (availableOutputCount + previouslyCollectedOutputCount > expected) {
-                flagPressJobNeedsAttention(server, data, job, borya,
-                        "Под прессом найдено больше результата, чем ожидалось. Автосбор остановлен, чтобы не присвоить лишние предметы заказу.");
-                continue;
-            }
-
-            if (collected >= expected && !inputStillPending) {
+            if (dev.boryaplus.data.CreateMultiOutputRules.isComplete(
+                    job.expectedOutputs(), collectedOutputs) && !inputStillPending) {
                 if (data.completeCreatePressJob(job.id())) {
                     IntegrationManager.awardSkillExperience(
                             server, IntegrationManager.CREATE, "mechanisms", 1);
@@ -492,8 +501,9 @@ public final class OrderExecutionMonitor {
                 flagPressJobNeedsAttention(server, data, job, borya,
                         "Пресс не начал цикл. Проверь кинетическое питание и предмет под прессом.");
             } else if (!inputStillPending && collected < expected && entities.stream()
-                    .noneMatch(item -> item.isAlive()
-                            && job.expectedOutputId().equals(BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString()))
+                    .noneMatch(item -> item.isAlive() && !item.getItem().isEmpty()
+                            && job.expectedOutputs().containsKey(
+                            BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString()))
                     && age >= START_GRACE_TICKS) {
                 flagPressJobNeedsAttention(server, data, job, borya,
                         "Вход исчез, но ожидаемый результат не найден. Проверь зону обработки.");
