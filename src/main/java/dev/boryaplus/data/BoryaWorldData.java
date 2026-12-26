@@ -1372,7 +1372,7 @@ public final class BoryaWorldData extends SavedData {
                 || !job.outputItemId().equals(plan.currentStage().outputItemId())
                 || job.amount() != plan.currentStage().batches()
                 || !job.ingredients().equals(plan.currentStage().ingredients())
-                || job.collectedOutputCount() != job.expectedOutputCount()) return 0L;
+                || !job.outputsComplete()) return 0L;
         if (!plan.advanceStage()) {
             plan.status = "COMPLETED";
             plan.lastNotice = "";
