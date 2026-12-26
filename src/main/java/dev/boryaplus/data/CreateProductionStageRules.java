@@ -18,7 +18,7 @@ final class CreateProductionStageRules {
         boolean singleInputStation = "PRESS".equals(stationType)
                 || "MILLSTONE".equals(stationType)
                 || "SAW".equals(stationType);
-        if (!singleInputStation && !"MIXER".equals(stationType)) {
+        if (!singleInputStation && !("MIXER".equals(stationType) || "COMPACTING".equals(stationType))) {
             return false;
         }
         if (singleInputStation && ingredientAmounts.size() != 1) {
