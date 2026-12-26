@@ -66,7 +66,18 @@ final class CreateCrafterGridRules {
                 maxY = Math.max(maxY, coordinate.y());
             }
         }
-        if (itemCount == 0) return null;
+        // Before Borya has placed any ingredients, Create has no occupied
+        // grid from which to trim outer rows/columns. Preserve the full physical
+        // rectangle as a conservative candidate shape; recipe matching must
+        // still validate the final occupied grid after preflight.
+        if (itemCount == 0) {
+            for (Cell coordinate : physicalCells.keySet()) {
+                minX = Math.min(minX, coordinate.x());
+                maxX = Math.max(maxX, coordinate.x());
+                minY = Math.min(minY, coordinate.y());
+                maxY = Math.max(maxY, coordinate.y());
+            }
+        }
 
         int width = maxX - minX + 1;
         int height = maxY - minY + 1;
