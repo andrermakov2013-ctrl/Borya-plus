@@ -932,6 +932,15 @@ public final class BoryaWorldData extends SavedData {
                                              int x, int y, int z, List<CreateMixerIngredient> ingredients,
                                              String primaryOutputId, int batches,
                                              Map<String, Integer> outputsPerBatch, long createdAt) {
+        return addCreateMixerJob(requesterId, dimensionId, x, y, z, ingredients,
+                primaryOutputId, batches, outputsPerBatch, "MIXER", createdAt);
+    }
+
+    public CreateMixerJob addCreateMixerJob(UUID requesterId, String dimensionId,
+                                             int x, int y, int z, List<CreateMixerIngredient> ingredients,
+                                             String primaryOutputId, int batches,
+                                             Map<String, Integer> outputsPerBatch,
+                                             String processorType, long createdAt) {
         Map<String, Integer> normalized = outputsPerBatch == null
                 ? null : new LinkedHashMap<>(outputsPerBatch);
         Map<String, Integer> expected = normalized == null ? null
@@ -942,6 +951,7 @@ public final class BoryaWorldData extends SavedData {
                 || ingredients == null || ingredients.isEmpty() || ingredients.size() > 9
                 || batches < 1 || batches > 64
                 || ingredients.stream().anyMatch(ingredient -> ingredient == null || ingredient.amount() < batches)
+                || !("MIXER".equals(processorType) || "COMPACTING".equals(processorType))
                 || primaryOutputId == null || ResourceLocation.tryParse(primaryOutputId) == null
                 || normalized == null || normalized.isEmpty() || normalized.size() > 9
                 || !normalized.containsKey(primaryOutputId)
@@ -953,7 +963,7 @@ public final class BoryaWorldData extends SavedData {
         if (!OrderRecordRules.isAllocatableId(nextCreateMixerJobId)) return null;
         CreateMixerJob job = new CreateMixerJob(nextCreateMixerJobId++, requesterId, dimensionId,
                 x, y, z, List.copyOf(ingredients), primaryOutputId, batches, normalized,
-                Math.max(0L, createdAt), "PENDING");
+                processorType, Math.max(0L, createdAt), "PENDING");
         createMixerJobs.add(job);
         setDirty();
         return job;
@@ -1269,7 +1279,8 @@ public final class BoryaWorldData extends SavedData {
     public boolean markCreateProductionPlanMixing(long planId, long mixerJobId) {
         CreateProductionPlan plan = findCreateProductionPlan(planId);
         if (plan == null || !"PENDING".equals(plan.status) || mixerJobId < 1
-                || !"MIXER".equals(plan.currentStage().stationType())) return false;
+                || !("MIXER".equals(plan.currentStage().stationType())
+                || "COMPACTING".equals(plan.currentStage().stationType()))) return false;
         plan.status = "MIXING";
         plan.mixerJobId = mixerJobId;
         plan.lastNotice = "";
@@ -1356,7 +1367,7 @@ public final class BoryaWorldData extends SavedData {
                 .findFirst().orElse(null);
         if (plan == null || job == null || !"COMPLETED".equals(job.status())
                 || !"MIXING".equals(plan.status)
-                || !"MIXER".equals(plan.currentStage().stationType())
+                || !job.processorType().equals(plan.currentStage().stationType())
                 || !job.requesterId().equals(plan.requesterId)
                 || !job.outputItemId().equals(plan.currentStage().outputItemId())
                 || job.amount() != plan.currentStage().batches()
@@ -1781,6 +1792,7 @@ public final class BoryaWorldData extends SavedData {
         private final String inputItemId;
         private final List<CreateMixerIngredient> ingredients;
         private final String outputItemId;
+        private final String processorType;
         private final Map<String, Integer> outputsPerBatch;
         private final Map<String, Integer> collectedOutputs = new LinkedHashMap<>();
         private int amount;
@@ -1799,7 +1811,8 @@ public final class BoryaWorldData extends SavedData {
 
         private CreateMixerJob(long id, UUID requesterId, String dimensionId, int x, int y, int z,
                                List<CreateMixerIngredient> ingredients, String outputItemId, int batches,
-                               Map<String, Integer> outputsPerBatch, long createdAt, String status) {
+                               Map<String, Integer> outputsPerBatch, String processorType,
+                               long createdAt, String status) {
             this.id = Math.max(1L, id);
             this.requesterId = requesterId;
             this.dimensionId = dimensionId;
@@ -1807,6 +1820,7 @@ public final class BoryaWorldData extends SavedData {
             this.ingredients = List.copyOf(ingredients);
             this.inputItemId = this.ingredients.getFirst().itemId();
             this.outputItemId = outputItemId;
+            this.processorType = "COMPACTING".equals(processorType) ? "COMPACTING" : "MIXER";
             this.outputsPerBatch = Map.copyOf(outputsPerBatch);
             this.amount = Math.max(1, Math.min(64, batches));
             this.outputCountPerInput = this.outputsPerBatch.getOrDefault(outputItemId, 0);
@@ -1850,7 +1864,9 @@ public final class BoryaWorldData extends SavedData {
             if (!OrderRecordRules.isAllocatableId(id)) throw new IllegalArgumentException("Invalid Create mixer job ID");
             CreateMixerJob job = new CreateMixerJob(id, requester, dimension,
                     tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"), ingredients, output,
-                    amount, outputsPerBatch, tag.getLong("CreatedAt"), tag.getString("Status"));
+                    amount, outputsPerBatch, tag.contains("ProcessorType", Tag.TAG_STRING)
+                    ? tag.getString("ProcessorType") : "MIXER",
+                    tag.getLong("CreatedAt"), tag.getString("Status"));
             ListTag collectedTag = tag.getList("CollectedOutputs", Tag.TAG_COMPOUND);
             for (int i = 0; i < collectedTag.size() && job.collectedOutputs.size() < 9; i++) {
                 CompoundTag entry = collectedTag.getCompound(i);
@@ -1870,6 +1886,7 @@ public final class BoryaWorldData extends SavedData {
             tag.putLong("Id", id); tag.putString("Requester", requesterId.toString());
             tag.putString("Dimension", dimensionId); tag.putInt("X", x); tag.putInt("Y", y); tag.putInt("Z", z);
             tag.putString("InputItem", inputItemId); tag.putString("OutputItem", outputItemId);
+            tag.putString("ProcessorType", processorType);
             tag.putInt("Amount", amount); tag.putInt("OutputCountPerInput", outputCountPerInput);
             ListTag ingredientList = new ListTag();
             for (CreateMixerIngredient ingredient : ingredients) {
@@ -1921,6 +1938,7 @@ public final class BoryaWorldData extends SavedData {
         public String inputItemId() { return inputItemId; }
         public List<CreateMixerIngredient> ingredients() { return ingredients; }
         public String outputItemId() { return outputItemId; }
+        public String processorType() { return processorType; }
         public int amount() { return amount; } public int outputCountPerInput() { return outputCountPerInput; }
         public int expectedOutputCount() { return amount * outputCountPerInput; }
         public int expectedOutputTotalCount() {
@@ -2379,7 +2397,9 @@ public final class BoryaWorldData extends SavedData {
             plan.sawJobId = Math.max(0L, tag.getLong("SawJobId"));
             if (("PRESSING".equals(status) && (!"PRESS".equals(plan.currentStage().stationType()) || plan.pressJobId < 1L))
                     || ("MILLING".equals(status) && (!"MILLSTONE".equals(plan.currentStage().stationType()) || plan.millstoneJobId < 1L))
-                    || ("MIXING".equals(status) && (!"MIXER".equals(plan.currentStage().stationType()) || plan.mixerJobId < 1L))
+                    || ("MIXING".equals(status)
+                    && (!("MIXER".equals(plan.currentStage().stationType())
+                    || "COMPACTING".equals(plan.currentStage().stationType())) || plan.mixerJobId < 1L))
                     || ("SAWING".equals(status) && (!"SAW".equals(plan.currentStage().stationType()) || plan.sawJobId < 1L))) {
                 throw new IllegalArgumentException("Create production plan job does not match active stage");
             }
