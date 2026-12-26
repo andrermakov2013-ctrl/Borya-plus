@@ -28,6 +28,14 @@ class OrderRecordRulesTest {
         assertEquals(0L, OrderRecordRules.nonNegative(-7L));
     }
     @Test
+    void checksGracePeriodWithoutTreatingClockRollbackAsElapsedTime() {
+        assertFalse(OrderRecordRules.hasExceededGracePeriod(100L, 299L, 200L));
+        assertTrue(OrderRecordRules.hasExceededGracePeriod(100L, 300L, 200L));
+        assertFalse(OrderRecordRules.hasExceededGracePeriod(300L, 100L, 200L));
+        assertFalse(OrderRecordRules.hasExceededGracePeriod(-1L, 500L, 200L));
+    }
+
+    @Test
     void rejectsDuplicateIdsAndCapsRestoredOpenOrders() {
         java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
         assertTrue(OrderRecordRules.acceptRestoredOrder(1L, true, ids, 0, 0, 64, 32));
