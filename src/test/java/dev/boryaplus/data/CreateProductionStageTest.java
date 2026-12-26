@@ -16,6 +16,9 @@ class CreateProductionStageTest {
         assertTrue(CreateProductionStageRules.isValid("SAW", List.of(2), 2));
         assertTrue(CreateProductionStageRules.isValid("DEPLOYER", List.of(2), 2));
         assertFalse(CreateProductionStageRules.isValid("CRUSHING_WHEELS", List.of(2), 2));
+        assertFalse(CreateProductionStageRules.isValid("MECHANICAL_CRAFTER", List.of(2), 2));
+        assertFalse(CreateProductionStageRules.isValid("FAN", List.of(2), 2));
+        assertFalse(CreateProductionStageRules.isValid("SEQUENCED_ASSEMBLY", List.of(2), 2));
     }
 
     @Test
@@ -27,6 +30,9 @@ class CreateProductionStageTest {
         assertTrue(CreateProductionStageRules.isSupportedPlanStation("SAW"));
         assertTrue(CreateProductionStageRules.isSupportedPlanStation("DEPLOYER"));
         assertFalse(CreateProductionStageRules.isSupportedPlanStation("CRUSHING_WHEELS"));
+        assertFalse(CreateProductionStageRules.isSupportedPlanStation("MECHANICAL_CRAFTER"));
+        assertFalse(CreateProductionStageRules.isSupportedPlanStation("FAN"));
+        assertFalse(CreateProductionStageRules.isSupportedPlanStation("SEQUENCED_ASSEMBLY"));
         assertFalse(CreateProductionStageRules.isSupportedPlanStation(null));
     }
 
