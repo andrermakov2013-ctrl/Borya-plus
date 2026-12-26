@@ -20,6 +20,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -1891,7 +1892,31 @@ public final class CreateRecipeCatalog {
             if (!(rawSpeed instanceof Number speed)) return "Состояние не определяется";
             boolean rotating = Math.abs(speed.doubleValue()) > 0.001;
 
-            if (createBlock && "mechanical_press".equals(path)) {
+            if (createBlock && "mechanical_crafter".equals(path)) {
+                String phase = String.valueOf(readDeclaredField(blockEntity, "phase"));
+                Object inventory = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+                boolean occupied = countItemsInHandler(inventory) > 0;
+                return CreateStationStatusRules.mechanicalCrafter(phase, occupied);
+            } else if (createBlock && "mechanical_saw".equals(path)) {
+                Object inventory = blockEntity.getClass().getField("inventory").get(blockEntity);
+                float remainingTime = ((Number) inventory.getClass().getField("remainingTime")
+                        .get(inventory)).floatValue();
+                boolean appliedRecipe = inventory.getClass().getField("appliedRecipe").getBoolean(inventory);
+                int inputCount = countItemsInHandlerRange(inventory, 0, 1);
+                int outputCount = countItemsInHandlerRange(inventory, 1, Integer.MAX_VALUE);
+                return CreateStationStatusRules.saw(
+                        remainingTime, appliedRecipe, inputCount, outputCount, rotating);
+            } else if (createBlock && "deployer".equals(path)) {
+                String state = String.valueOf(readDeclaredField(blockEntity, "state"));
+                String mode = String.valueOf(readDeclaredField(blockEntity, "mode"));
+                boolean redstoneLocked = Boolean.TRUE.equals(readDeclaredField(blockEntity, "redstoneLocked"));
+                Object inventory = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+                int pendingItems = inventory == null ? 0
+                        : countItemsInHandlerRange(inventory, 0,
+                        Math.max(0, ((Number) inventory.getClass().getMethod("getSlots").invoke(inventory)).intValue() - 1));
+                return CreateStationStatusRules.deployer(
+                        state, mode, redstoneLocked, rotating, pendingItems);
+            } else if (createBlock && "mechanical_press".equals(path)) {
                 Object behaviour = blockEntity.getClass().getField("pressingBehaviour").get(blockEntity);
                 boolean running = behaviour != null
                         && behaviour.getClass().getField("running").getBoolean(behaviour);
@@ -1923,17 +1948,38 @@ public final class CreateRecipeCatalog {
     }
 
     private static int countItemsInHandler(Object handler) throws ReflectiveOperationException {
+        return countItemsInHandlerRange(handler, 0, Integer.MAX_VALUE);
+    }
+
+    private static int countItemsInHandlerRange(
+            Object handler, int firstSlot, int endSlotExclusive
+    ) throws ReflectiveOperationException {
         if (handler == null) return 0;
         Method getSlots = handler.getClass().getMethod("getSlots");
         Method getStackInSlot = handler.getClass().getMethod("getStackInSlot", int.class);
         Object rawSlots = getSlots.invoke(handler);
         if (!(rawSlots instanceof Number slots)) return 0;
         int total = 0;
-        for (int slot = 0; slot < slots.intValue(); slot++) {
+        int limit = Math.min(slots.intValue(), Math.max(firstSlot, endSlotExclusive));
+        for (int slot = Math.max(0, firstSlot); slot < limit; slot++) {
             Object stack = getStackInSlot.invoke(handler, slot);
             if (stack instanceof ItemStack item && !item.isEmpty()) total += item.getCount();
         }
         return total;
+    }
+
+    private static Object readDeclaredField(Object instance, String name) throws ReflectiveOperationException {
+        if (instance == null) throw new NoSuchFieldException(name);
+        for (Class<?> type = instance.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(instance);
+            } catch (NoSuchFieldException ignored) {
+                // Check the next class in the hierarchy.
+            }
+        }
+        throw new NoSuchFieldException(name);
     }
 
     private static String trim(String value, int maxLength) {
