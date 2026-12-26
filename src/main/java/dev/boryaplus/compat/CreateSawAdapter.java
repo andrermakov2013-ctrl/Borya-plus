@@ -61,6 +61,7 @@ public final class CreateSawAdapter {
         }
         if (level == null || requester == null || borya == null
                 || requester.serverLevel() != level || borya.level() != level
+                || !BoryaWorldData.get(level.getServer()).canSubmitOrders(requester.getUUID())
                 || bagSlot < 0 || requestedAmount < 1
                 || !borya.isAlive() || borya.isSleeping() || borya.вОбмороке()) {
             return new FeedResult(false, 0, BlockPos.ZERO,
@@ -254,6 +255,7 @@ public final class CreateSawAdapter {
 
             ServerPlayer requester = server.getPlayerList().getPlayer(job.requesterId());
             boolean requesterCanAccess = requester != null && requester.serverLevel() == level
+                    && data.canSubmitOrders(job.requesterId())
                     && requester.mayInteract(level, pos);
             boolean boryaNearby = requesterCanAccess && borya != null && borya.level() == level
                     && borya.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
