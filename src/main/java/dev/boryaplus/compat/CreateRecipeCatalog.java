@@ -366,7 +366,8 @@ public final class CreateRecipeCatalog {
                     Object rawRecipe = holder.value();
                     boolean processing = processingClass.isInstance(rawRecipe);
                     boolean mechanicalCrafting = mechanicalCraftingType && rawRecipe instanceof Recipe<?>;
-                    if (!processing && !mechanicalCrafting) continue;
+                    boolean deployerApplication = isDeployerApplicationRecipe(rawRecipe);
+                    if (!processing && !mechanicalCrafting && !deployerApplication) continue;
                     List<ItemStack> outputs = new ArrayList<>();
                     if (processing) {
                         Object rawOutputs = getOutputs.invoke(rawRecipe);
@@ -401,6 +402,7 @@ public final class CreateRecipeCatalog {
                         "У этого рецепта нельзя прочитать предметные ингредиенты.");
             }
             boolean processingRecipe = processingClass.isInstance(holder.value());
+            boolean deployerApplication = isDeployerApplicationRecipe(holder.value());
             int outputCountPerBatch = 0;
             if (processingRecipe) {
                 Object rawOutputs = getOutputs.invoke(holder.value());
@@ -433,7 +435,16 @@ public final class CreateRecipeCatalog {
             List<VaultInventory> vaults = findNearbyVaults(level, center, requester);
             List<DeliveryDestination> bag = createBagDestinations(borya);
             Map<String, MaterialNeed> needs = new java.util.LinkedHashMap<>();
-            for (Ingredient ingredient : recipe.getIngredients()) {
+            List<Ingredient> materialIngredients = recipe.getIngredients();
+            if (deployerApplication) {
+                if (materialIngredients.size() != 2) {
+                    return new MaterialPlan(false, holder.id().toString(), List.of(),
+                            "Автоматизация деплойера поддерживает только рецепт с одним предметом обработки и одним установленным инструментом.");
+                }
+                // Ingredient 0 is the target item. Ingredient 1 is the tool already installed in Create's Deployer.
+                materialIngredients = List.of(materialIngredients.getFirst());
+            }
+            for (Ingredient ingredient : materialIngredients) {
                 if (ingredient.isEmpty()) continue;
                 ItemStack[] alternatives = ingredient.getItems();
                 ItemStack selected = null;
@@ -470,6 +481,7 @@ public final class CreateRecipeCatalog {
             boolean deterministicMixerRecipe = false;
             boolean deterministicCompactingRecipe = false;
             boolean deterministicSawRecipe = false;
+            boolean deterministicDeployerRecipe = false;
             try {
                 Class<?> pressingRecipeClass = Class.forName(
                         "com.simibubi.create.content.kinetics.press.PressingRecipe", false, loader);
@@ -683,12 +695,55 @@ public final class CreateRecipeCatalog {
                                 && guaranteedOutputs.values().stream().allMatch(count -> count <= 64);
                     }
                 }
+                                if (deployerApplication) {
+                                    Object rawFluidInputs = holder.value().getClass().getMethod("getFluidIngredients").invoke(holder.value());
+                                    Object rawFluidOutputs = holder.value().getClass().getMethod("getFluidResults").invoke(holder.value());
+                                    Object rawResults = holder.value().getClass().getMethod("getRollableResults").invoke(holder.value());
+                                    boolean noFluids = (!(rawFluidInputs instanceof List<?> fluidInputs) || fluidInputs.isEmpty())
+                                            && (!(rawFluidOutputs instanceof List<?> fluidOutputs) || fluidOutputs.isEmpty());
+                                    if (noFluids && rawResults instanceof List<?> outputs
+                                            && !outputs.isEmpty() && outputs.size() <= 9 && needs.size() == 1) {
+                                        String inputItemId = needs.values().iterator().next().itemId();
+                                        Map<String, Integer> guaranteedOutputs = new java.util.LinkedHashMap<>();
+                                        boolean allGuaranteed = true;
+                                        for (Object processingOutput : outputs) {
+                                            float chance = ((Number) processingOutput.getClass().getMethod("getChance")
+                                                    .invoke(processingOutput)).floatValue();
+                                            ItemStack resultStack = (ItemStack) processingOutput.getClass()
+                                                    .getMethod("getStack").invoke(processingOutput);
+                                            ResourceLocation resultId = resultStack.isEmpty() ? null
+                                                    : BuiltInRegistries.ITEM.getKey(resultStack.getItem());
+                                            if (!Float.isFinite(chance) || chance < 1.0f || resultId == null
+                                                    || resultId.toString().equals(inputItemId)
+                                                    || resultStack.getCount() < 1 || resultStack.getCount() > 64) {
+                                                allGuaranteed = false;
+                                                break;
+                                            }
+                                            guaranteedOutputs.merge(resultId.toString(), resultStack.getCount(), Math::addExact);
+                                        }
+                                        ItemStack inputItem = BuiltInRegistries.ITEM.getOptional(
+                                                ResourceLocation.parse(inputItemId)).orElseThrow().getDefaultInstance();
+                                        ItemStack remainder = inputItem.getCraftingRemainingItem();
+                                        if (!remainder.isEmpty()) {
+                                            ResourceLocation remainderId = BuiltInRegistries.ITEM.getKey(remainder.getItem());
+                                            if (remainderId == null || remainderId.toString().equals(inputItemId)) {
+                                                allGuaranteed = false;
+                                            } else {
+                                                guaranteedOutputs.merge(remainderId.toString(), remainder.getCount(), Math::addExact);
+                                            }
+                                        }
+                                        deterministicDeployerRecipe = allGuaranteed
+                                                && guaranteedOutputs.containsKey(outputId.toString())
+                                                && guaranteedOutputs.size() <= 9
+                                                && guaranteedOutputs.values().stream().allMatch(count -> count <= 64);
+                                    }
+                                }
             } catch (ClassNotFoundException | LinkageError ignored) {
                 // Older or incompatible Create versions do not expose these recipe classes.
             }
             return new MaterialPlan(true, holder.id().toString(), List.copyOf(needs.values()),
                     "", pressingRecipe, deterministicMillingRecipe, deterministicMixerRecipe,
-                    deterministicCompactingRecipe, deterministicSawRecipe,
+                    deterministicCompactingRecipe, deterministicSawRecipe, deterministicDeployerRecipe,
                     mechanicalCraftingMatch, outputCountPerBatch);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             return new MaterialPlan(false, "", List.of(),
@@ -698,7 +753,7 @@ public final class CreateRecipeCatalog {
 
     /**
      * Builds a bounded, dependency-first chain for recipes that Borya can execute
-     * with the currently supported press, millstone, mixer, compacting press and mechanical saw adapters.
+     * with the currently supported press, millstone, mixer, compacting press, mechanical saw and deployer adapters.
      * Unsupported or ambiguous sub-recipes remain ordinary material requirements.
      */
     public static ProductionChainPlan planProductionChain(
@@ -822,9 +877,22 @@ public final class CreateRecipeCatalog {
         }
     }
 
+    private static boolean isDeployerApplicationRecipe(Object recipe) {
+        if (recipe == null) return false;
+        try {
+            Class<?> type = Class.forName(
+                    "com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipe",
+                    false, CreateRecipeCatalog.class.getClassLoader());
+            return type.isInstance(recipe);
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return false;
+        }
+    }
+
     private static String automaticStation(MaterialPlan plan) {
         if (plan == null || !plan.available()) return "";
         if (plan.compactingRecipe() && plan.materials().size() <= 9) return "COMPACTING";
+        if (plan.deployingRecipe() && plan.materials().size() == 1) return "DEPLOYER";
         if (plan.mixerRecipe() && plan.materials().size() <= 9) return "MIXER";
         if (plan.millingRecipe() && plan.materials().size() == 1) return "MILLSTONE";
         if (plan.pressingRecipe() && plan.materials().size() == 1) return "PRESS";
@@ -952,46 +1020,46 @@ public final class CreateRecipeCatalog {
     public record MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                                String message, boolean pressingRecipe, boolean millingRecipe,
                                boolean mixerRecipe, boolean compactingRecipe,
-                               boolean sawingRecipe, boolean mechanicalCraftingRecipe,
-                               int outputCountPerBatch) {
+                               boolean sawingRecipe, boolean deployingRecipe,
+                               boolean mechanicalCraftingRecipe, int outputCountPerBatch) {
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe,
                             boolean mixerRecipe, boolean sawingRecipe,
                             boolean mechanicalCraftingRecipe, int outputCountPerBatch) {
             this(available, recipeId, materials, message, pressingRecipe, millingRecipe,
-                    mixerRecipe, false, sawingRecipe, mechanicalCraftingRecipe, outputCountPerBatch);
+                    mixerRecipe, false, sawingRecipe, false, mechanicalCraftingRecipe, outputCountPerBatch);
         }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe,
                             boolean mixerRecipe, boolean mechanicalCraftingRecipe,
                             int outputCountPerBatch) {
             this(available, recipeId, materials, message, pressingRecipe, millingRecipe,
-                    mixerRecipe, false, false, mechanicalCraftingRecipe, outputCountPerBatch);
+                    mixerRecipe, false, false, false, mechanicalCraftingRecipe, outputCountPerBatch);
         }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe,
                             boolean mixerRecipe, boolean mechanicalCraftingRecipe) {
             this(available, recipeId, materials, message, pressingRecipe, millingRecipe,
-                    mixerRecipe, false, false, mechanicalCraftingRecipe, 1);
+                    mixerRecipe, false, false, false, mechanicalCraftingRecipe, 1);
         }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials, String message) {
             this(available, recipeId, materials, message, false, false, false,
-                    false, false, false, 1);
+                    false, false, false, false, 1);
         }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe) {
             this(available, recipeId, materials, message, pressingRecipe, false, false,
-                    false, false, false, 1);
+                    false, false, false, false, 1);
         }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe) {
             this(available, recipeId, materials, message, pressingRecipe, millingRecipe,
-                    false, false, false, false, 1);
+                    false, false, false, false, false, 1);
         }
         public MaterialPlan(boolean available, String recipeId, List<MaterialNeed> materials,
                             String message, boolean pressingRecipe, boolean millingRecipe, boolean mixerRecipe) {
             this(available, recipeId, materials, message, pressingRecipe, millingRecipe,
-                    mixerRecipe, false, false, false, 1);
+                    mixerRecipe, false, false, false, false, 1);
         }
         public MaterialPlan {
             recipeId = recipeId == null ? "" : recipeId;
@@ -1000,7 +1068,6 @@ public final class CreateRecipeCatalog {
             outputCountPerBatch = Math.max(1, Math.min(4096, outputCountPerBatch));
         }
     }
-
 
     /**
      * Reads nearby Create item vaults through NeoForge's generic item-handler
