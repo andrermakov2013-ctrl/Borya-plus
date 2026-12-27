@@ -383,9 +383,7 @@ public final class ResourceMonitor {
     }
 
     static Map<String, Integer> emptyCategoryCounts() {
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        for (Category category : CATEGORIES) counts.put(category.id(), 0);
-        return counts;
+        return ResourceCountMath.emptyCounts(CATEGORIES.stream().map(Category::id).toList());
     }
 
     private static void add(Map<String, Integer> counts, String id, int amount) {
