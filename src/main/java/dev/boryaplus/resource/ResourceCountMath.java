@@ -26,4 +26,14 @@ final class ResourceCountMath {
         }
         return counts;
     }
+
+    static boolean isRarePath(String path) {
+        return path.contains("diamond") || path.contains("emerald") || path.contains("netherite")
+                || path.contains("ancient_debris") || path.contains("echo_shard") || path.contains("amethyst_shard");
+    }
+
+    static boolean isOrdinaryMetalPath(String path) {
+        return !isRarePath(path) && (path.endsWith("_ingot") || path.endsWith("_nugget")
+                || path.startsWith("raw_") || path.endsWith("_ore"));
+    }
 }
