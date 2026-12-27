@@ -45,16 +45,20 @@ public final class SophisticatedBackpackAdapter {
             // backpack. Resource scans must remain observational: merely
             // looking inside an empty backpack must not initialize/mutate it.
             if (!BackpackContentsIdentity.hasContents(rawId)) {
-                return new Snapshot(null, List.of(), List.of(), List.of(),
+                return new Snapshot(null, List.of(), List.of(), 0, 0, List.of(),
                         new EnergyAmount(0, 0));
             }
 
-            List<ItemStack> contents = readItemHandler(invokeOptional(wrapper, "getInventoryHandler"));
-            List<ItemStack> upgrades = readItemHandler(invokeOptional(wrapper, "getUpgradeHandler"));
+            Object inventoryHandler = invokeOptional(wrapper, "getInventoryHandler");
+            Object upgradeHandler = invokeOptional(wrapper, "getUpgradeHandler");
+            List<ItemStack> contents = readItemHandler(inventoryHandler);
+            List<ItemStack> upgrades = readItemHandler(upgradeHandler);
+            int inventorySlots = readSlotCount(inventoryHandler);
+            int upgradeSlots = readSlotCount(upgradeHandler);
             List<FluidAmount> fluids = readFluids(invokeOptional(wrapper, "getFluidHandler"));
             EnergyAmount energy = readEnergy(invokeOptional(wrapper, "getEnergyStorage"));
 
-            return new Snapshot(contentsId, contents, upgrades, fluids, energy);
+            return new Snapshot(contentsId, contents, upgrades, inventorySlots, upgradeSlots, fluids, energy);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
             return null;
         }
@@ -64,6 +68,15 @@ public final class SophisticatedBackpackAdapter {
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return id != null && ModCompat.SOPHISTICATED_BACKPACKS.equals(id.getNamespace())
                 && id.getPath().contains("backpack");
+    }
+
+    private static int readSlotCount(Object handler) {
+        if (handler == null) return 0;
+        try {
+            return Math.max(0, ((Number) invoke(handler, "getSlots")).intValue());
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return 0;
+        }
     }
 
     private static List<ItemStack> readItemHandler(Object handler) {
@@ -176,6 +189,8 @@ public final class SophisticatedBackpackAdapter {
             UUID contentsId,
             List<ItemStack> contents,
             List<ItemStack> upgrades,
+            int inventorySlots,
+            int upgradeSlots,
             List<FluidAmount> fluids,
             EnergyAmount energy
     ) {
