@@ -374,6 +374,7 @@ public final class ResourceMonitor {
     public static Map<String, Integer> countBag(Container bag) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (Category category : CATEGORIES) counts.put(category.id(), 0);
+        if (bag == null) return counts;
 
         for (int slot = 0; slot < bag.getContainerSize(); slot++) {
             ItemStack stack = bag.getItem(slot);
