@@ -51,8 +51,12 @@ public final class SophisticatedBackpackAdapter {
 
             Object inventoryHandler = invokeOptional(wrapper, "getInventoryHandler");
             Object upgradeHandler = invokeOptional(wrapper, "getUpgradeHandler");
+            // A failed capability lookup must not look like an empty backpack:
+            // that would make stock planning report resources as unavailable.
+            if (inventoryHandler == null || upgradeHandler == null) return null;
             List<ItemStack> contents = readItemHandler(inventoryHandler);
             List<ItemStack> upgrades = readItemHandler(upgradeHandler);
+            if (contents == null || upgrades == null) return null;
             int inventorySlots = readSlotCount(inventoryHandler);
             int upgradeSlots = readSlotCount(upgradeHandler);
             List<FluidAmount> fluids = readFluids(invokeOptional(wrapper, "getFluidHandler"));
@@ -80,7 +84,7 @@ public final class SophisticatedBackpackAdapter {
     }
 
     private static List<ItemStack> readItemHandler(Object handler) {
-        if (handler == null) return List.of();
+        if (handler == null) return null;
         try {
             int slots = ((Number) invoke(handler, "getSlots")).intValue();
             List<ItemStack> result = new ArrayList<>(Math.max(0, slots));
@@ -90,7 +94,7 @@ public final class SophisticatedBackpackAdapter {
             }
             return List.copyOf(result);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return List.of();
+            return null;
         }
     }
 
@@ -195,9 +199,9 @@ public final class SophisticatedBackpackAdapter {
             EnergyAmount energy
     ) {
         public Snapshot {
-            contents = copyStacks(contents);
-            upgrades = copyStacks(upgrades);
-            fluids = List.copyOf(fluids);
+            contents = copyStacks(contents == null ? List.of() : contents);
+            upgrades = copyStacks(upgrades == null ? List.of() : upgrades);
+            fluids = fluids == null ? List.of() : List.copyOf(fluids);
         }
 
         /**
