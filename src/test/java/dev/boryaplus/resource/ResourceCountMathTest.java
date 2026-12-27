@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResourceCountMathTest {
     @Test
@@ -49,16 +51,16 @@ class ResourceCountMathTest {
 
     @Test
     void classifiesCommonOresAsMetals() {
-        assertEquals(true, ResourceCountMath.isOrdinaryMetalPath("iron_ore"));
-        assertEquals(true, ResourceCountMath.isOrdinaryMetalPath("copper_ingot"));
-        assertEquals(true, ResourceCountMath.isOrdinaryMetalPath("raw_gold"));
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("iron_ore"));
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("copper_ingot"));
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("raw_gold"));
     }
 
     @Test
     void keepsRareOresOutOfOrdinaryMetals() {
-        assertEquals(true, ResourceCountMath.isRarePath("diamond_ore"));
-        assertEquals(true, ResourceCountMath.isRarePath("emerald_ore"));
-        assertEquals(false, ResourceCountMath.isOrdinaryMetalPath("diamond_ore"));
-        assertEquals(false, ResourceCountMath.isOrdinaryMetalPath("emerald_ore"));
+        assertTrue(ResourceCountMath.isRarePath("diamond_ore"));
+        assertTrue(ResourceCountMath.isRarePath("emerald_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("diamond_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("emerald_ore"));
     }
 }
