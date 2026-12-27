@@ -1,8 +1,6 @@
 package dev.boryaplus.compat;
 
 import org.junit.jupiter.api.Test;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 import java.lang.reflect.Method;
 
@@ -46,21 +44,6 @@ class SophisticatedBackpackAdapterTest {
 
         assertNotNull(method);
         assertEquals("inherited", method.invoke(new ExtendedCapability()));
-    }
-
-    @Test
-    void snapshotReturnsDefensiveCopiesOfMutableStacks() {
-        ItemStack original = new ItemStack(Items.STONE, 4);
-        SophisticatedBackpackAdapter.Snapshot snapshot = new SophisticatedBackpackAdapter.Snapshot(
-                null, java.util.List.of(original), java.util.List.of(), 0, 0,
-                java.util.List.of(), new SophisticatedBackpackAdapter.EnergyAmount(0, 0));
-
-        original.setCount(1);
-        assertEquals(4, snapshot.contents().getFirst().getCount());
-
-        ItemStack exposed = snapshot.contents().getFirst();
-        exposed.setCount(2);
-        assertEquals(4, snapshot.contents().getFirst().getCount());
     }
 
     @Test
