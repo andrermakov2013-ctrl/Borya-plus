@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ResourceMonitorTest {
     @Test
-    void missingInventoryReturnsZeroForEveryCategory() {
-        Map<String, Integer> counts = ResourceMonitor.countBag(null);
+    void emptyInventoryCountsInitializeEveryCategoryToZero() {
+        Map<String, Integer> counts = ResourceMonitor.emptyCategoryCounts();
 
         assertEquals(ResourceMonitor.CATEGORIES.size(), counts.size());
         for (ResourceMonitor.Category category : ResourceMonitor.CATEGORIES) {
