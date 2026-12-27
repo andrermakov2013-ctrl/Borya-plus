@@ -63,4 +63,14 @@ class ResourceCountMathTest {
         assertFalse(ResourceCountMath.isOrdinaryMetalPath("diamond_ore"));
         assertFalse(ResourceCountMath.isOrdinaryMetalPath("emerald_ore"));
     }
+
+    @Test
+    void protectsAllRareItemsUsedByCreateVaultPolicy() {
+        assertTrue(ResourceCountMath.isRarePath("amethyst_shard"));
+        assertTrue(ResourceCountMath.isRarePath("budding_amethyst"));
+        assertTrue(ResourceCountMath.isRarePath("dragon_egg"));
+        assertTrue(ResourceCountMath.isRarePath("nether_star"));
+        assertTrue(ResourceCountMath.isRarePath("elytra"));
+        assertTrue(ResourceCountMath.isRarePath("netherite_scrap"));
+    }
 }
