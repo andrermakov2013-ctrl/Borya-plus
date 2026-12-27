@@ -1,8 +1,10 @@
 package dev.boryaplus.resource;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
-/** Overflow-safe accumulation for resource totals exposed to commands and UI. */
+/** Overflow-safe accumulation and initialization for resource totals. */
 final class ResourceCountMath {
     private ResourceCountMath() {
     }
@@ -15,5 +17,13 @@ final class ResourceCountMath {
 
     static void add(Map<String, Integer> counts, String category, int amount) {
         counts.merge(category, amount, ResourceCountMath::add);
+    }
+
+    static Map<String, Integer> emptyCounts(List<String> categories) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String category : categories) {
+            counts.put(category, 0);
+        }
+        return counts;
     }
 }
