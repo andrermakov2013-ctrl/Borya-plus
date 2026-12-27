@@ -405,15 +405,11 @@ public final class ResourceMonitor {
     }
 
     private static boolean isMetal(String path) {
-        // Rare ores (diamond, emerald, ancient debris, etc.) must not inflate
-        // the ordinary metals stock category.
-        return !isRare(path) && (path.endsWith("_ingot") || path.endsWith("_nugget")
-                || path.startsWith("raw_") || path.endsWith("_ore"));
+        return ResourceCountMath.isOrdinaryMetalPath(path);
     }
 
     private static boolean isRare(String path) {
-        return path.contains("diamond") || path.contains("emerald") || path.contains("netherite")
-                || path.contains("ancient_debris") || path.contains("echo_shard") || path.contains("amethyst_shard");
+        return ResourceCountMath.isRarePath(path);
     }
 
     private static boolean isPlant(String path) {
