@@ -365,7 +365,7 @@ public final class ResourceMonitor {
                     && stack.get(DataComponents.FOOD) != null
                     && !stack.is(Items.GOLDEN_APPLE)
                     && !stack.is(Items.ENCHANTED_GOLDEN_APPLE)) {
-                total += stack.getCount();
+                total = ResourceCountMath.add(total, stack.getCount());
             }
         }
         return total;
