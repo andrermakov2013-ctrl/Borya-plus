@@ -29,7 +29,8 @@ final class ResourceCountMath {
 
     static boolean isRarePath(String path) {
         return path.contains("diamond") || path.contains("emerald") || path.contains("netherite")
-                || path.contains("ancient_debris") || path.contains("echo_shard") || path.contains("amethyst_shard");
+                || path.contains("ancient_debris") || path.contains("echo_shard") || path.contains("amethyst")
+                || path.contains("dragon_egg") || path.contains("nether_star") || path.contains("elytra");
     }
 
     static boolean isOrdinaryMetalPath(String path) {
