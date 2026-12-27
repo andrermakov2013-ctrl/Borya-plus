@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Overflow-safe accumulation and initialization for resource totals. */
-final class ResourceCountMath {
+public final class ResourceCountMath {
     private ResourceCountMath() {
     }
 
@@ -27,7 +27,7 @@ final class ResourceCountMath {
         return counts;
     }
 
-    static boolean isRarePath(String path) {
+    public static boolean isRarePath(String path) {
         return path.contains("diamond") || path.contains("emerald") || path.contains("netherite")
                 || path.contains("ancient_debris") || path.contains("echo_shard") || path.contains("amethyst")
                 || path.contains("dragon_egg") || path.contains("nether_star") || path.contains("elytra");
