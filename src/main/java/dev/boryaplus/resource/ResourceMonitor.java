@@ -192,7 +192,7 @@ public final class ResourceMonitor {
         CreateRecipeCatalog.StorageSnapshot createStorage = viewer != null && viewer.serverLevel() == level
                 ? CreateRecipeCatalog.inspectNearbyVaults(level, borya.blockPosition(), viewer)
                 : new CreateRecipeCatalog.StorageSnapshot(false, List.of(), 0, "Владелец мира не в сети");
-        for (CreateRecipeCatalog.StorageItem stored : createStorage.items()) {
+        for ( CreateRecipeCatalog.StorageItem stored : createStorage.items()) {
             if (stored.protectedRare() || stored.count() <= 0) {
                 continue;
             }
@@ -372,14 +372,19 @@ public final class ResourceMonitor {
     }
 
     public static Map<String, Integer> countBag(Container bag) {
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        for (Category category : CATEGORIES) counts.put(category.id(), 0);
+        Map<String, Integer> counts = emptyCategoryCounts();
         if (bag == null) return counts;
 
         for (int slot = 0; slot < bag.getContainerSize(); slot++) {
             ItemStack stack = bag.getItem(slot);
             if (!stack.isEmpty()) addStackCounts(counts, stack);
         }
+        return counts;
+    }
+
+    static Map<String, Integer> emptyCategoryCounts() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Category category : CATEGORIES) counts.put(category.id(), 0);
         return counts;
     }
 
