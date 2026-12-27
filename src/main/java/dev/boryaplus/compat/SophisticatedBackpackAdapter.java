@@ -37,10 +37,17 @@ public final class SophisticatedBackpackAdapter {
             Object wrapper = wrapperType.getMethod("fromStack", ItemStack.class).invoke(null, stack);
             if (wrapper == null) return null;
 
-            UUID contentsId = null;
             Object rawId = invokeOptional(wrapper, "getContentsUuid");
-            if (rawId instanceof Optional<?> optional) rawId = optional.orElse(null);
-            if (rawId instanceof UUID uuid) contentsId = uuid;
+            UUID contentsId = BackpackContentsIdentity.from(rawId);
+
+            // Sophisticated's wrapper lazily creates its storage UUID when
+            // getInventoryHandler() is requested for a previously untouched
+            // backpack. Resource scans must remain observational: merely
+            // looking inside an empty backpack must not initialize/mutate it.
+            if (!BackpackContentsIdentity.hasContents(rawId)) {
+                return new Snapshot(null, List.of(), List.of(), List.of(),
+                        new EnergyAmount(0, 0));
+            }
 
             List<ItemStack> contents = readItemHandler(invokeOptional(wrapper, "getInventoryHandler"));
             List<ItemStack> upgrades = readItemHandler(invokeOptional(wrapper, "getUpgradeHandler"));
