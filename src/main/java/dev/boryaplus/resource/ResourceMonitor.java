@@ -151,7 +151,7 @@ public final class ResourceMonitor {
         }
         recordCarriedIntegrationItems(boryaBag, level.getServer());
         Set<UUID> visitedBackpacks = new HashSet<>();
-        countSophisticatedBackpackContents(boryaBag, totals, level.getServer(), visitedBackpacks);
+        countSophisticatedBackpackContents(boryaBag, totals, level.getServer(), visitedBackpacks, true);
 
         Set<BlockPos> countedContainers = new HashSet<>();
         for (BlockPos chestPos : ДеревянныеВещи.сундукиДома(borya, level)) {
@@ -179,7 +179,7 @@ public final class ResourceMonitor {
             Container chest = Box.at(level, chestPos);
             if (chest != null) {
                 mergeCounts(totals, countBag(chest));
-                countSophisticatedBackpackContents(chest, totals, level.getServer(), visitedBackpacks);
+                countSophisticatedBackpackContents(chest, totals, level.getServer(), visitedBackpacks, false);
             }
         }
 
@@ -240,7 +240,8 @@ public final class ResourceMonitor {
             Container source,
             Map<String, Integer> totals,
             MinecraftServer server,
-            Set<UUID> visited
+            Set<UUID> visited,
+            boolean recordDiscovery
     ) {
         if (!ModCompat.isLoaded(ModCompat.SOPHISTICATED_BACKPACKS)) {
             return;
@@ -249,7 +250,7 @@ public final class ResourceMonitor {
         for (int slot = 0; slot < source.getContainerSize(); slot++) {
             ItemStack stack = source.getItem(slot);
             if (isSophisticatedBackpack(stack)) {
-                countNestedBackpackContents(stack, totals, server, visited, 0);
+                countNestedBackpackContents(stack, totals, server, visited, 0, recordDiscovery);
             }
         }
     }
@@ -264,7 +265,8 @@ public final class ResourceMonitor {
             Map<String, Integer> totals,
             MinecraftServer server,
             Set<UUID> visited,
-            int depth
+            int depth,
+            boolean recordDiscovery
     ) {
         final int maxDepth = 4;
         if (depth >= maxDepth || backpack.isEmpty()) {
@@ -282,17 +284,24 @@ public final class ResourceMonitor {
             return;
         }
 
-        // Reading a backpack is discovery, not proof that Borya has used it.
-        IntegrationManager.recordEncounter(server, IntegrationManager.BACKPACKS);
-        for (ItemStack upgrade : snapshot.upgrades()) {
-            IntegrationManager.recordEncounterForItem(server, upgrade);
+        // Only items carried in Borya's own bag can establish first-hand
+        // discovery. Home storage contributes stock, but must not reveal an
+        // integration merely because a chest contains a modded backpack.
+        if (recordDiscovery) {
+            IntegrationManager.recordEncounter(server, IntegrationManager.BACKPACKS);
+            for (ItemStack upgrade : snapshot.upgrades()) {
+                IntegrationManager.recordEncounterForItem(server, upgrade);
+            }
         }
 
         for (ItemStack stack : snapshot.contents()) {
             if (isSophisticatedBackpack(stack)) {
-                countNestedBackpackContents(stack, totals, server, visited, depth + 1);
+                countNestedBackpackContents(stack, totals, server, visited, depth + 1, recordDiscovery);
             } else {
                 addStackCounts(totals, stack);
+                if (recordDiscovery) {
+                    IntegrationManager.recordEncounterForItem(server, stack);
+                }
             }
         }
     }
