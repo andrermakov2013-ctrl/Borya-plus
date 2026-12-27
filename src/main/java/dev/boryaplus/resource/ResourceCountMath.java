@@ -34,7 +34,11 @@ public final class ResourceCountMath {
     }
 
     static boolean isOrdinaryMetalPath(String path) {
-        return !isRarePath(path) && (path.endsWith("_ingot") || path.endsWith("_nugget")
-                || path.startsWith("raw_") || path.endsWith("_ore"));
+        if (isRarePath(path)) return false;
+        return path.endsWith("_ingot") || path.endsWith("_nugget")
+                || path.startsWith("raw_") || path.endsWith("_ore")
+                || path.equals("iron_block") || path.equals("gold_block")
+                || path.equals("copper_block") || path.equals("brass_block")
+                || path.equals("zinc_block") || path.equals("andesite_alloy");
     }
 }
