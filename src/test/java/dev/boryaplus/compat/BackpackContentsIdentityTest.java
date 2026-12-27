@@ -13,11 +13,13 @@ class BackpackContentsIdentityTest {
     @Test
     void acceptsDirectUuid() {
         assertEquals(ID, BackpackContentsIdentity.from(ID));
+        assertTrue(BackpackContentsIdentity.hasContents(ID));
     }
 
     @Test
     void acceptsOptionalUuid() {
         assertEquals(ID, BackpackContentsIdentity.from(Optional.of(ID)));
+        assertTrue(BackpackContentsIdentity.hasContents(Optional.of(ID)));
     }
 
     @Test
@@ -26,5 +28,8 @@ class BackpackContentsIdentityTest {
         assertNull(BackpackContentsIdentity.from(Optional.empty()));
         assertNull(BackpackContentsIdentity.from(Optional.of("not-a-uuid")));
         assertNull(BackpackContentsIdentity.from("not-a-uuid"));
+        assertFalse(BackpackContentsIdentity.hasContents(null));
+        assertFalse(BackpackContentsIdentity.hasContents(Optional.empty()));
+        assertFalse(BackpackContentsIdentity.hasContents(Optional.of("not-a-uuid")));
     }
 }
