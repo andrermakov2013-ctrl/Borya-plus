@@ -65,6 +65,22 @@ class ResourceCountMathTest {
     }
 
     @Test
+    void classifiesCommonMetalBlocksAndCreateAlloyAsMetals() {
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("iron_block"));
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("gold_block"));
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("copper_block"));
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("brass_block"));
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("zinc_block"));
+        assertTrue(ResourceCountMath.isOrdinaryMetalPath("andesite_alloy"));
+    }
+
+    @Test
+    void keepsNetheriteBlockRareInsteadOfOrdinaryMetal() {
+        assertTrue(ResourceCountMath.isRarePath("netherite_block"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("netherite_block"));
+    }
+
+    @Test
     void protectsAllRareItemsUsedByCreateVaultPolicy() {
         assertTrue(ResourceCountMath.isRarePath("amethyst_shard"));
         assertTrue(ResourceCountMath.isRarePath("budding_amethyst"));
