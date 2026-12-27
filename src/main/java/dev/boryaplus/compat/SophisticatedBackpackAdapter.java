@@ -195,9 +195,28 @@ public final class SophisticatedBackpackAdapter {
             EnergyAmount energy
     ) {
         public Snapshot {
-            contents = List.copyOf(contents);
-            upgrades = List.copyOf(upgrades);
+            contents = copyStacks(contents);
+            upgrades = copyStacks(upgrades);
             fluids = List.copyOf(fluids);
+        }
+
+        /**
+         * ItemStack is mutable even when stored in an immutable List. Return
+         * defensive copies so callers cannot mutate the snapshot's captured
+         * view or accidentally treat this read-only bridge as an inventory API.
+         */
+        @Override
+        public List<ItemStack> contents() {
+            return copyStacks(contents);
+        }
+
+        @Override
+        public List<ItemStack> upgrades() {
+            return copyStacks(upgrades);
+        }
+
+        private static List<ItemStack> copyStacks(List<ItemStack> stacks) {
+            return stacks.stream().map(ItemStack::copy).toList();
         }
     }
 
