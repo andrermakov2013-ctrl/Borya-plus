@@ -31,4 +31,19 @@ class ResourceCountMathTest {
         assertEquals(12, ResourceCountMath.add(12, 0));
         assertEquals(12, ResourceCountMath.add(12, -5));
     }
+
+    @Test
+    void initializesEveryResourceCategoryToZero() {
+        Map<String, Integer> counts = ResourceCountMath.emptyCounts(
+                java.util.List.of("food", "wood", "stone", "metals", "rare", "plants", "fuel"));
+
+        assertEquals(7, counts.size());
+        assertEquals(0, counts.get("food"));
+        assertEquals(0, counts.get("wood"));
+        assertEquals(0, counts.get("stone"));
+        assertEquals(0, counts.get("metals"));
+        assertEquals(0, counts.get("rare"));
+        assertEquals(0, counts.get("plants"));
+        assertEquals(0, counts.get("fuel"));
+    }
 }
