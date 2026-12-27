@@ -19,4 +19,8 @@ public final class BackpackContentsIdentity {
         }
         return null;
     }
+
+    public static boolean hasContents(Object value) {
+        return from(value) != null;
+    }
 }
