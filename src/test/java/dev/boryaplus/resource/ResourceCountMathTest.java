@@ -46,4 +46,19 @@ class ResourceCountMathTest {
         assertEquals(0, counts.get("plants"));
         assertEquals(0, counts.get("fuel"));
     }
+
+    @Test
+    void classifiesCommonOresAsMetals() {
+        assertEquals(true, ResourceCountMath.isOrdinaryMetalPath("iron_ore"));
+        assertEquals(true, ResourceCountMath.isOrdinaryMetalPath("copper_ingot"));
+        assertEquals(true, ResourceCountMath.isOrdinaryMetalPath("raw_gold"));
+    }
+
+    @Test
+    void keepsRareOresOutOfOrdinaryMetals() {
+        assertEquals(true, ResourceCountMath.isRarePath("diamond_ore"));
+        assertEquals(true, ResourceCountMath.isRarePath("emerald_ore"));
+        assertEquals(false, ResourceCountMath.isOrdinaryMetalPath("diamond_ore"));
+        assertEquals(false, ResourceCountMath.isOrdinaryMetalPath("emerald_ore"));
+    }
 }
