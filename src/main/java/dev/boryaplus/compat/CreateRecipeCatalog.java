@@ -1621,10 +1621,7 @@ public final class CreateRecipeCatalog {
     }
 
     private static boolean isProtectedRare(String path) {
-        return path.contains("diamond") || path.contains("emerald") || path.contains("netherite")
-                || path.contains("ancient_debris") || path.contains("echo_shard")
-                || path.contains("amethyst_shard") || path.contains("dragon_egg")
-                || path.contains("nether_star") || path.contains("elytra");
+        return dev.boryaplus.resource.ResourceCountMath.isRarePath(path);
     }
 
     private record CachedStorage(long gameTime, StorageSnapshot snapshot) {
