@@ -37,7 +37,7 @@ public final class SophisticatedBackpackAdapter {
             Object wrapper = wrapperType.getMethod("fromStack", ItemStack.class).invoke(null, stack);
             if (wrapper == null) return null;
 
-            Object rawId = invokeOptional(wrapper, "getContentsUuid");
+            Object rawId = invoke(wrapper, "getContentsUuid");
             UUID contentsId = BackpackContentsIdentity.from(rawId);
 
             // Sophisticated's wrapper lazily creates its storage UUID when
