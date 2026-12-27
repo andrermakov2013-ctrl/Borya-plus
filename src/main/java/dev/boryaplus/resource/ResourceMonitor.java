@@ -405,8 +405,10 @@ public final class ResourceMonitor {
     }
 
     private static boolean isMetal(String path) {
-        return path.endsWith("_ingot") || path.endsWith("_nugget") || path.startsWith("raw_")
-                || path.endsWith("_ore");
+        // Rare ores (diamond, emerald, ancient debris, etc.) must not inflate
+        // the ordinary metals stock category.
+        return !isRare(path) && (path.endsWith("_ingot") || path.endsWith("_nugget")
+                || path.startsWith("raw_") || path.endsWith("_ore"));
     }
 
     private static boolean isRare(String path) {
