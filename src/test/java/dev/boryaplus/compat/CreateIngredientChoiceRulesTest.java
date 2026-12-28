@@ -128,4 +128,14 @@ class CreateIngredientChoiceRulesTest {
                 Map.of("minecraft:iron_ingot", -1L)));
         assertNull(CreateIngredientChoiceRules.choose(null, Map.of()));
     }
+
+    @Test
+    void rejectsNullReservationValuesInsteadOfThrowing() {
+        Map<String, Long> reservations = new java.util.HashMap<>();
+        reservations.put("minecraft:iron_ingot", null);
+
+        assertNull(CreateIngredientChoiceRules.choose(List.of(
+                new CreateIngredientChoiceRules.Candidate(0, "minecraft:iron_ingot", 8, 1)),
+                reservations));
+    }
 }
