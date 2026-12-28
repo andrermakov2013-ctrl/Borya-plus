@@ -34,9 +34,12 @@ public final class ResourceCountMath {
     }
 
     static boolean isOrdinaryMetalPath(String path) {
-        if (isRarePath(path)) return false;
+        if (path == null || isRarePath(path)) return false;
+        boolean nonMetalOre = path.contains("coal") || path.contains("redstone")
+                || path.contains("lapis") || path.contains("quartz");
+        boolean metalOre = path.endsWith("_ore") && !nonMetalOre;
         return path.endsWith("_ingot") || path.endsWith("_nugget")
-                || path.startsWith("raw_") || path.endsWith("_ore")
+                || path.startsWith("raw_") || metalOre
                 || path.equals("iron_block") || path.equals("gold_block")
                 || path.equals("copper_block") || path.equals("brass_block")
                 || path.equals("zinc_block") || path.equals("andesite_alloy");
