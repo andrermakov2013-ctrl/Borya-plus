@@ -65,6 +65,18 @@ class ResourceCountMathTest {
     }
 
     @Test
+    void doesNotClassifyCoalRedstoneLapisOrQuartzOresAsMetals() {
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("coal_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("deepslate_coal_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("redstone_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("deepslate_redstone_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("lapis_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("deepslate_lapis_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath("nether_quartz_ore"));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath(null));
+    }
+
+    @Test
     void classifiesCommonMetalBlocksAndCreateAlloyAsMetals() {
         assertTrue(ResourceCountMath.isOrdinaryMetalPath("iron_block"));
         assertTrue(ResourceCountMath.isOrdinaryMetalPath("gold_block"));
