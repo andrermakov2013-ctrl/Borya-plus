@@ -17,7 +17,8 @@ final class CreateIngredientChoiceRules {
     }
 
     static Candidate choose(List<Candidate> candidates, Map<String, Long> reservedByItem) {
-        if (candidates == null || candidates.isEmpty() || reservedByItem == null) {
+        if (candidates == null || candidates.isEmpty() || reservedByItem == null
+                || reservedByItem.values().stream().anyMatch(value -> value == null || value < 0L)) {
             return null;
         }
 
