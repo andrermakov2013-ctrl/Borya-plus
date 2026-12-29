@@ -742,6 +742,13 @@ public final class BoryaCommands {
     }
 
     private static int addCreateSkillExperience(CommandSourceStack source, String skillId, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData worldData = BoryaWorldData.get(source.getServer());
+        if (!worldData.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Выдавать опыт навыков Create может только владелец мира."));
+            return 0;
+        }
         if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
             source.sendFailure(Component.literal("Нельзя выдать опыт Create: мод не установлен."));
             return 0;
