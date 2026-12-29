@@ -57,6 +57,12 @@ class ResourceCountMathTest {
     }
 
     @Test
+    void handlesMissingResourcePathsSafely() {
+        assertFalse(ResourceCountMath.isRarePath(null));
+        assertFalse(ResourceCountMath.isOrdinaryMetalPath(null));
+    }
+
+    @Test
     void keepsRareOresOutOfOrdinaryMetals() {
         assertTrue(ResourceCountMath.isRarePath("diamond_ore"));
         assertTrue(ResourceCountMath.isRarePath("emerald_ore"));
