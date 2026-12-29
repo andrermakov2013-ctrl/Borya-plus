@@ -9,7 +9,7 @@ import java.util.Map;
  * without adding a save migration.
  */
 public final class IntegrationSkillCatalog {
-    public static final int MAX_LEVEL = 100;
+    public static final int MAX_LEVEL = IntegrationSkillProgressRules.MAX_LEVEL;
 
     private static final Map<String, List<SkillDefinition>> SKILLS = Map.of(
             IntegrationManager.CREATE, List.of(
