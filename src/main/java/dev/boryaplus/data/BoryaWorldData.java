@@ -426,23 +426,19 @@ public final class BoryaWorldData extends SavedData {
 
     public int addSkillLevels(String id, int amount) {
         if (!skillIds().contains(id)) return getSkillLevel(id);
-        setSkillLevel(id, Math.min(100, getSkillLevel(id) + Math.max(0, amount)));
+        setSkillLevel(id, SkillProgressRules.addLevels(getSkillLevel(id), amount));
         return getSkillLevel(id);
     }
 
     /** Awards experience only for a recognized completed task. */
     public int awardSkillExperience(String id, int amount) {
         if (!skillIds().contains(id) || amount <= 0 || getSkillLevel(id) >= 100) return 0;
-        int xp = getSkillExperience(id) + amount;
-        int gained = 0;
-        while (getSkillLevel(id) < 100 && xp >= getSkillLevel(id) * 100) {
-            xp -= getSkillLevel(id) * 100;
-            skillLevels.put(id, getSkillLevel(id) + 1);
-            gained++;
-        }
-        skillExperience.put(id, getSkillLevel(id) >= 100 ? 0 : xp);
+        SkillProgressRules.Progress progress = SkillProgressRules.awardExperience(
+                getSkillLevel(id), getSkillExperience(id), amount);
+        skillLevels.put(id, progress.level());
+        skillExperience.put(id, progress.experience());
         setDirty();
-        return gained;
+        return progress.gainedLevels();
     }
 
     public static String skillForOrder(String description) {
