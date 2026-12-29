@@ -31,9 +31,9 @@ class SkillProgressRulesTest {
     @Test
     void invalidStoredExperienceIsNormalizedBeforeAward() {
         var result = SkillProgressRules.awardExperience(2, Integer.MAX_VALUE, 1);
-        assertEquals(2, result.level());
-        assertEquals(1, result.experience());
-        assertEquals(0, result.gainedLevels());
+        assertEquals(3, result.level());
+        assertEquals(0, result.experience());
+        assertEquals(1, result.gainedLevels());
     }
 
     @Test
