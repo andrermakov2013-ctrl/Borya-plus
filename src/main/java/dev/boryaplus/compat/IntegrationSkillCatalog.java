@@ -56,8 +56,7 @@ public final class IntegrationSkillCatalog {
     }
 
     public static long experienceToNextLevel(int currentLevel) {
-        if (currentLevel >= MAX_LEVEL) return 0L;
-        return 100L * (Math.max(0, currentLevel) + 1L);
+        return IntegrationSkillProgressRules.experienceToNextLevel(currentLevel);
     }
 
     public record SkillDefinition(String id, String displayName, String description) {

@@ -184,32 +184,13 @@ public final class IntegrationSaveData extends SavedData {
         }
         MutableProgress branch = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
         MutableSkillProgress skill = branch.skills.computeIfAbsent(skillId, ignored -> new MutableSkillProgress());
-        int normalizedLevel = Math.max(0, Math.min(IntegrationSkillCatalog.MAX_LEVEL, skill.level));
-        long normalizedExperience = normalizedLevel >= IntegrationSkillCatalog.MAX_LEVEL
-                ? 0L : Math.max(0L, Math.min(
-                IntegrationSkillCatalog.experienceToNextLevel(normalizedLevel) - 1L, skill.experience));
-        if (skill.level != normalizedLevel || skill.experience != normalizedExperience) {
-            skill.level = normalizedLevel;
-            skill.experience = normalizedExperience;
+        IntegrationSkillProgressRules.Progress result =
+                IntegrationSkillProgressRules.award(skill.level, skill.experience, amount);
+        if (skill.level != result.level() || skill.experience != result.experience()) {
+            skill.level = result.level();
+            skill.experience = result.experience();
             setDirty();
         }
-        if (skill.level >= IntegrationSkillCatalog.MAX_LEVEL) {
-            return getSkillProgress(integrationId, skillId);
-        }
-        long required = IntegrationSkillCatalog.experienceToNextLevel(skill.level);
-        long remaining = amount;
-        while (remaining > 0 && skill.level < IntegrationSkillCatalog.MAX_LEVEL) {
-            required = IntegrationSkillCatalog.experienceToNextLevel(skill.level);
-            long needed = required - skill.experience;
-            long added = Math.min(remaining, needed);
-            skill.experience += added;
-            remaining -= added;
-            if (skill.experience >= required) {
-                skill.level++;
-                skill.experience = 0L;
-            }
-        }
-        setDirty();
         return new SkillProgress(skill.level, skill.experience,
                 IntegrationSkillCatalog.experienceToNextLevel(skill.level));
     }
