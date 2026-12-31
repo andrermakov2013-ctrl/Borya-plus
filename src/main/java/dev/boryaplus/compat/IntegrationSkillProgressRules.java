@@ -15,12 +15,15 @@ public final class IntegrationSkillProgressRules {
 
     public static Progress award(int currentLevel, long currentExperience, int amount) {
         int level = Math.max(0, Math.min(MAX_LEVEL, currentLevel));
-        if (level >= MAX_LEVEL || amount <= 0) {
+        if (level >= MAX_LEVEL) {
             return new Progress(level, 0L, 0);
         }
 
         long required = experienceToNextLevel(level);
         long experience = Math.max(0L, Math.min(required - 1L, currentExperience));
+        if (amount <= 0) {
+            return new Progress(level, experience, 0);
+        }
         long remaining = amount;
         int gainedLevels = 0;
         while (remaining > 0L && level < MAX_LEVEL) {
