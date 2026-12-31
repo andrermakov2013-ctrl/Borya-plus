@@ -54,7 +54,7 @@ public final class BoryaCommands {
                                 .executes(context -> showSkill(context.getSource(), StringArgumentType.getString(context, "skill")))
                                 .then(Commands.literal("add")
                                         .then(Commands.argument("levels", IntegerArgumentType.integer(1, 100))
-                                                .executes(context -> changeSkill(context.getSource(), StringArgumentType.getString(context, "skill"), IntegerArgumentType.getInteger(context, "levels"), true))))
+                                                .executes(context -> changeSkill(context.getSource(), StringArgumentType.getString(context, "skill"), IntegerArgumentType.getInteger(context, "levels")))))
                                 .then(Commands.literal("set")
                                         .then(Commands.argument("level", IntegerArgumentType.integer(1, 100))
                                                 .executes(context -> setSkill(context.getSource(), StringArgumentType.getString(context, "skill"), IntegerArgumentType.getInteger(context, "level")))))))
@@ -387,7 +387,7 @@ public final class BoryaCommands {
         return 1;
     }
 
-    private static int changeSkill(CommandSourceStack source, String id, int levels, boolean add) {
+    private static int changeSkill(CommandSourceStack source, String id, int levels) {
         ServerPlayer player = source.getPlayer();
         if (player == null) return 0;
         BoryaWorldData data = BoryaWorldData.get(source.getServer());
