@@ -37,6 +37,19 @@ class SkillProgressRulesTest {
     }
 
     @Test
+    void nonPositiveAwardStillNormalizesStoredExperience() {
+        var zero = SkillProgressRules.awardExperience(2, Integer.MAX_VALUE, 0);
+        assertEquals(2, zero.level());
+        assertEquals(199, zero.experience());
+        assertEquals(0, zero.gainedLevels());
+
+        var negative = SkillProgressRules.awardExperience(2, -50, -10);
+        assertEquals(2, negative.level());
+        assertEquals(0, negative.experience());
+        assertEquals(0, negative.gainedLevels());
+    }
+
+    @Test
     void cappedSkillDoesNotAccumulateExperience() {
         var result = SkillProgressRules.awardExperience(100, Integer.MAX_VALUE, 500);
         assertEquals(100, result.level());
