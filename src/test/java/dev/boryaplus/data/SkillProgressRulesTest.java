@@ -13,6 +13,14 @@ class SkillProgressRulesTest {
     }
 
     @Test
+    void normalizesStoredExperienceForEveryLevelIncludingMaximum() {
+        assertEquals(99, SkillProgressRules.normalizeExperience(1, Integer.MAX_VALUE));
+        assertEquals(199, SkillProgressRules.normalizeExperience(2, Integer.MAX_VALUE));
+        assertEquals(0, SkillProgressRules.normalizeExperience(100, Integer.MAX_VALUE));
+        assertEquals(0, SkillProgressRules.normalizeExperience(2, -10));
+    }
+
+    @Test
     void experienceCanCrossMultipleLevels() {
         var result = SkillProgressRules.awardExperience(1, 0, 350);
         assertEquals(3, result.level());

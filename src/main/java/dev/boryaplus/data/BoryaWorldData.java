@@ -100,10 +100,12 @@ public final class BoryaWorldData extends SavedData {
         CompoundTag skillLevelTag = tag.getCompound("SkillLevels");
         CompoundTag skillExperienceTag = tag.getCompound("SkillExperience");
         for (String id : skillIds()) {
-            data.skillLevels.put(id, Math.max(1, Math.min(100,
-                    skillLevelTag.contains(id, Tag.TAG_INT) ? skillLevelTag.getInt(id) : 1)));
-            data.skillExperience.put(id, Math.max(0,
-                    skillExperienceTag.contains(id, Tag.TAG_INT) ? skillExperienceTag.getInt(id) : 0));
+            int level = Math.max(1, Math.min(SkillProgressRules.MAX_LEVEL,
+                    skillLevelTag.contains(id, Tag.TAG_INT) ? skillLevelTag.getInt(id) : 1));
+            int experience = skillExperienceTag.contains(id, Tag.TAG_INT)
+                    ? skillExperienceTag.getInt(id) : 0;
+            data.skillLevels.put(id, level);
+            data.skillExperience.put(id, SkillProgressRules.normalizeExperience(level, experience));
         }
         if (tag.hasUUID("Owner")) {
             data.ownerId = tag.getUUID("Owner");

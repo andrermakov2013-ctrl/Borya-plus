@@ -12,6 +12,15 @@ public final class SkillProgressRules {
         return (int) Math.min(MAX_LEVEL, (long) level + Math.max(0L, amount));
     }
 
+    public static int normalizeExperience(int currentLevel, int currentExperience) {
+        int level = Math.max(1, Math.min(MAX_LEVEL, currentLevel));
+        if (level >= MAX_LEVEL) {
+            return 0;
+        }
+        long required = (long) level * 100L;
+        return (int) Math.max(0L, Math.min(required - 1L, currentExperience));
+    }
+
     public static Progress awardExperience(int currentLevel, int currentExperience, int amount) {
         int level = Math.max(1, Math.min(MAX_LEVEL, currentLevel));
         if (level >= MAX_LEVEL) {
@@ -19,7 +28,7 @@ public final class SkillProgressRules {
         }
 
         long required = (long) level * 100L;
-        long experience = Math.max(0L, Math.min(required - 1L, currentExperience));
+        long experience = normalizeExperience(level, currentExperience);
         if (amount <= 0) {
             return new Progress(level, (int) experience, 0);
         }
