@@ -272,7 +272,8 @@ tasks.register('prepareUpstreamMcFriend') {
         def taskAnchor = '                new Wood(),'
         def tasksWithPeacefulWork = '''                new Wood(),
                 new Животноводство(),
-                new Земледелие(),'''
+                new Земледелие(),
+                new Рыбалка(),'''
         if (!tasksSource.contains(taskAnchor)) {
             throw new GradleException('Original task list changed; refusing to leave peaceful work unregistered.')
         }
