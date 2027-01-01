@@ -266,6 +266,43 @@ tasks.register('prepareUpstreamMcFriend') {
             .replace(miningSpeedLine, miningSpeedWithSkill)
         mineGoalFile.setText(mineGoalSource, 'UTF-8')
 
+
+        // Combat experience is awarded only after Borya's hit is accepted by the target.
+        def fightFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/task/Fight.java')
+        if (!fightFile.isFile()) {
+            throw new GradleException('Fight.java was not found in the pinned upstream source.')
+        }
+        def fightSource = fightFile.getText('UTF-8')
+        def fightAnchor = "        Player былНа = Threat.наКого(м) instanceof Player на ? на : null;\n        boolean попал = м.hurt(who.damageSources().mobAttack(who), вПрыжке ? сила * 1.5F : сила);\n        ActionLog.бьёт(who, м, попал, было, м.getHealth(), вПрыжке);"
+        def fightReplacement = "        Player былНа = Threat.наКого(м) instanceof Player на ? на : null;\n        boolean попал = м.hurt(who.damageSources().mobAttack(who), вПрыжке ? сила * 1.5F : сила);\n        ActionLog.бьёт(who, м, попал, было, м.getHealth(), вПрыжке);\n        if (попал && who.level() instanceof ServerLevel serverLevel) {\n            BoryaWorldData.get(serverLevel.getServer()).awardSkillExperience(\"combat\", 2);\n        }"
+        if (!fightSource.contains(fightAnchor)) {
+            throw new GradleException('Fight hit confirmation changed upstream; refusing to award combat XP on attempted attacks.')
+        }
+        fightSource = fightSource
+            .replace('package net.donila.friend.task;\\n',
+                'package net.donila.friend.task;\\n\\nimport dev.boryaplus.data.BoryaWorldData;\\nimport net.minecraft.server.level.ServerLevel;\\n')
+            .replace(fightAnchor, fightReplacement)
+        fightFile.setText(fightSource, 'UTF-8')
+
+        // Woodcutting experience is awarded only after the tree block is actually removed.
+        def woodFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/task/Wood.java')
+        if (!woodFile.isFile()) {
+            throw new GradleException('Wood.java was not found in the pinned upstream source.')
+        }
+        def woodSource = woodFile.getText('UTF-8')
+        def woodAnchor = "        мир.destroyBlock(где, true, who);\n        who.подобрать(где);\n        this.бьёт = null;"
+        def woodReplacement = "        boolean деревоСломано = мир.destroyBlock(где, true, who);\n        who.подобрать(где);\n        if (деревоСломано) {\n            BoryaWorldData.get(мир.getServer()).awardSkillExperience(\"woodcutting\", 2);\n        }\n        this.бьёт = null;"
+        if (!woodSource.contains(woodAnchor)) {
+            throw new GradleException('Woodcutting completion changed upstream; refusing to award XP for incomplete chopping.')
+        }
+        woodSource = woodSource
+            .replace('package net.donila.friend.task;\\n',
+                'package net.donila.friend.task;\\n\\nimport dev.boryaplus.data.BoryaWorldData;\\n')
+            .replace(woodAnchor, woodReplacement)
+        woodFile.setText(woodSource, 'UTF-8')
+
         // The resource-finding skill expands Borya's real ore sighting scan.
         def eyesFile = new File(upstreamJavaDir.get().asFile,
             'net/donila/friend/perception/Eyes.java')

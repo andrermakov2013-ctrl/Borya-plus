@@ -387,7 +387,7 @@ public final class BoryaWorldData extends SavedData {
     }
 
     public static List<String> skillIds() {
-        return List.of("mining", "building", "search", "intelligence", "mechanics", "social");
+        return List.of("mining", "building", "search", "intelligence", "mechanics", "social", "combat", "woodcutting");
     }
 
     public static String skillDisplayName(String id) {
@@ -398,6 +398,8 @@ public final class BoryaWorldData extends SavedData {
             case "intelligence" -> "Интеллект";
             case "mechanics" -> "Механика";
             case "social" -> "Общение";
+            case "combat" -> "Бой";
+            case "woodcutting" -> "Рубка деревьев";
             default -> id;
         };
     }
