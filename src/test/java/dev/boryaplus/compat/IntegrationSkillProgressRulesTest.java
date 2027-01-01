@@ -6,6 +6,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class IntegrationSkillProgressRulesTest {
     @Test
+    void normalizeClampsLevelAndExperienceToValidProgress() {
+        var low = IntegrationSkillProgressRules.normalize(Integer.MIN_VALUE, Long.MAX_VALUE);
+        assertEquals(0, low.level());
+        assertEquals(99L, low.experience());
+
+        var high = IntegrationSkillProgressRules.normalize(Integer.MAX_VALUE, Long.MAX_VALUE);
+        assertEquals(100, high.level());
+        assertEquals(0L, high.experience());
+
+        var normal = IntegrationSkillProgressRules.normalize(2, 150L);
+        assertEquals(2, normal.level());
+        assertEquals(150L, normal.experience());
+    }
+
+    @Test
     void awardCanAdvanceSeveralLevelsAndCarryRemainder() {
         var result = IntegrationSkillProgressRules.award(0, 0L, 350);
         assertEquals(2, result.level());
