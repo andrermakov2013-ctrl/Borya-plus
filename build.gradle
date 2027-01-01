@@ -415,6 +415,206 @@ tasks.register('prepareUpstreamMcFriend') {
             .replace(createMiningAnchor, createMiningHook)
         createMiningFile.setText(createMiningSource, 'UTF-8')
 
+
+        // Add integration entries to the original Borya branch grid. They remain
+        // part of the upstream animated skill UI; progress itself stays server-authoritative.
+        def branchesFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/client/skills/Branches.java')
+        def branchScreenFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/client/skills/BranchScreen.java')
+        def skillsScreenFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/client/skills/SkillsScreen.java')
+        [branchesFile, branchScreenFile, skillsScreenFile].each { file ->
+            if (!file.isFile()) throw new GradleException("Original skill UI source missing: \${file.name}")
+        }
+
+        def branchesSource = branchesFile.getText('UTF-8')
+        def emptyNodesAnchor = '''        int[][] пустые = new int[][]{{1, 5}, {2, 1}, {2, 3}, {2, 5}, {3, 2}, {3, 3}, {3, 5}};'''
+        def integrationNodes = '''        узлы.add(new Branches.Узел("integration_create", 2, 1, Branches.Вид.МОЖНО,
+            new ItemStack(Items.IRON_INGOT), -1.0F, -2.0F, -11.0F, 13.0F, List.of(), true,
+            Branches.Знак.НИЧЕГО, "Create", "Навыки механизмов, обработки и автоматизации."));
+        узлы.add(new Branches.Узел("integration_backpacks", 2, 3, Branches.Вид.МОЖНО,
+            new ItemStack(Items.CHEST), -1.0F, -2.0F, -11.0F, 13.0F, List.of(), true,
+            Branches.Знак.НИЧЕГО, "Рюкзаки", "Вместимость, сортировка и улучшения рюкзаков."));
+        узлы.add(new Branches.Узел("integration_steam_n_rails", 2, 5, Branches.Вид.МОЖНО,
+            new ItemStack(Items.MINECART), -1.0F, -2.0F, -11.0F, 13.0F, List.of(), true,
+            Branches.Знак.НИЧЕГО, "Поезда", "Железнодорожные станции, маршруты и обслуживание."));
+        узлы.add(new Branches.Узел("integration_aeronautics", 3, 2, Branches.Вид.МОЖНО,
+            new ItemStack(Items.ELYTRA), -1.0F, -2.0F, -11.0F, 13.0F, List.of(), true,
+            Branches.Знак.НИЧЕГО, "Аэронавтика", "Сборка, полёт и безопасная эксплуатация."));
+        узлы.add(new Branches.Узел("integration_farmers_delight", 3, 5, Branches.Вид.МОЖНО,
+            new ItemStack(Items.COOKED_BEEF), -1.0F, -2.0F, -11.0F, 13.0F, List.of(), true,
+            Branches.Знак.НИЧЕГО, "Готовка", "Подготовка продуктов и работа на кухне."));
+        int[][] пустые = new int[][]{{1, 5}, {3, 3}};'''
+        if (!branchesSource.contains(emptyNodesAnchor)) {
+            throw new GradleException('Original Borya skill grid changed; refusing to place integration branches in guessed cells.')
+        }
+        branchesSource = branchesSource
+            .replace(emptyNodesAnchor, integrationNodes)
+            .replace('List.of("Инструменты", "Ловкость", "Выносливость", "Мешок")',
+                     'List.of("Инструменты", "Ловкость", "Интеграции", "Интеграции")')
+        branchesFile.setText(branchesSource, 'UTF-8')
+
+        def branchScreenSource = branchScreenFile.getText('UTF-8')
+        def branchVisibilityAnchor = '''    private Branches.Вид вид(Branches.Узел n) {
+        if (n.вид() == Branches.Вид.ПУСТО) {
+            return Branches.Вид.ПУСТО;
+        } else {
+            return OpenSkills.открыт(this.ветка.id(), n.id()) ? Branches.Вид.ЕСТЬ : Branches.Вид.МОЖНО;
+        }
+    }'''
+        def branchVisibilityPatched = '''    private Branches.Вид вид(Branches.Узел n) {
+        if (n.вид() == Branches.Вид.ПУСТО) {
+            return Branches.Вид.ПУСТО;
+        }
+        if (n.id().startsWith("integration_")) {
+            return IntegrationBranchScreen.isDiscovered(n.id()) ? Branches.Вид.ЕСТЬ : Branches.Вид.МОЖНО;
+        }
+        return OpenSkills.открыт(this.ветка.id(), n.id()) ? Branches.Вид.ЕСТЬ : Branches.Вид.МОЖНО;
+    }'''
+        def branchClickAnchor = '''    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.под != null && this.вид(this.под) == Branches.Вид.МОЖНО) {'''
+        def branchClickPatched = '''    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.под != null && this.под.id().startsWith("integration_")) {
+            this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            this.minecraft.setScreen(new IntegrationBranchScreen(this, this.под.id()));
+            return true;
+        }
+        if (button == 0 && this.под != null && this.вид(this.под) == Branches.Вид.МОЖНО) {'''
+        if (!branchScreenSource.contains(branchVisibilityAnchor) || !branchScreenSource.contains(branchClickAnchor)) {
+            throw new GradleException('Original branch screen changed; refusing to attach integration actions to an unknown click path.')
+        }
+        branchScreenSource = branchScreenSource
+            .replace(branchVisibilityAnchor, branchVisibilityPatched)
+            .replace(branchClickAnchor, branchClickPatched)
+        branchScreenFile.setText(branchScreenSource, 'UTF-8')
+
+        def skillsScreenSource = skillsScreenFile.getText('UTF-8')
+        def boryaBranchAnchor = '''                Branches.Ветка окно = Boolean.TRUE.equals(this.над.get("borya")) ? Branches.БОРЯ : null;
+                if (окно != null) {
+                    this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));'''
+        def boryaBranchPatched = '''                Branches.Ветка окно = Boolean.TRUE.equals(this.над.get("borya")) ? Branches.БОРЯ : null;
+                if (окно != null) {
+                    dev.boryaplus.network.BoryaNetwork.requestTabletSnapshot();
+                    this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));'''
+        if (!skillsScreenSource.contains(boryaBranchAnchor)) {
+            throw new GradleException('Original radial skill click path changed; refusing to skip integration progress synchronization.')
+        }
+        skillsScreenFile.setText(skillsScreenSource.replace(boryaBranchAnchor, boryaBranchPatched), 'UTF-8')
+
+        def integrationScreenFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/client/skills/IntegrationBranchScreen.java')
+        integrationScreenFile.parentFile.mkdirs()
+        integrationScreenFile.setText('''package net.donila.friend.client.skills;
+
+import net.donila.friend.platform.ClientOnly;
+import net.donila.friend.McFriend;
+import dev.boryaplus.client.BoryaTabletScreen;
+import dev.boryaplus.network.BoryaNetwork;
+import dev.boryaplus.network.BoryaTabletStatePayload;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+@ClientOnly
+public final class IntegrationBranchScreen extends Screen {
+    private static final int WIDTH = 374;
+    private static final int HEIGHT = 253;
+    private final Screen parent;
+    private final String integrationId;
+
+    public IntegrationBranchScreen(Screen parent, String nodeId) {
+        super(Component.literal(displayName(integrationId(nodeId))));
+        this.parent = parent;
+        this.integrationId = integrationId(nodeId);
+        BoryaNetwork.requestTabletSnapshot();
+    }
+
+    private static String integrationId(String nodeId) {
+        return nodeId != null && nodeId.startsWith("integration_")
+                ? nodeId.substring("integration_".length()) : "";
+    }
+
+    private static String displayName(String id) {
+        return switch (id) {
+            case "create" -> "Create";
+            case "backpacks" -> "Sophisticated Backpacks";
+            case "steam_n_rails" -> "Create: Steam 'n' Rails";
+            case "aeronautics" -> "Create: Aeronautics";
+            case "farmers_delight" -> "Farmer's Delight";
+            default -> "Интеграция";
+        };
+    }
+
+    private static BoryaTabletStatePayload.IntegrationView integration(String id) {
+        BoryaTabletStatePayload snapshot = BoryaTabletScreen.latestState();
+        if (snapshot == null) return null;
+        return snapshot.integrations().stream()
+                .filter(row -> row.id().equals(id))
+                .findFirst().orElse(null);
+    }
+
+    static boolean isDiscovered(String nodeId) {
+        BoryaTabletStatePayload.IntegrationView row = integration(integrationId(nodeId));
+        return row != null && row.seen();
+    }
+
+    @Override
+    public void onClose() {
+        this.minecraft.setScreen(this.parent);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        this.renderBackground(graphics, mouseX, mouseY, partialTick);
+        int left = (this.width - WIDTH) / 2;
+        int top = (this.height - HEIGHT) / 2;
+        graphics.blit(McFriend.id("textures/gui/skills/branch_borya.png"),
+                left, top, 0, 0, WIDTH, HEIGHT, WIDTH, HEIGHT);
+        graphics.drawCenteredString(this.font, displayName(this.integrationId), this.width / 2, top + 18, 0xFFFFFFFF);
+
+        BoryaTabletStatePayload.IntegrationView row = integration(this.integrationId);
+        if (row == null) {
+            graphics.drawCenteredString(this.font, "Получаю данные об интеграции...", this.width / 2, top + 112, 0xFFE2D8C8);
+        } else if (!row.seen()) {
+            graphics.drawCenteredString(this.font, "Боря ещё не встречал эту интеграцию.", this.width / 2, top + 86, 0xFFE2D8C8);
+            graphics.drawCenteredString(this.font, "Когда он обнаружит её элементы, ветка заполнится.", this.width / 2, top + 102, 0xFFB7B0A3);
+        } else {
+            String status = row.installed()
+                    ? (row.used() ? "Обнаружена · Боря уже работал с ней" : "Обнаружена · мод загружен")
+                    : "Мод сейчас не загружен · прогресс сохранён";
+            graphics.drawCenteredString(this.font, status, this.width / 2, top + 38,
+                    row.installed() ? 0xFFB7D6A0 : 0xFFE7C36E);
+            int y = top + 56;
+            for (BoryaTabletStatePayload.IntegrationSkillView skill : row.skills()) {
+                if (y > top + 197) break;
+                graphics.drawString(this.font, skill.displayName(), left + 24, y, 0xFFFFFFFF, false);
+                String progress = skill.level() >= 100
+                        ? "Ур. 100 · МАКС"
+                        : "Ур. " + skill.level() + " · " + skill.experience() + "/" + skill.experienceToNextLevel() + " XP";
+                int progressWidth = this.font.width(progress);
+                graphics.drawString(this.font, progress, left + WIDTH - 24 - progressWidth, y, 0xFFD8CBB4, false);
+                int barX = left + 24;
+                int barY = y + 11;
+                int barWidth = WIDTH - 48;
+                graphics.fill(barX, barY, barX + barWidth, barY + 3, 0xFF24211D);
+                float fraction = skill.experienceToNextLevel() <= 0L ? 1.0F
+                        : Math.max(0.0F, Math.min(1.0F, skill.experience() / (float) skill.experienceToNextLevel()));
+                int filled = Math.round(barWidth * fraction);
+                if (filled > 0) graphics.fill(barX, barY, barX + filled, barY + 3, 0xFFD6B56E);
+                y += 24;
+            }
+        }
+        super.render(graphics, mouseX, mouseY, partialTick);
+    }
+}
+''', 'UTF-8')
+
         println 'Prepared original Borya sources: common code + NeoForge 1.21.1 adapter + resources'
     }
 }

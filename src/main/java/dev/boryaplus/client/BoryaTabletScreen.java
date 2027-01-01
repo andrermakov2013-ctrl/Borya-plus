@@ -30,6 +30,7 @@ public final class BoryaTabletScreen extends Screen {
             "boryaplus", "textures/gui/okno/borya_window_plaque.png"
     );
 
+    private static volatile BoryaTabletStatePayload latestState;
     private BoryaTabletStatePayload state;
     private boolean received;
     private int page = 2;
@@ -78,11 +79,16 @@ public final class BoryaTabletScreen extends Screen {
     }
 
     public static void acceptState(BoryaTabletStatePayload payload) {
+        latestState = payload;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen instanceof BoryaTabletScreen screen) {
             screen.state = payload;
             screen.received = true;
         }
+    }
+
+    public static BoryaTabletStatePayload latestState() {
+        return latestState;
     }
 
     public void requestInitialSnapshot() {
