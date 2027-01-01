@@ -247,7 +247,7 @@ tasks.register('prepareUpstreamMcFriend') {
         def miningProgressLine = '                this.friend.onMined(this.target);'
         def miningProgressWithExperience = '''                this.friend.onMined(this.target);
                 if (this.friend.level() instanceof ServerLevel serverLevel) {
-                    BoryaWorldData skills = BoryaWorldData.get(serverLevel.getServer());
+                    BoryaWorldData skills = dev.boryaplus.data.BoryaWorldData.get(serverLevel.getServer());
                     skills.awardSkillExperience("mining", 2);
                     skills.awardSkillExperience("search", 2);
                 }'''
@@ -293,7 +293,7 @@ tasks.register('prepareUpstreamMcFriend') {
         }
         def woodSource = woodFile.getText('UTF-8')
         def woodAnchor = "        мир.destroyBlock(где, true, who);\n        who.подобрать(где);\n        this.бьёт = null;"
-        def woodReplacement = "        boolean деревоСломано = мир.destroyBlock(где, true, who);\n        who.подобрать(где);\n        if (деревоСломано) {\n            BoryaWorldData.get(мир.getServer()).awardSkillExperience(\"woodcutting\", 2);\n        }\n        this.бьёт = null;"
+        def woodReplacement = "        boolean деревоСломано = мир.destroyBlock(где, true, who);\n        who.подобрать(где);\n        if (деревоСломано) {\n            dev.boryaplus.data.BoryaWorldData.get(мир.getServer()).awardSkillExperience(\"woodcutting\", 2);\n        }\n        this.бьёт = null;"
         if (!woodSource.contains(woodAnchor)) {
             throw new GradleException('Woodcutting completion changed upstream; refusing to award XP for incomplete chopping.')
         }
