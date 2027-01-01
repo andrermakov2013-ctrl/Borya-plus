@@ -134,6 +134,17 @@ public record BoryaTabletStatePayload(
             buffer.writeBoolean(integration.used());
             buffer.writeVarInt(integration.level());
             buffer.writeLong(integration.experience());
+            int skillSize = Math.min(integration.skills().size(), 8);
+            buffer.writeVarInt(skillSize);
+            for (int skillIndex = 0; skillIndex < skillSize; skillIndex++) {
+                IntegrationSkillView skill = integration.skills().get(skillIndex);
+                buffer.writeUtf(skill.id(), 48);
+                buffer.writeUtf(skill.displayName(), 64);
+                buffer.writeUtf(skill.description(), 96);
+                buffer.writeVarInt(skill.level());
+                buffer.writeLong(skill.experience());
+                buffer.writeLong(skill.experienceToNextLevel());
+            }
         }
         buffer.writeBoolean(this.createInstalled);
         buffer.writeBoolean(this.createAvailable);
@@ -225,7 +236,19 @@ public record BoryaTabletStatePayload(
             boolean used = buffer.readBoolean();
             int level = Math.max(0, buffer.readVarInt());
             long experience = Math.max(0L, buffer.readLong());
-            integrations.add(new IntegrationView(id, displayName, seen, installed, used, level, experience));
+            int skillSize = Math.max(0, Math.min(8, buffer.readVarInt()));
+            List<IntegrationSkillView> skills = new ArrayList<>(skillSize);
+            for (int skillIndex = 0; skillIndex < skillSize; skillIndex++) {
+                skills.add(new IntegrationSkillView(
+                        buffer.readUtf(48),
+                        buffer.readUtf(64),
+                        buffer.readUtf(96),
+                        buffer.readVarInt(),
+                        buffer.readLong(),
+                        buffer.readLong()
+                ));
+            }
+            integrations.add(new IntegrationView(id, displayName, seen, installed, used, level, experience, skills));
         }
         boolean createInstalled = buffer.readBoolean();
         boolean createAvailable = buffer.readBoolean();
@@ -296,13 +319,33 @@ public record BoryaTabletStatePayload(
             boolean installed,
             boolean used,
             int level,
-            long experience
+            long experience,
+            List<IntegrationSkillView> skills
     ) {
         public IntegrationView {
             id = id == null ? "" : id;
             displayName = displayName == null ? "" : displayName;
             level = Math.max(0, level);
             experience = Math.max(0L, experience);
+            skills = skills == null ? List.of() : List.copyOf(skills);
+        }
+    }
+
+    public record IntegrationSkillView(
+            String id,
+            String displayName,
+            String description,
+            int level,
+            long experience,
+            long experienceToNextLevel
+    ) {
+        public IntegrationSkillView {
+            id = id == null ? "" : id;
+            displayName = displayName == null ? "" : displayName;
+            description = description == null ? "" : description;
+            level = Math.max(0, Math.min(IntegrationSkillCatalog.MAX_LEVEL, level));
+            experience = Math.max(0L, experience);
+            experienceToNextLevel = Math.max(0L, experienceToNextLevel);
         }
     }
 

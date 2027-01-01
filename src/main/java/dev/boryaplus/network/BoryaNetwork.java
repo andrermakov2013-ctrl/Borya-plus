@@ -180,6 +180,21 @@ public final class BoryaNetwork {
         List<BoryaTabletStatePayload.IntegrationView> integrationRows = IntegrationManager.definitions().stream()
                 .map(definition -> {
                     var progress = IntegrationManager.getProgress(player.server, definition.id());
+                    List<BoryaTabletStatePayload.IntegrationSkillView> skills =
+                            dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(definition.id()).stream()
+                                    .map(skillDefinition -> {
+                                        var skillProgress = IntegrationManager.getSkillProgress(
+                                                player.server, definition.id(), skillDefinition.id());
+                                        return new BoryaTabletStatePayload.IntegrationSkillView(
+                                                skillDefinition.id(),
+                                                skillDefinition.displayName(),
+                                                skillDefinition.description(),
+                                                skillProgress.level(),
+                                                skillProgress.experience(),
+                                                skillProgress.experienceToNextLevel()
+                                        );
+                                    })
+                                    .toList();
                     return new BoryaTabletStatePayload.IntegrationView(
                             definition.id(),
                             definition.displayName(),
@@ -187,7 +202,8 @@ public final class BoryaNetwork {
                             IntegrationManager.isInstalled(definition.id()),
                             progress.everUsed(),
                             progress.level(),
-                            progress.experience()
+                            progress.experience(),
+                            skills
                     );
                 })
                 .toList();

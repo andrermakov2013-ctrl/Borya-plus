@@ -34,6 +34,7 @@ public final class BoryaTabletScreen extends Screen {
     private boolean received;
     private int page = 2;
     private int refreshTicks;
+    private int skillScrollOffset;
 
     public BoryaTabletScreen() {
         super(Component.literal("Планшет Бори"));
@@ -53,10 +54,11 @@ public final class BoryaTabletScreen extends Screen {
         ).bounds(left + 18, top + 218, 82, 20).build());
 
         this.addRenderableWidget(Button.builder(
-                Component.literal(pageLabel((this.page + 1) % 5)),
+                Component.literal(pageLabel((this.page + 1) % 6)),
                 button -> {
-                    this.page = (this.page + 1) % 5;
-                    button.setMessage(Component.literal(pageLabel((this.page + 1) % 5)));
+                    this.page = (this.page + 1) % 6;
+                    this.skillScrollOffset = 0;
+                    button.setMessage(Component.literal(pageLabel((this.page + 1) % 6)));
                 }
         ).bounds(left + 104, top + 218, 78, 20).build());
 
@@ -140,6 +142,8 @@ public final class BoryaTabletScreen extends Screen {
             drawIntegrations(graphics, left, top);
         } else if (this.page == 4) {
             drawCreateProduction(graphics, left, top);
+        } else if (this.page == 5) {
+            drawIntegrationSkills(graphics, left, top);
         } else if (!this.state.present()) {
             graphics.drawCenteredString(
                     this.font,
@@ -300,6 +304,7 @@ public final class BoryaTabletScreen extends Screen {
             case 2 -> "Обзор";
             case 3 -> "Интеграции";
             case 4 -> "Производство";
+            case 5 -> "Навыки";
             default -> "Обзор";
         };
     }
@@ -354,6 +359,89 @@ public final class BoryaTabletScreen extends Screen {
                 0xFFB7B0A3,
                 false
         );
+    }
+
+    private List<IntegrationSkillRow> integrationSkillRows() {
+        return this.state.integrations().stream()
+                .filter(BoryaTabletStatePayload.IntegrationView::seen)
+                .flatMap(integration -> integration.skills().stream().map(skill ->
+                        new IntegrationSkillRow(integration.displayName(), integration.installed(), skill)))
+                .toList();
+    }
+
+    private void drawIntegrationSkills(GuiGraphics graphics, int left, int top) {
+        graphics.drawString(this.font, "ПРОКАЧКА НАВЫКОВ ИНТЕГРАЦИЙ", left + 25, top + 39, 0xFFFFFF, false);
+        graphics.drawString(this.font, "Показываются только уже встреченные системы", left + 25, top + 55, 0xFFB7B0A3, false);
+
+        List<IntegrationSkillRow> rows = integrationSkillRows();
+        if (rows.isEmpty()) {
+            graphics.drawCenteredString(this.font, "Боря пока не знаком с дополнительными системами.",
+                    this.width / 2, top + 112, 0xFFE2D8C8);
+            return;
+        }
+
+        int maxOffset = Math.max(0, rows.size() - 6);
+        this.skillScrollOffset = Mth.clamp(this.skillScrollOffset, 0, maxOffset);
+        int visible = Math.min(6, rows.size() - this.skillScrollOffset);
+        for (int i = 0; i < visible; i++) {
+            IntegrationSkillRow row = rows.get(this.skillScrollOffset + i);
+            BoryaTabletStatePayload.IntegrationSkillView skill = row.skill();
+            int y = top + 72 + i * 21;
+            int titleColor = row.installed() ? 0xFFE2D8C8 : 0xFF9A9388;
+            String title = row.integrationName() + " · " + skill.displayName();
+            while (title.length() > 8 && this.font.width(title) > PANEL_WIDTH - 52) {
+                title = title.substring(0, title.length() - 1);
+            }
+            if (!title.equals(row.integrationName() + " · " + skill.displayName())) title += "…";
+            graphics.drawString(this.font, title, left + 25, y, titleColor, false);
+
+            String progress = skill.level() >= 100
+                    ? "Уровень 100 · максимум"
+                    : "Уровень " + skill.level() + " · опыт " + skill.experience()
+                    + " / " + skill.experienceToNextLevel();
+            graphics.drawString(this.font, progress, left + 25, y + 10, 0xFFB7B0A3, false);
+
+            int barX = left + 25;
+            int barY = y + 18;
+            int barWidth = PANEL_WIDTH - 52;
+            graphics.fill(barX, barY, barX + barWidth, barY + 2, 0xFF282720);
+            float fraction = skill.experienceToNextLevel() <= 0L
+                    ? 1.0F
+                    : Mth.clamp(skill.experience() / (float) skill.experienceToNextLevel(), 0.0F, 1.0F);
+            int filled = Math.round(barWidth * fraction);
+            if (filled > 0) graphics.fill(barX, barY, barX + filled, barY + 2, titleColor);
+        }
+
+        if (rows.size() > 6) {
+            graphics.drawString(this.font,
+                    "Колесо мыши: " + (this.skillScrollOffset + 1) + "–"
+                            + (this.skillScrollOffset + visible) + " из " + rows.size(),
+                    left + 25, top + 205, 0xFFB7B0A3, false);
+        } else {
+            graphics.drawString(this.font,
+                    "Опыт начисляется после подтверждённого действия Бори.",
+                    left + 25, top + 205, 0xFFB7B0A3, false);
+        }
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.page == 5 && this.received && this.state != null) {
+            int maxOffset = Math.max(0, integrationSkillRows().size() - 6);
+            int direction = Double.compare(scrollY, 0.0);
+            if (direction != 0) {
+                this.skillScrollOffset = Mth.clamp(this.skillScrollOffset - direction, 0, maxOffset);
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    private record IntegrationSkillRow(
+            String integrationName,
+            boolean installed,
+            BoryaTabletStatePayload.IntegrationSkillView skill
+    ) {
     }
 
     private void drawCreateProduction(GuiGraphics graphics, int left, int top) {
