@@ -261,6 +261,23 @@ tasks.register('prepareUpstreamMcFriend') {
             .replace(woodAnchor, woodReplacement)
         woodFile.setText(woodSource, 'UTF-8')
 
+        // Restore the original peaceful husbandry and crop-care tasks in the 1.21.1 task scheduler.
+        // They are separate source files in Borya Plus and are registered beside the original Wood task.
+        def tasksFile = new File(upstreamJavaDir.get().asFile,
+            'net/donila/friend/task/Tasks.java')
+        if (!tasksFile.isFile()) {
+            throw new GradleException('Tasks.java was not found in the pinned upstream source.')
+        }
+        def tasksSource = tasksFile.getText('UTF-8')
+        def taskAnchor = '                new Wood(),'
+        def tasksWithPeacefulWork = '''                new Wood(),
+                new Животноводство(),
+                new Земледелие(),'''
+        if (!tasksSource.contains(taskAnchor)) {
+            throw new GradleException('Original task list changed; refusing to leave peaceful work unregistered.')
+        }
+        tasksFile.setText(tasksSource.replace(taskAnchor, tasksWithPeacefulWork), 'UTF-8')
+
         // The resource-finding skill expands Borya's real ore sighting scan.
         def eyesFile = new File(upstreamJavaDir.get().asFile,
             'net/donila/friend/perception/Eyes.java')
