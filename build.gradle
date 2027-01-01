@@ -281,7 +281,7 @@ tasks.register('prepareUpstreamMcFriend') {
         }
         fightSource = fightSource
             .replace('package net.donila.friend.task;\\n',
-                'package net.donila.friend.task;\\n\\nimport dev.boryaplus.data.BoryaWorldData;\\nimport net.minecraft.server.level.ServerLevel;\\n')
+                'package net.donila.friend.task;\\n\\nimport dev.boryaplus.data.BoryaWorldData;\\n')
             .replace(fightAnchor, fightReplacement)
         fightFile.setText(fightSource, 'UTF-8')
 
