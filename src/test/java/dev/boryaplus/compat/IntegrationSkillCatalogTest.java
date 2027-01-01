@@ -2,6 +2,9 @@ package dev.boryaplus.compat;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class IntegrationSkillCatalogTest {
@@ -35,5 +38,30 @@ class IntegrationSkillCatalogTest {
         assertTrue(IntegrationSkillCatalog.contains(IntegrationManager.FARMERS_DELIGHT, "cooking"));
         assertFalse(IntegrationSkillCatalog.contains(IntegrationManager.CREATE, "unknown"));
         assertFalse(IntegrationSkillCatalog.contains("missing_integration", "processing"));
+    }
+
+    @Test
+    void everyIntegrationHasUniqueWellFormedSkillsWithinTabletSyncLimit() {
+        for (IntegrationManager.IntegrationDefinition integration : IntegrationManager.definitions()) {
+            var skills = IntegrationSkillCatalog.skillsFor(integration.id());
+            assertFalse(skills.isEmpty(), integration.id() + " must expose a skill branch");
+            assertTrue(skills.size() <= 8,
+                    integration.id() + " exceeds the tablet payload's per-integration skill limit");
+
+            Set<String> ids = new HashSet<>();
+            for (IntegrationSkillCatalog.SkillDefinition skill : skills) {
+                assertNotNull(skill.id(), integration.id() + " contains a skill without an ID");
+                assertTrue(skill.id().matches("[a-z0-9_]+"),
+                        integration.id() + " has an invalid persisted skill ID: " + skill.id());
+                assertTrue(ids.add(skill.id()),
+                        integration.id() + " contains a duplicate persisted skill ID: " + skill.id());
+                assertNotNull(skill.displayName());
+                assertFalse(skill.displayName().isBlank(),
+                        integration.id() + "/" + skill.id() + " has no display name");
+                assertNotNull(skill.description());
+                assertFalse(skill.description().isBlank(),
+                        integration.id() + "/" + skill.id() + " has no description");
+            }
+        }
     }
 }
