@@ -1743,7 +1743,7 @@ public final class BoryaCommands {
             ), false);
         }
         source.sendSuccess(() -> Component.literal(
-                "Учитываются сумка, содержимое рюкзаков Sophisticated Backpacks внутри сумки Бори и сундуки, найденные системой дома в загруженных чанках. Вложенные рюкзаки и рюкзаки в сундуках пока не учитываются."
+                "Учитываются сумка Бори, вложенные рюкзаки Sophisticated Backpacks и сундуки его дома в загруженных чанках."
         ), false);
         return 1;
     }
