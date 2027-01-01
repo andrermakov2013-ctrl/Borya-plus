@@ -241,8 +241,10 @@ public final class IntegrationSaveData extends SavedData {
 
     public void setSkillProgress(String integrationId, int level, long experience) {
         MutableProgress progress = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
-        int safeLevel = Math.max(0, level);
-        long safeExperience = Math.max(0L, experience);
+        IntegrationSkillProgressRules.Progress normalized =
+                IntegrationSkillProgressRules.normalize(level, experience);
+        int safeLevel = normalized.level();
+        long safeExperience = normalized.experience();
         if (progress.level != safeLevel || progress.experience != safeExperience) {
             progress.level = safeLevel;
             progress.experience = safeExperience;
