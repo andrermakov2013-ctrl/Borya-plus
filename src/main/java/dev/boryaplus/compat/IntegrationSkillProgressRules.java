@@ -13,16 +13,27 @@ public final class IntegrationSkillProgressRules {
         return level >= MAX_LEVEL ? 0L : BASE_EXPERIENCE * (level + 1L);
     }
 
+    public static Progress normalize(int currentLevel, long currentExperience) {
+        int level = Math.max(0, Math.min(MAX_LEVEL, currentLevel));
+        if (level >= MAX_LEVEL) {
+            return new Progress(level, 0L, 0);
+        }
+        long required = experienceToNextLevel(level);
+        long experience = Math.max(0L, Math.min(required - 1L, currentExperience));
+        return new Progress(level, experience, 0);
+    }
+
     public static Progress award(int currentLevel, long currentExperience, int amount) {
         int level = Math.max(0, Math.min(MAX_LEVEL, currentLevel));
         if (level >= MAX_LEVEL) {
             return new Progress(level, 0L, 0);
         }
 
-        long required = experienceToNextLevel(level);
-        long experience = Math.max(0L, Math.min(required - 1L, currentExperience));
+        Progress normalized = normalize(level, currentExperience);
+        level = normalized.level();
+        long experience = normalized.experience();
         if (amount <= 0) {
-            return new Progress(level, experience, 0);
+            return normalized;
         }
         long remaining = amount;
         int gainedLevels = 0;
