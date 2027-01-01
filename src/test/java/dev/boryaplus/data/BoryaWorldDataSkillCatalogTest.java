@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class BoryaWorldDataSkillCatalogTest {
     @Test
-    void includesProgressionForOriginalCombatAndWoodcuttingActivities() {
+    void includesWoodcuttingProgression() {
         assertTrue(BoryaWorldData.skillIds().contains("woodcutting"));
         assertEquals("Рубка деревьев", BoryaWorldData.skillDisplayName("woodcutting"));
     }
