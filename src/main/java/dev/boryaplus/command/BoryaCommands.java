@@ -747,7 +747,7 @@ public final class BoryaCommands {
             return 0;
         }
         var definition = IntegrationManager.find(integrationId).orElse(null);
-        if (definition == null || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+        if (definition == null || !dev.boryaplus.compat.IntegrationSkillCatalog.contains(integrationId, skillId)) {
             source.sendFailure(Component.literal("Неизвестная интеграция или навык: " + integrationId + "/" + skillId));
             return 0;
         }
@@ -783,7 +783,7 @@ public final class BoryaCommands {
             return 0;
         }
         var current = IntegrationManager.getSkillProgress(source.getServer(), integrationId, skillId);
-        int targetLevel = Math.min(IntegrationSkillProgressRules.MAX_LEVEL, current.level() + levels);
+        int targetLevel = Math.min(dev.boryaplus.compat.IntegrationSkillProgressRules.MAX_LEVEL, current.level() + levels);
         var progress = IntegrationManager.setBranchSkillLevel(
                 source.getServer(), integrationId, skillId, targetLevel);
         source.sendSuccess(() -> Component.literal("Уровень навыка "
