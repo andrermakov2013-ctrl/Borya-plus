@@ -182,6 +182,8 @@ public final class Рыбалка implements Task {
             collected = true;
         }
         if (collected) {
+            // Match vanilla fishing: a successful retrieval wears the rod by one point.
+            who.getMainHandItem().hurtAndBreak(1, who, EquipmentSlot.MAINHAND);
             this.catches++;
         }
     }
