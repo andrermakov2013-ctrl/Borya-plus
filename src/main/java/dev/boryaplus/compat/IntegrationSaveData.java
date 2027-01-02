@@ -178,6 +178,23 @@ public final class IntegrationSaveData extends SavedData {
                 IntegrationSkillCatalog.experienceToNextLevel(skill.level));
     }
 
+    /** Sets one integration branch skill to an exact level and clears partial XP. */
+    public SkillProgress setBranchSkillLevel(String integrationId, String skillId, int level) {
+        if (!IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            return getSkillProgress(integrationId, skillId);
+        }
+        MutableProgress branch = integrations.computeIfAbsent(integrationId, ignored -> new MutableProgress());
+        MutableSkillProgress skill = branch.skills.computeIfAbsent(skillId, ignored -> new MutableSkillProgress());
+        int safeLevel = Math.max(0, Math.min(IntegrationSkillProgressRules.MAX_LEVEL, level));
+        if (skill.level != safeLevel || skill.experience != 0L) {
+            skill.level = safeLevel;
+            skill.experience = 0L;
+            setDirty();
+        }
+        return new SkillProgress(skill.level, skill.experience,
+                IntegrationSkillCatalog.experienceToNextLevel(skill.level));
+    }
+
     public SkillProgress awardSkillExperience(String integrationId, String skillId, int amount) {
         if (amount <= 0 || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
             return getSkillProgress(integrationId, skillId);
