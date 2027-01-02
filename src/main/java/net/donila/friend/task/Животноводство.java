@@ -53,7 +53,7 @@ public final class Животноводство implements Task {
             Animal[] pair = player == null ? null
                     : findPair(level, player.getBoundingBox().inflate(8.0));
             if (pair != null) {
-                this.approach = findApproach(level, pair[0].blockPosition(), who.blockPosition());
+                this.approach = findApproach(level, pair, who.blockPosition());
             }
         }
         if (this.approach != null) who.sendTo(this.approach);
