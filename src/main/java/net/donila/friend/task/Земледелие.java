@@ -2,6 +2,7 @@ package net.donila.friend.task;
 
 import net.donila.friend.entity.BoryaEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
@@ -12,12 +13,15 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
-/** Borya harvests mature vanilla crops and replants supported crops from his bag. */
+/** Borya walks to a vanilla crop plot before harvesting or planting it. */
 public final class Земледелие implements Task {
     private int startedAt;
     private int completedActions;
     private long nextActionAt;
+    private BlockPos cropTarget;
+    private BlockPos approach;
 
     @Override
     public String name() {
@@ -32,44 +36,53 @@ public final class Земледелие implements Task {
     @Override
     public boolean claims(BoryaEntity who) {
         if (!(who.level() instanceof ServerLevel level) || who.isSleeping()
-                || level.getGameTime() < this.nextActionAt) {
-            return false;
-        }
+                || level.getGameTime() < this.nextActionAt) return false;
         Player player = level.getNearestPlayer(who, 12.0);
-        return player != null && !player.isSpectator()
-                && findTarget(level, player, who.bag()) != null;
+        if (player == null || player.isSpectator()) return false;
+        BlockPos target = findTarget(level, player, who.bag());
+        return target != null && findApproach(level, target, who.blockPosition()) != null;
     }
 
     @Override
     public void begin(BoryaEntity who) {
         this.startedAt = who.tickCount;
         this.completedActions = 0;
+        this.cropTarget = null;
+        this.approach = null;
+        if (who.level() instanceof ServerLevel level) {
+            Player player = level.getNearestPlayer(who, 12.0);
+            if (player != null && !player.isSpectator()) {
+                this.cropTarget = findTarget(level, player, who.bag());
+                if (this.cropTarget != null) {
+                    this.approach = findApproach(level, this.cropTarget, who.blockPosition());
+                }
+            }
+        }
+        if (this.approach != null) who.sendTo(this.approach);
     }
 
     @Override
     public void tick(BoryaEntity who) {
-        if (!(who.level() instanceof ServerLevel level) || who.tickCount % 20 != 0) {
-            return;
-        }
-        Player player = level.getNearestPlayer(who, 12.0);
-        if (player == null || player.isSpectator()) {
+        if (!(who.level() instanceof ServerLevel level) || who.tickCount % 10 != 0
+                || this.cropTarget == null || this.approach == null) return;
+
+        Vec3 destination = Vec3.atBottomCenterOf(this.approach);
+        if (who.distanceToSqr(destination) > 2.25) {
+            if (who.цельХода() == null || !who.цельХода().closerThan(this.approach, 2)) {
+                who.sendTo(this.approach);
+            }
             return;
         }
 
-        BlockPos target = findTarget(level, player, who.bag());
-        if (target == null) {
-            return;
-        }
-
-        BlockState state = level.getBlockState(target);
+        who.stop();
+        BlockState state = level.getBlockState(this.cropTarget);
         if (state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state)) {
-            if (level.destroyBlock(target, true, who)) {
+            if (level.destroyBlock(this.cropTarget, true, who)) {
                 Item seed = seedForCrop(state.getBlock());
                 int slot = seed == null ? -1 : findItemSlot(who.bag(), seed);
-                if (slot >= 0 && level.getBlockState(target).isAir()
-                        && level.getBlockState(target.below()).is(Blocks.FARMLAND)) {
-                    BlockState replanted = crop.getStateForAge(0);
-                    if (level.setBlock(target, replanted, 3)) {
+                if (slot >= 0 && level.getBlockState(this.cropTarget).isAir()
+                        && level.getBlockState(this.cropTarget.below()).is(Blocks.FARMLAND)) {
+                    if (level.setBlock(this.cropTarget, crop.getStateForAge(0), 3)) {
                         who.bag().removeItem(slot, 1);
                     }
                 }
@@ -79,12 +92,11 @@ public final class Земледелие implements Task {
             return;
         }
 
-        if (state.isAir() && level.getBlockState(target.below()).is(Blocks.FARMLAND)) {
+        if (state.isAir() && level.getBlockState(this.cropTarget.below()).is(Blocks.FARMLAND)) {
             int slot = findAnySeedSlot(who.bag());
             if (slot >= 0) {
-                ItemStack seedStack = who.bag().getItem(slot);
-                CropBlock crop = cropForSeed(seedStack.getItem());
-                if (crop != null && level.setBlock(target, crop.getStateForAge(0), 3)) {
+                CropBlock crop = cropForSeed(who.bag().getItem(slot).getItem());
+                if (crop != null && level.setBlock(this.cropTarget, crop.getStateForAge(0), 3)) {
                     who.bag().removeItem(slot, 1);
                     this.completedActions++;
                     this.nextActionAt = level.getGameTime() + 80L;
@@ -96,15 +108,11 @@ public final class Земледелие implements Task {
     private static BlockPos findTarget(ServerLevel level, Player player, Container bag) {
         BlockPos origin = player.blockPosition();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-
-        // Harvest ripe crops first; only then use spare seeds on empty farmland.
         for (int dx = -6; dx <= 6; dx++) {
             for (int dz = -6; dz <= 6; dz++) {
                 for (int dy = -3; dy <= 1; dy++) {
                     cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
-                    if (!level.getBlockState(cursor).is(Blocks.FARMLAND)) {
-                        continue;
-                    }
+                    if (!level.getBlockState(cursor).is(Blocks.FARMLAND)) continue;
                     BlockPos cropPos = cursor.above();
                     BlockState cropState = level.getBlockState(cropPos);
                     if (cropState.getBlock() instanceof CropBlock crop && crop.isMaxAge(cropState)) {
@@ -114,9 +122,7 @@ public final class Земледелие implements Task {
             }
         }
 
-        if (findAnySeedSlot(bag) < 0) {
-            return null;
-        }
+        if (findAnySeedSlot(bag) < 0) return null;
         for (int dx = -6; dx <= 6; dx++) {
             for (int dz = -6; dz <= 6; dz++) {
                 for (int dy = -3; dy <= 1; dy++) {
@@ -131,20 +137,36 @@ public final class Земледелие implements Task {
         return null;
     }
 
+    private static BlockPos findApproach(ServerLevel level, BlockPos crop, BlockPos origin) {
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos candidate = crop.relative(direction);
+            BlockPos floor = candidate.below();
+            if (!level.getBlockState(candidate).isAir()
+                    || !level.getBlockState(candidate.above()).isAir()
+                    || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) {
+                continue;
+            }
+            double distance = origin.distSqr(candidate);
+            if (distance < bestDistance) {
+                best = candidate.immutable();
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
     private static int findAnySeedSlot(Container bag) {
         for (int slot = 0; slot < bag.getContainerSize(); slot++) {
-            if (cropForSeed(bag.getItem(slot).getItem()) != null) {
-                return slot;
-            }
+            if (cropForSeed(bag.getItem(slot).getItem()) != null) return slot;
         }
         return -1;
     }
 
     private static int findItemSlot(Container bag, Item item) {
         for (int slot = 0; slot < bag.getContainerSize(); slot++) {
-            if (bag.getItem(slot).is(item)) {
-                return slot;
-            }
+            if (bag.getItem(slot).is(item)) return slot;
         }
         return -1;
     }
@@ -174,6 +196,12 @@ public final class Земледелие implements Task {
 
     @Override
     public void end(BoryaEntity who) {
+        if (this.approach != null && who.цельХода() != null
+                && who.цельХода().closerThan(this.approach, 2)) {
+            who.stop();
+        }
+        this.cropTarget = null;
+        this.approach = null;
     }
 
     @Override
