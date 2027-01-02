@@ -233,9 +233,16 @@ public final class Рыбалка implements Task {
                     }
                     for (Direction side : Direction.Plane.HORIZONTAL) {
                         BlockPos stand = waterPos.relative(side);
+                        BlockPos head = stand.above();
                         BlockPos floor = stand.below();
+                        // The water block may be loaded while the shoreline
+                        // position lies across an unloaded chunk boundary.
+                        if (!level.hasChunkAt(stand) || !level.hasChunkAt(head)
+                                || !level.hasChunkAt(floor)) {
+                            continue;
+                        }
                         if (!level.getBlockState(stand).isAir()
-                                || !level.getBlockState(stand.above()).isAir()
+                                || !level.getBlockState(head).isAir()
                                 || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) {
                             continue;
                         }
