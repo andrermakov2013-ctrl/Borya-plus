@@ -204,6 +204,35 @@ public final class BoryaCommands {
                 .then(Commands.literal("integrations")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showIntegrations(context.getSource())))
+                .then(Commands.literal("integration")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.argument("integration", StringArgumentType.word())
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                        IntegrationManager.definitions().stream()
+                                                .map(IntegrationManager.IntegrationDefinition::id).toList(), builder))
+                                .then(Commands.literal("skill")
+                                        .then(Commands.argument("skill", StringArgumentType.word())
+                                                .suggests((context, builder) -> {
+                                                    String integrationId = StringArgumentType.getString(context, "integration");
+                                                    return SharedSuggestionProvider.suggest(
+                                                            dev.boryaplus.compat.IntegrationSkillCatalog.skillsFor(integrationId)
+                                                                    .stream().map(dev.boryaplus.compat.IntegrationSkillCatalog.SkillDefinition::id).toList(),
+                                                            builder);
+                                                })
+                                                .then(Commands.literal("set")
+                                                        .then(Commands.argument("level", IntegerArgumentType.integer(0, 100))
+                                                                .executes(context -> setIntegrationSkillLevel(
+                                                                        context.getSource(),
+                                                                        StringArgumentType.getString(context, "integration"),
+                                                                        StringArgumentType.getString(context, "skill"),
+                                                                        IntegerArgumentType.getInteger(context, "level")))))
+                                                .then(Commands.literal("add")
+                                                        .then(Commands.argument("levels", IntegerArgumentType.integer(1, 100))
+                                                                .executes(context -> addIntegrationSkillLevels(
+                                                                        context.getSource(),
+                                                                        StringArgumentType.getString(context, "integration"),
+                                                                        StringArgumentType.getString(context, "skill"),
+                                                                        IntegerArgumentType.getInteger(context, "levels")))))))))
                 .then(Commands.literal("production")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showCreateProduction(context.getSource())))
