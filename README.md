@@ -6,7 +6,7 @@
 
 **Borya Plus — самостоятельный мод для Minecraft 1.21.1 на NeoForge.**
 
-Borya Plus развивается как единый мод с оригинальным Борей внутри. Отдельная установка McFriend не потребуется. Главная задача — сохранить персонажа, его характер, модель, анимации, мимику, диалоги и существующие игровые системы, дополнив их новыми возможностями.
+Borya Plus развивается как единый мод с оригинальным Борей внутри. Отдельная установка McFriend не потребуется. Главная задача — сохранить персонажа, его характер, модель, анимации, мимику, диалоги и существующие игровые системы, дополнив их новыми возможностями. Сводное ТЗ и фактическая готовность каждой функции ведутся в [матрице ТЗ и готовности](docs/ТЗ_И_ГОТОВНОСТЬ.md).
 
 ### Базовый мод и дополнительные интеграции
 
@@ -49,7 +49,7 @@ Borya Plus будет хранить в собственных данных ми
 - Java: 21
 - ModDevGradle: 2.0.78
 - Mod ID: boryaplus
-- Версия проекта: 0.1.96 (Build 96)
+- Версия проекта: 0.1.100 (Build 100)
 
 #### Сборка
 
@@ -85,7 +85,7 @@ Borya Plus основан на оригинальном моде **«Боря» 
 
 **Borya Plus is a standalone Minecraft 1.21.1 mod for NeoForge.**
 
-Borya Plus is developed as a single mod that includes the original Borya character. A separate McFriend installation is not required. The main goal is to preserve the character, personality, model, animations, facial expressions, dialogue, and existing gameplay systems while expanding them with new features.
+Borya Plus is developed as a single mod that includes the original Borya character. A separate McFriend installation is not required. The main goal is to preserve the character, personality, model, animations, facial expressions, dialogue, and existing gameplay systems while expanding them with new features. The consolidated requirements and implementation status are tracked in the [requirements and implementation matrix](docs/ТЗ_И_ГОТОВНОСТЬ.md).
 
 ### Base mod and optional integrations
 
@@ -128,7 +128,7 @@ New branches are intended to be integrated into the original circular skill menu
 - Java: 21
 - ModDevGradle: 2.0.78
 - Mod ID: boryaplus
-- Project version: 0.1.96 (Build 96)
+- Project version: 0.1.100 (Build 100)
 
 #### Building
 
