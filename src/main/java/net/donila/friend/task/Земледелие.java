@@ -75,6 +75,16 @@ public final class Земледелие implements Task {
         }
 
         who.stop();
+        Player player = level.getNearestPlayer(who, 12.0);
+        // Re-check permissions at the moment of mutation. Claims or the
+        // nearby player may have changed while Borya was walking here.
+        if (player == null || player.isSpectator()
+                || !player.mayInteract(level, this.cropTarget)
+                || !player.mayInteract(level, this.cropTarget.below())) {
+            this.cropTarget = null;
+            this.approach = null;
+            return;
+        }
         BlockState state = level.getBlockState(this.cropTarget);
         if (state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state)) {
             if (level.destroyBlock(this.cropTarget, true, who)) {
@@ -112,8 +122,10 @@ public final class Земледелие implements Task {
             for (int dz = -6; dz <= 6; dz++) {
                 for (int dy = -3; dy <= 1; dy++) {
                     cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
-                    if (!level.getBlockState(cursor).is(Blocks.FARMLAND)) continue;
+                    if (!level.isLoaded(cursor) || !level.getBlockState(cursor).is(Blocks.FARMLAND)) continue;
                     BlockPos cropPos = cursor.above();
+                    if (!level.isLoaded(cropPos) || !player.mayInteract(level, cursor)
+                            || !player.mayInteract(level, cropPos)) continue;
                     BlockState cropState = level.getBlockState(cropPos);
                     if (cropState.getBlock() instanceof CropBlock crop && crop.isMaxAge(cropState)) {
                         return cropPos.immutable();
@@ -127,9 +139,13 @@ public final class Земледелие implements Task {
             for (int dz = -6; dz <= 6; dz++) {
                 for (int dy = -3; dy <= 1; dy++) {
                     cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
-                    if (level.getBlockState(cursor).is(Blocks.FARMLAND)
-                            && level.getBlockState(cursor.above()).isAir()) {
-                        return cursor.above().immutable();
+                    BlockPos cropPos = cursor.above();
+                    if (level.isLoaded(cursor) && level.isLoaded(cropPos)
+                            && level.getBlockState(cursor).is(Blocks.FARMLAND)
+                            && level.getBlockState(cropPos).isAir()
+                            && player.mayInteract(level, cursor)
+                            && player.mayInteract(level, cropPos)) {
+                        return cropPos.immutable();
                     }
                 }
             }
