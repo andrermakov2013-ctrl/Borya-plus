@@ -2,18 +2,23 @@ package net.donila.friend.task;
 
 import java.util.List;
 import net.donila.friend.entity.BoryaEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
-/** Borya helps breed a compatible pair near the player using food from his bag. */
+/** Borya walks to a compatible pair before feeding them from his bag. */
 public final class Животноводство implements Task {
     private long nextActionAt;
     private int startedAt;
     private boolean completed;
+    private BlockPos approach;
 
     @Override
     public String name() {
@@ -32,82 +37,122 @@ public final class Животноводство implements Task {
             return false;
         }
         Player player = level.getNearestPlayer(who, 12.0);
-        if (player == null || player.isSpectator()) {
-            return false;
-        }
-        Animal[] pair = findPair(level, player);
-        return pair != null && findFoodSlot(who.bag(), pair) >= 0;
+        if (player == null || player.isSpectator()) return false;
+        Animal[] pair = findPair(level, player.getBoundingBox().inflate(8.0));
+        return pair != null && findFoodSlot(who.bag(), pair) >= 0
+                && findApproach(level, pair[0].blockPosition(), who.blockPosition()) != null;
     }
 
     @Override
     public void begin(BoryaEntity who) {
         this.startedAt = who.tickCount;
         this.completed = false;
+        this.approach = null;
+        if (who.level() instanceof ServerLevel level) {
+            Player player = level.getNearestPlayer(who, 12.0);
+            Animal[] pair = player == null ? null
+                    : findPair(level, player.getBoundingBox().inflate(8.0));
+            if (pair != null) {
+                this.approach = findApproach(level, pair[0].blockPosition(), who.blockPosition());
+            }
+        }
+        if (this.approach != null) who.sendTo(this.approach);
     }
 
     @Override
     public void tick(BoryaEntity who) {
         if (this.completed || !(who.level() instanceof ServerLevel level)
-                || who.tickCount % 20 != 0) {
-            return;
-        }
+                || who.tickCount % 10 != 0) return;
+
         Player player = level.getNearestPlayer(who, 12.0);
-        if (player == null || player.isSpectator()) {
+        if (player == null || player.isSpectator()) return;
+
+        if (this.approach == null) {
+            Animal[] nearby = findPair(level, player.getBoundingBox().inflate(8.0));
+            if (nearby == null) return;
+            this.approach = findApproach(level, nearby[0].blockPosition(), who.blockPosition());
+            if (this.approach == null) return;
+        }
+
+        Vec3 destination = Vec3.atBottomCenterOf(this.approach);
+        if (who.distanceToSqr(destination) > 2.25) {
+            if (who.цельХода() == null || !who.цельХода().closerThan(this.approach, 2)) {
+                who.sendTo(this.approach);
+            }
             return;
         }
 
-        Animal[] pair = findPair(level, player);
+        who.stop();
+        Animal[] pair = findPair(level, who.getBoundingBox().inflate(3.5));
         if (pair == null) {
-            return;
-        }
-        Container bag = who.bag();
-        int slot = findFoodSlot(bag, pair);
-        if (slot < 0) {
+            // The animals may have wandered while Borya was approaching.
+            this.approach = null;
             return;
         }
 
-        ItemStack food = bag.getItem(slot);
+        int slot = findFoodSlot(who.bag(), pair);
+        if (slot < 0) return;
+        ItemStack food = who.bag().getItem(slot);
         if (food.isEmpty() || !pair[0].isFood(food) || !pair[1].isFood(food)
-                || !pair[0].canMate(pair[1])) {
-            return;
-        }
+                || !pair[0].canMate(pair[1])) return;
 
-        bag.removeItem(slot, 1);
+        who.bag().removeItem(slot, 1);
         pair[0].setInLove(player);
         pair[1].setInLove(player);
         this.completed = true;
         this.nextActionAt = level.getGameTime() + 200L;
     }
 
-    private static Animal[] findPair(ServerLevel level, Player player) {
+    private static Animal[] findPair(ServerLevel level, AABB area) {
         List<Animal> animals = level.getEntitiesOfClass(
-                Animal.class,
-                player.getBoundingBox().inflate(8.0),
+                Animal.class, area,
                 animal -> animal.isAlive() && !animal.isBaby() && animal.canFallInLove());
         for (int i = 0; i < animals.size(); i++) {
             Animal first = animals.get(i);
             for (int j = i + 1; j < animals.size(); j++) {
                 Animal second = animals.get(j);
-                if (first.canMate(second)) {
-                    return new Animal[]{first, second};
-                }
+                if (first.canMate(second)) return new Animal[]{first, second};
             }
         }
         return null;
     }
 
+    private static BlockPos findApproach(ServerLevel level, BlockPos animal,
+                                         BlockPos origin) {
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos candidate = animal.relative(direction);
+            BlockPos floor = candidate.below();
+            BlockState feet = level.getBlockState(candidate);
+            if (!level.getBlockState(candidate.above()).isAir() || !feet.isAir()
+                    || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) {
+                continue;
+            }
+            double distance = origin.distSqr(candidate);
+            if (distance < bestDistance) {
+                best = candidate.immutable();
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
     private static int findFoodSlot(Container bag, Animal[] pair) {
         for (int slot = 0; slot < bag.getContainerSize(); slot++) {
             ItemStack stack = bag.getItem(slot);
-            if (!stack.isEmpty() && pair[0].isFood(stack) && pair[1].isFood(stack)) {
-                return slot;
-            }
+            if (!stack.isEmpty() && pair[0].isFood(stack) && pair[1].isFood(stack)) return slot;
         }
         return -1;
     }
 
     @Override
     public void end(BoryaEntity who) {
+        if (this.approach != null && who.цельХода() != null
+                && who.цельХода().closerThan(this.approach, 2)) {
+            who.stop();
+        }
+        this.approach = null;
     }
 
     @Override
