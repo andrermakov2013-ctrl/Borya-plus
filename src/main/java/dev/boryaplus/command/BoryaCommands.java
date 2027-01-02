@@ -53,6 +53,27 @@ public final class BoryaCommands {
                                 .then(Commands.literal("set")
                                         .then(Commands.argument("level", IntegerArgumentType.integer(1, 100))
                                                 .executes(context -> setSkill(context.getSource(), StringArgumentType.getString(context, "skill"), IntegerArgumentType.getInteger(context, "level")))))))
+                .then(Commands.literal("3")
+                        .requires(BoryaCommands::isPlayer)
+                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1000))
+                                .executes(context -> addBoryaTreePoints(
+                                        context.getSource(),
+                                        IntegerArgumentType.getInteger(context, "amount")
+                                )))
+                        .then(Commands.literal("mining")
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1000))
+                                                .executes(context -> addBoryaBranchPoints(
+                                                        context.getSource(), "mining",
+                                                        IntegerArgumentType.getInteger(context, "amount")
+                                                )))))
+                        .then(Commands.literal("combat")
+                                .then(Commands.literal("add")
+                                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1000))
+                                                .executes(context -> addBoryaBranchPoints(
+                                                        context.getSource(), "combat",
+                                                        IntegerArgumentType.getInteger(context, "amount")
+                                                ))))))
                 .then(Commands.literal("tree")
                         .requires(BoryaCommands::isPlayer)
                         .executes(context -> showBoryaTree(context.getSource()))
@@ -297,6 +318,25 @@ public final class BoryaCommands {
                 "Боре добавлено очков главного дерева: " + gained + ". Свободно очков: " + after + ". Открой дерево клавишей K."
         ), false);
         return gained;
+    }
+
+    private static int addBoryaBranchPoints(CommandSourceStack source, String branch, int amount) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData data = BoryaWorldData.get(source.getServer());
+        if (!data.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Выдавать очки веток навыков может только владелец мира."));
+            return 0;
+        }
+        net.donila.friend.skills.BoryaProgress.боряЕсть(source.getLevel());
+        int after = "mining".equals(branch)
+                ? net.donila.friend.skills.BoryaProgress.добавитьОчкиШахты(amount)
+                : net.donila.friend.skills.BoryaProgress.добавитьОчкиБоя(amount);
+        String label = "mining".equals(branch) ? "шахтёрского дела" : "боевого дела";
+        source.sendSuccess(() -> Component.literal(
+                "Боре добавлено очков " + label + ": " + amount + ". Всего свободно: " + after + "."
+        ), false);
+        return amount;
     }
 
     private static int showBoryaLevel(CommandSourceStack source) {

@@ -286,6 +286,24 @@ tasks.register('prepareUpstreamMcFriend') {
         данные.прожито = нужно(былоЗаработано + количество) + Math.max(0L, остатокПрогресса);
         данные.изменено();
         return очки();
+    }
+
+    public static synchronized int добавитьОчкиШахты(int количество) {
+        WorldSkills данные = WorldSkills.get();
+        if (количество > 0) {
+            данные.очкиШахты = Math.max(0, данные.очкиШахты + количество);
+            данные.изменено();
+        }
+        return данные.очкиШахты;
+    }
+
+    public static synchronized int добавитьОчкиБоя(int количество) {
+        WorldSkills данные = WorldSkills.get();
+        if (количество > 0) {
+            данные.очкиБоя = Math.max(0, данные.очкиБоя + количество);
+            данные.изменено();
+        }
+        return данные.очкиБоя;
     }'''
         if (!boryaProgressSource.contains(boryaPointsAnchor)) {
             throw new GradleException('BoryaProgress points method changed upstream; refusing to patch the wrong progression system.')
