@@ -423,10 +423,10 @@ public final class BoryaNetwork {
         summary.totalSlots += snapshot.inventorySlots();
         summary.upgrades += snapshot.upgrades().size();
         for (ItemStack content : snapshot.contents()) {
+            if (content.isEmpty()) continue;
+            summary.usedSlots++;
             if (isSophisticatedBackpackItem(content)) {
                 inspectBackpackTree(content, visited, summary, depth + 1);
-            } else if (!content.isEmpty()) {
-                summary.usedSlots++;
             }
         }
     }
