@@ -40,7 +40,7 @@ public final class Животноводство implements Task {
         if (player == null || player.isSpectator()) return false;
         Animal[] pair = findPair(level, player.getBoundingBox().inflate(8.0));
         return pair != null && findFoodSlot(who.bag(), pair) >= 0
-                && findApproach(level, pair[0].blockPosition(), who.blockPosition()) != null;
+                && findApproach(level, pair, who.blockPosition()) != null;
     }
 
     @Override
@@ -70,7 +70,7 @@ public final class Животноводство implements Task {
         if (this.approach == null) {
             Animal[] nearby = findPair(level, player.getBoundingBox().inflate(8.0));
             if (nearby == null) return;
-            this.approach = findApproach(level, nearby[0].blockPosition(), who.blockPosition());
+            this.approach = findApproach(level, nearby, who.blockPosition());
             if (this.approach == null) return;
         }
 
@@ -117,22 +117,33 @@ public final class Животноводство implements Task {
         return null;
     }
 
-    private static BlockPos findApproach(ServerLevel level, BlockPos animal,
+    private static BlockPos findApproach(ServerLevel level, Animal[] pair,
                                          BlockPos origin) {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (Direction direction : Direction.Plane.HORIZONTAL) {
-            BlockPos candidate = animal.relative(direction);
-            BlockPos floor = candidate.below();
-            BlockState feet = level.getBlockState(candidate);
-            if (!level.getBlockState(candidate.above()).isAir() || !feet.isAir()
-                    || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) {
-                continue;
-            }
-            double distance = origin.distSqr(candidate);
-            if (distance < bestDistance) {
-                best = candidate.immutable();
-                bestDistance = distance;
+        // Search beside either animal, but only accept a standing point from
+        // which both animals are close enough to be fed in the same visit.
+        for (Animal animal : pair) {
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                BlockPos candidate = animal.blockPosition().relative(direction);
+                BlockPos floor = candidate.below();
+                BlockState feet = level.getBlockState(candidate);
+                if (!level.getBlockState(candidate.above()).isAir() || !feet.isAir()
+                        || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) {
+                    continue;
+                }
+
+                Vec3 standingPoint = Vec3.atBottomCenterOf(candidate);
+                if (pair[0].distanceToSqr(standingPoint) > 12.25
+                        || pair[1].distanceToSqr(standingPoint) > 12.25) {
+                    continue;
+                }
+
+                double distance = origin.distSqr(candidate);
+                if (distance < bestDistance) {
+                    best = candidate.immutable();
+                    bestDistance = distance;
+                }
             }
         }
         return best;
