@@ -7,6 +7,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.boryaplus.data.BoryaWorldData;
 import dev.boryaplus.compat.IntegrationManager;
+import dev.boryaplus.compat.IntegrationSkillCatalog;
 import dev.boryaplus.compat.CreateRecipeCatalog;
 import dev.boryaplus.compat.CreateCrafterRecipeMatcher;
 import dev.boryaplus.resource.ResourceMonitor;
