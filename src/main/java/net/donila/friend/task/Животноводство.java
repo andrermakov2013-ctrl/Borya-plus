@@ -130,9 +130,17 @@ public final class Животноводство implements Task {
         for (Animal animal : pair) {
             for (Direction direction : Direction.Plane.HORIZONTAL) {
                 BlockPos candidate = animal.blockPosition().relative(direction);
+                BlockPos head = candidate.above();
                 BlockPos floor = candidate.below();
+                // Do not inspect adjacent positions in unloaded chunks. An
+                // animal can stand at a chunk edge while its safe approach
+                // point belongs to a chunk that has not been loaded.
+                if (!level.hasChunkAt(candidate) || !level.hasChunkAt(head)
+                        || !level.hasChunkAt(floor)) {
+                    continue;
+                }
                 BlockState feet = level.getBlockState(candidate);
-                if (!level.getBlockState(candidate.above()).isAir() || !feet.isAir()
+                if (!level.getBlockState(head).isAir() || !feet.isAir()
                         || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) {
                     continue;
                 }
