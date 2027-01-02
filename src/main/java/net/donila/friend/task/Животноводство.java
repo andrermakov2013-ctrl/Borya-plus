@@ -39,7 +39,7 @@ public final class Животноводство implements Task {
         Player player = level.getNearestPlayer(who, 12.0);
         if (player == null || player.isSpectator()) return false;
         Animal[] pair = findPair(level, player.getBoundingBox().inflate(8.0));
-        return pair != null && findFoodSlot(who.bag(), pair) >= 0
+        return pair != null && findFoodSlots(who.bag(), pair) != null
                 && findApproach(level, pair, who.blockPosition()) != null;
     }
 
@@ -90,13 +90,17 @@ public final class Животноводство implements Task {
             return;
         }
 
-        int slot = findFoodSlot(who.bag(), pair);
-        if (slot < 0) return;
-        ItemStack food = who.bag().getItem(slot);
-        if (food.isEmpty() || !pair[0].isFood(food) || !pair[1].isFood(food)
-                || !pair[0].canMate(pair[1])) return;
+        FoodSlots foodSlots = findFoodSlots(who.bag(), pair);
+        if (foodSlots == null || !pair[0].canMate(pair[1])) return;
 
-        who.bag().removeItem(slot, 1);
+        // Breeding requires one food item for each animal. The two items
+        // may be in one stack or split across two stacks in Borya's bag.
+        if (foodSlots.first() == foodSlots.second()) {
+            who.bag().removeItem(foodSlots.first(), 2);
+        } else {
+            who.bag().removeItem(foodSlots.first(), 1);
+            who.bag().removeItem(foodSlots.second(), 1);
+        }
         pair[0].setInLove(player);
         pair[1].setInLove(player);
         this.completed = true;
@@ -149,12 +153,24 @@ public final class Животноводство implements Task {
         return best;
     }
 
-    private static int findFoodSlot(Container bag, Animal[] pair) {
-        for (int slot = 0; slot < bag.getContainerSize(); slot++) {
-            ItemStack stack = bag.getItem(slot);
-            if (!stack.isEmpty() && pair[0].isFood(stack) && pair[1].isFood(stack)) return slot;
+    private static FoodSlots findFoodSlots(Container bag, Animal[] pair) {
+        for (int first = 0; first < bag.getContainerSize(); first++) {
+            ItemStack stack = bag.getItem(first);
+            if (stack.isEmpty() || !pair[0].isFood(stack) || !pair[1].isFood(stack)) continue;
+            if (stack.getCount() >= 2) return new FoodSlots(first, first);
+
+            for (int second = first + 1; second < bag.getContainerSize(); second++) {
+                ItemStack other = bag.getItem(second);
+                if (!other.isEmpty() && other.is(stack.getItem())
+                        && pair[0].isFood(other) && pair[1].isFood(other)) {
+                    return new FoodSlots(first, second);
+                }
+            }
         }
-        return -1;
+        return null;
+    }
+
+    private record FoodSlots(int first, int second) {
     }
 
     @Override
