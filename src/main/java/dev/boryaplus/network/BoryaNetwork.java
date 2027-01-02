@@ -332,11 +332,13 @@ public final class BoryaNetwork {
             }
         }
 
-        List<String> materialRows = itemCounts.entrySet().stream()
+        List<String> materialRows = new ArrayList<>();
+        materialRows.addAll(summarizeCarriedBackpacks(bag));
+        itemCounts.entrySet().stream()
                 .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder()))
-                .limit(8)
+                .limit(Math.max(0, 8 - materialRows.size()))
                 .map(entry -> entry.getKey() + " ×" + entry.getValue())
-                .toList();
+                .forEach(materialRows::add);
 
         Map<String, Integer> supplyCounts = ResourceMonitor.countAvailableResources(borya);
         List<BoryaTabletStatePayload.SupplyView> supplyRows = ResourceMonitor.CATEGORIES.stream()
@@ -388,6 +390,60 @@ public final class BoryaNetwork {
                 createPlanRows
         );
         PacketDistributor.sendToPlayer(player, snapshot);
+    }
+
+    private static List<String> summarizeCarriedBackpacks(Container bag) {
+        if (bag == null || !dev.boryaplus.compat.ModCompat.isLoaded(
+                dev.boryaplus.compat.ModCompat.SOPHISTICATED_BACKPACKS)) {
+            return List.of();
+        }
+
+        java.util.Set<java.util.UUID> visited = new java.util.HashSet<>();
+        BackpackSummary summary = new BackpackSummary();
+        for (int slot = 0; slot < bag.getContainerSize(); slot++) {
+            ItemStack stack = bag.getItem(slot);
+            if (isSophisticatedBackpackItem(stack)) {
+                inspectBackpackTree(stack, visited, summary, 0);
+            }
+        }
+        if (summary.backpacks == 0) return List.of();
+        return List.of("Рюкзаки: " + summary.backpacks
+                + " · занято " + summary.usedSlots + "/" + summary.totalSlots
+                + " · улучшений " + summary.upgrades);
+    }
+
+    private static void inspectBackpackTree(
+            ItemStack backpack, java.util.Set<java.util.UUID> visited, BackpackSummary summary, int depth
+    ) {
+        if (backpack == null || backpack.isEmpty() || depth >= 4) return;
+        var snapshot = dev.boryaplus.compat.SophisticatedBackpackAdapter.inspect(backpack);
+        if (snapshot == null || snapshot.contentsId() == null || !visited.add(snapshot.contentsId())) return;
+
+        summary.backpacks++;
+        summary.totalSlots += snapshot.inventorySlots();
+        summary.upgrades += snapshot.upgrades().size();
+        for (ItemStack content : snapshot.contents()) {
+            if (isSophisticatedBackpackItem(content)) {
+                inspectBackpackTree(content, visited, summary, depth + 1);
+            } else if (!content.isEmpty()) {
+                summary.usedSlots++;
+            }
+        }
+    }
+
+    private static boolean isSophisticatedBackpackItem(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return id != null
+                && dev.boryaplus.compat.ModCompat.SOPHISTICATED_BACKPACKS.equals(id.getNamespace())
+                && id.getPath().contains("backpack");
+    }
+
+    private static final class BackpackSummary {
+        private int backpacks;
+        private int usedSlots;
+        private int totalSlots;
+        private int upgrades;
     }
 
     private static int createPlanProgress(
