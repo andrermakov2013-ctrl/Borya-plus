@@ -87,7 +87,18 @@ public final class Земледелие implements Task {
         }
         BlockState state = level.getBlockState(this.cropTarget);
         if (state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state)) {
-            if (level.destroyBlock(this.cropTarget, true, who)) {
+            // Capture the exact loot before removing the crop. This avoids
+            // leaving drops on the ground and lets Borya replant from seeds
+            // harvested in this same action.
+            var drops = Block.getDrops(state, level, this.cropTarget,
+                    level.getBlockEntity(this.cropTarget), who, ItemStack.EMPTY);
+            if (level.destroyBlock(this.cropTarget, false, who)) {
+                for (ItemStack drop : drops) {
+                    if (drop.isEmpty()) continue;
+                    ItemStack remainder = who.stow(drop);
+                    if (!remainder.isEmpty()) who.spawnAtLocation(remainder);
+                }
+
                 Item seed = seedForCrop(state.getBlock());
                 int slot = seed == null ? -1 : findItemSlot(who.bag(), seed);
                 if (slot >= 0 && level.getBlockState(this.cropTarget).isAir()
