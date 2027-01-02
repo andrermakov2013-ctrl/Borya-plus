@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
@@ -118,9 +117,7 @@ public final class Рыбалка implements Task {
 
         Vec3 standAt = Vec3.atBottomCenterOf(this.shore);
         if (who.distanceToSqr(standAt) > 6.25) {
-            if (who.getPose() == Pose.SITTING) {
-                who.setPose(Pose.STANDING);
-            }
+            who.присесть(false);
             if (who.цельХода() == null && who.tickCount % 20 == 0) {
                 who.sendTo(this.shore);
             }
@@ -131,7 +128,7 @@ public final class Рыбалка implements Task {
         }
 
         who.stop();
-        who.setPose(Pose.SITTING);
+        who.присесть(true);
         who.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(this.water));
         long now = level.getGameTime();
         if (this.catchAt < 0L) {
@@ -190,9 +187,7 @@ public final class Рыбалка implements Task {
 
     @Override
     public void end(BoryaEntity who) {
-        if (who.getPose() == Pose.SITTING) {
-            who.setPose(Pose.STANDING);
-        }
+        who.присесть(false);
         if (who.цельХода() != null && this.shore != null
                 && who.цельХода().closerThan(this.shore, 2)) {
             who.stop();
