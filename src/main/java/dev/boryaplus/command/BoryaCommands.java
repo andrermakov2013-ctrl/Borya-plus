@@ -736,6 +736,62 @@ public final class BoryaCommands {
     }
 
 
+    private static int setIntegrationSkillLevel(
+            CommandSourceStack source, String integrationId, String skillId, int level
+    ) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData worldData = BoryaWorldData.get(source.getServer());
+        if (!worldData.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Изменять уровни навыков интеграций может только владелец мира."));
+            return 0;
+        }
+        var definition = IntegrationManager.find(integrationId).orElse(null);
+        if (definition == null || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            source.sendFailure(Component.literal("Неизвестная интеграция или навык: " + integrationId + "/" + skillId));
+            return 0;
+        }
+        if (!IntegrationManager.isInstalled(integrationId)) {
+            source.sendFailure(Component.literal(definition.displayName() + " не установлен. Уровень не изменён."));
+            return 0;
+        }
+        var progress = IntegrationManager.setBranchSkillLevel(
+                source.getServer(), integrationId, skillId, level);
+        source.sendSuccess(() -> Component.literal("Боре установлен уровень навыка "
+                + definition.displayName() + " / " + skillId + ": "
+                + progress.level() + "/100. Частичный опыт сброшен."), false);
+        return 1;
+    }
+
+    private static int addIntegrationSkillLevels(
+            CommandSourceStack source, String integrationId, String skillId, int levels
+    ) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        BoryaWorldData worldData = BoryaWorldData.get(source.getServer());
+        if (!worldData.isOwner(player.getUUID())) {
+            source.sendFailure(Component.literal("Изменять уровни навыков интеграций может только владелец мира."));
+            return 0;
+        }
+        var definition = IntegrationManager.find(integrationId).orElse(null);
+        if (definition == null || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            source.sendFailure(Component.literal("Неизвестная интеграция или навык: " + integrationId + "/" + skillId));
+            return 0;
+        }
+        if (!IntegrationManager.isInstalled(integrationId)) {
+            source.sendFailure(Component.literal(definition.displayName() + " не установлен. Уровень не изменён."));
+            return 0;
+        }
+        var current = IntegrationManager.getSkillProgress(source.getServer(), integrationId, skillId);
+        int targetLevel = Math.min(IntegrationSkillProgressRules.MAX_LEVEL, current.level() + levels);
+        var progress = IntegrationManager.setBranchSkillLevel(
+                source.getServer(), integrationId, skillId, targetLevel);
+        source.sendSuccess(() -> Component.literal("Уровень навыка "
+                + definition.displayName() + " / " + skillId + " повышен до "
+                + progress.level() + "/100."), false);
+        return 1;
+    }
+
     private static int showCreateSkills(CommandSourceStack source) {
         MinecraftServer server = source.getServer();
         if (!IntegrationManager.isInstalled(IntegrationManager.CREATE)) {
