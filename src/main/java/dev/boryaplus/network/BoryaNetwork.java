@@ -450,23 +450,51 @@ public final class BoryaNetwork {
             BoryaWorldData worldData, BoryaWorldData.CreateProductionPlan plan
     ) {
         if ("COMPLETED".equals(plan.status())) return 100;
+
         int expected = 0;
         int collected = 0;
-        switch (plan.stationType()) {
+        // A plan's stationType describes its final output, not necessarily
+        // the stage currently running. Resolve the job from currentStage().
+        switch (plan.currentStage().stationType()) {
             case "MILLSTONE" -> {
                 BoryaWorldData.CreateMillstoneJob job = worldData.getCreateMillstoneJobs().stream()
                         .filter(candidate -> candidate.id() == plan.millstoneJobId()).findFirst().orElse(null);
-                if (job != null) { expected = job.expectedOutputCount(); collected = job.collectedOutputCount(); }
+                if (job != null) {
+                    expected = job.expectedOutputCount();
+                    collected = job.collectedOutputCount();
+                }
             }
-            case "MIXER" -> {
+            case "MIXER", "COMPACTING" -> {
                 BoryaWorldData.CreateMixerJob job = worldData.getCreateMixerJobs().stream()
                         .filter(candidate -> candidate.id() == plan.mixerJobId()).findFirst().orElse(null);
-                if (job != null) { expected = job.expectedOutputCount(); collected = job.collectedOutputCount(); }
+                if (job != null) {
+                    expected = job.expectedOutputCount();
+                    collected = job.collectedOutputCount();
+                }
+            }
+            case "SAW" -> {
+                BoryaWorldData.CreateSawJob job = worldData.getCreateSawJobs().stream()
+                        .filter(candidate -> candidate.id() == plan.sawJobId()).findFirst().orElse(null);
+                if (job != null) {
+                    expected = job.expectedOutputs().values().stream().mapToInt(Integer::intValue).sum();
+                    collected = job.collectedOutputs().values().stream().mapToInt(Integer::intValue).sum();
+                }
+            }
+            case "DEPLOYER" -> {
+                BoryaWorldData.CreateDeployerJob job = worldData.getCreateDeployerJobs().stream()
+                        .filter(candidate -> candidate.id() == plan.deployerJobId()).findFirst().orElse(null);
+                if (job != null) {
+                    expected = job.expectedOutputs().values().stream().mapToInt(Integer::intValue).sum();
+                    collected = job.collectedOutputs().values().stream().mapToInt(Integer::intValue).sum();
+                }
             }
             default -> {
                 BoryaWorldData.CreatePressJob job = worldData.getCreatePressJobs().stream()
                         .filter(candidate -> candidate.id() == plan.pressJobId()).findFirst().orElse(null);
-                if (job != null) { expected = job.expectedOutputCount(); collected = job.collectedOutputCount(); }
+                if (job != null) {
+                    expected = job.expectedOutputCount();
+                    collected = job.collectedOutputCount();
+                }
             }
         }
         if (expected <= 0) return 0;
