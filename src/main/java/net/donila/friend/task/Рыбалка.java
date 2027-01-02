@@ -85,7 +85,7 @@ public final class Рыбалка implements Task {
         Spot spot = player == null ? null : findSpot(level, player.blockPosition());
         int slot = findRodSlot(who.bag());
         if (spot == null || slot < 0) {
-            this.completed = true;
+            this.finish(who);
             return;
         }
 
@@ -93,7 +93,7 @@ public final class Рыбалка implements Task {
         this.water = spot.water();
         this.rod = who.bag().removeItem(slot, 1);
         if (this.rod.isEmpty()) {
-            this.completed = true;
+            this.finish(who);
             return;
         }
 
@@ -111,7 +111,7 @@ public final class Рыбалка implements Task {
         Player player = level.getNearestPlayer(who, 20.0);
         if (player == null || player.isSpectator()
                 || !level.getFluidState(this.water).is(FluidTags.WATER)) {
-            this.completed = true;
+            this.finish(who);
             return;
         }
 
@@ -121,7 +121,7 @@ public final class Рыбалка implements Task {
                 who.sendTo(this.shore);
             }
             if (who.tickCount - this.startedAt > 240) {
-                this.completed = true;
+                this.finish(who);
             }
             return;
         }
@@ -142,13 +142,18 @@ public final class Рыбалка implements Task {
             this.catchAt = -1L;
             this.nextCastAt = now + 40L + who.getRandom().nextInt(40);
             if (this.catches >= MAX_CATCHES) {
-                this.completed = true;
-                this.nextActionAt = now + COOLDOWN;
+                this.finish(who);
             }
         }
         if (who.tickCount - this.startedAt > MAX_DURATION) {
-            this.completed = true;
-            this.nextActionAt = now + COOLDOWN;
+            this.finish(who);
+        }
+    }
+
+    private void finish(BoryaEntity who) {
+        this.completed = true;
+        if (who.level() instanceof ServerLevel level) {
+            this.nextActionAt = level.getGameTime() + COOLDOWN;
         }
     }
 
