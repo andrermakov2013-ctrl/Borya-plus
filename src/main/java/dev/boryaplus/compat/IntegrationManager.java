@@ -214,6 +214,18 @@ public final class IntegrationManager {
         return data.awardSkillExperience(integrationId, skillId, amount);
     }
 
+    /** Sets a named integration skill directly for administrative testing. */
+    public static IntegrationSaveData.SkillProgress setBranchSkillLevel(
+            MinecraftServer server, String integrationId, String skillId, int level
+    ) {
+        if (!isInstalled(integrationId) || !IntegrationSkillCatalog.contains(integrationId, skillId)) {
+            return IntegrationSaveData.get(server).getSkillProgress(integrationId, skillId);
+        }
+        IntegrationSaveData data = IntegrationSaveData.get(server);
+        data.markUsed(integrationId);
+        return data.setBranchSkillLevel(integrationId, skillId, level);
+    }
+
     public static IntegrationSaveData.SkillProgress getSkillProgress(
             MinecraftServer server, String integrationId, String skillId
     ) {
