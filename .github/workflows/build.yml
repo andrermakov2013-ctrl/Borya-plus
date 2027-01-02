@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p run-server
-          printf 'eula=true\\n' > run-server/eula.txt
+          printf '%s\n' 'eula=true' > run-server/eula.txt
           setsid gradle runServer --no-daemon > server-smoke.log 2>&1 &
           server_pid=$!
           cleanup() {
