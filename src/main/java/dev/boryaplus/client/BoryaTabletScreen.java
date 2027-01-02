@@ -52,7 +52,7 @@ public final class BoryaTabletScreen extends Screen {
                     this.onClose();
                     Platform.get().sendToServer(new WheelAsk(WheelAsk.НИКУДА));
                 }
-        ).bounds(left + 18, top + 218, 82, 20).build());
+        ).bounds(left + 14, top + 218, 68, 20).build());
 
         this.addRenderableWidget(Button.builder(
                 Component.literal(pageLabel((this.page + 1) % 6)),
@@ -61,7 +61,7 @@ public final class BoryaTabletScreen extends Screen {
                     this.skillScrollOffset = 0;
                     button.setMessage(Component.literal(pageLabel((this.page + 1) % 6)));
                 }
-        ).bounds(left + 104, top + 218, 78, 20).build());
+        ).bounds(left + 86, top + 218, 70, 20).build());
 
         this.addRenderableWidget(Button.builder(
                 Component.literal("Обновить"),
@@ -70,12 +70,20 @@ public final class BoryaTabletScreen extends Screen {
                     refreshTicks = 0;
                     BoryaNetwork.requestTabletSnapshot();
                 }
-        ).bounds(left + 186, top + 218, 78, 20).build());
+        ).bounds(left + 160, top + 218, 68, 20).build());
+
+        this.addRenderableWidget(Button.builder(
+                Component.literal("Настройки"),
+                button -> {
+                    this.minecraft.setScreen(new BoryaSettingsScreen());
+                    BoryaNetwork.requestSettings();
+                }
+        ).bounds(left + 232, top + 218, 74, 20).build());
 
         this.addRenderableWidget(Button.builder(
                 Component.literal("Закрыть"),
                 button -> this.onClose()
-        ).bounds(left + 268, top + 218, 82, 20).build());
+        ).bounds(left + 310, top + 218, 50, 20).build());
     }
 
     public static void acceptState(BoryaTabletStatePayload payload) {
